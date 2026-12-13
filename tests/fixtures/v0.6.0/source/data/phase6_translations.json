@@ -1,0 +1,13 @@
+{
+  "look_copper_workshop":{"tr":"Bakır Atölye","en":"Copper Workshop"},
+  "look_modern_gallery":{"tr":"Modern Galeri","en":"Modern Gallery"},
+  "look_night_dispatch":{"tr":"Gece Sevkiyatı","en":"Night Dispatch"},
+  "room_look_heading":{"tr":"Oda görünümü","en":"Room appearance"},
+  "room_look_default":{"tr":"Varsayılan","en":"Default"},
+  "room_look_requirement":{"tr":"Bu oda açık ve %d benzersiz bölüm tamamlanmış olmalı.","en":"Own this room and complete %d unique campaign orders."},
+  "room_look_owned":{"tr":"Satın alındı · Görünüm değişimi ücretsiz","en":"Owned · Switching appearances is free"},
+  "room_look_optional":{"tr":"Yalnız dekor · Kampanya için zorunlu değil","en":"Decoration only · Optional for campaign progress"},
+  "levels_first":{"tr":"İlk","en":"First"},
+  "levels_unlocked":{"tr":"Açık bölüm","en":"Unlocked"},
+  "levels_last":{"tr":"Son","en":"Last"}
+}

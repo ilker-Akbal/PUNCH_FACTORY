@@ -1,0 +1,37 @@
+[
+  {
+    "file": "all-modes150.json",
+    "completed": 150,
+    "wallet": 1500,
+    "schema": 4,
+    "sha256": "ac77a9ab5da62e1cb366b78250ea1595025a30642dcfc12023c040420cdf93b8"
+  },
+  {
+    "file": "completed0.json",
+    "completed": 0,
+    "wallet": 0,
+    "schema": 4,
+    "sha256": "986254f8331fa62957fbcf736414d74cd52c2ebc3b99891707e819a73a60899f"
+  },
+  {
+    "file": "completed150.json",
+    "completed": 150,
+    "wallet": 1500,
+    "schema": 4,
+    "sha256": "70f795bbfd18cbfee6a7d7ea9a565e226d895c0b5876c7e4a835a6eef791d704"
+  },
+  {
+    "file": "completed30.json",
+    "completed": 30,
+    "wallet": 3000,
+    "schema": 4,
+    "sha256": "0fb66232b87f138624447a9bbef8619c174979786aaa8bb175df08d872260fb6"
+  },
+  {
+    "file": "completed7.json",
+    "completed": 7,
+    "wallet": 700,
+    "schema": 4,
+    "sha256": "9c8eba5748f4dd76e36ae954840142470246f910d406422344ccacd357df62d6"
+  }
+]

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "campaign_level_count": 150,
+  "first_completion_reward": 100,
+  "daily_completion_reward": 100,
+  "rooms": [
+    {"id":"assembly","name_key":"room_assembly","required_completed":0,"unlock_cost":0,"items":["press","material_rack","work_light"]},
+    {"id":"showroom","name_key":"room_showroom","required_completed":20,"unlock_cost":300,"items":["showcase","pedestal","ceiling_light"]},
+    {"id":"shipping","name_key":"room_shipping","required_completed":60,"unlock_cost":600,"items":["packing_table","box_rack","carrier"]}
+  ],
+  "items": [
+    {"id":"press","room":"assembly","name_key":"item_press","prices":[100,200,300]},
+    {"id":"material_rack","room":"assembly","name_key":"item_material_rack","prices":[100,200,300]},
+    {"id":"work_light","room":"assembly","name_key":"item_work_light","prices":[100,200,300]},
+    {"id":"showcase","room":"showroom","name_key":"item_showcase","prices":[200,400,600]},
+    {"id":"pedestal","room":"showroom","name_key":"item_pedestal","prices":[200,400,600]},
+    {"id":"ceiling_light","room":"showroom","name_key":"item_ceiling_light","prices":[200,400,600]},
+    {"id":"packing_table","room":"shipping","name_key":"item_packing_table","prices":[400,800,1200]},
+    {"id":"box_rack","room":"shipping","name_key":"item_box_rack","prices":[400,800,1200]},
+    {"id":"carrier","room":"shipping","name_key":"item_carrier","prices":[400,800,1200]}
+  ]
+}

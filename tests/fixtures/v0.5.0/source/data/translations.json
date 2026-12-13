@@ -1,0 +1,634 @@
+{
+  "brand": {
+    "tr": "PUNCH FACTORY",
+    "en": "PUNCH FACTORY"
+  },
+  "tagline": {
+    "tr": "Küçük parçalar. Büyük fikirler.",
+    "en": "Small parts. Big ideas."
+  },
+  "workshop": {
+    "tr": "OYUNCAK ATÖLYESİ",
+    "en": "THE TOY WORKSHOP"
+  },
+  "new_game": {
+    "tr": "Üretime başla",
+    "en": "Start making"
+  },
+  "continue": {
+    "tr": "Devam et",
+    "en": "Continue"
+  },
+  "levels": {
+    "tr": "Bölümler",
+    "en": "Level select"
+  },
+  "settings": {
+    "tr": "Ayarlar",
+    "en": "Settings"
+  },
+  "back": {
+    "tr": "Geri",
+    "en": "Back"
+  },
+  "home": {
+    "tr": "Ana menü",
+    "en": "Main menu"
+  },
+  "level": {
+    "tr": "BÖLÜM %02d",
+    "en": "LEVEL %02d"
+  },
+  "collection": {
+    "tr": "%d / %d sipariş tamamlandı",
+    "en": "%d / %d orders completed"
+  },
+  "phase": {
+    "tr": "150 bölüm · 3 mod · 3 fabrika alanı · 0.4.0",
+    "en": "150 orders · 3 modes · 3 factory rooms · 0.4.0"
+  },
+  "robot": {
+    "tr": "Mini Robot",
+    "en": "Mini Robot"
+  },
+  "car": {
+    "tr": "Oyuncak Araba",
+    "en": "Toy Car"
+  },
+  "rocket": {
+    "tr": "Mini Roket",
+    "en": "Mini Rocket"
+  },
+  "mini_robot": {
+    "tr": "Mini Robot",
+    "en": "Mini Robot"
+  },
+  "toy_car": {
+    "tr": "Oyuncak Araba",
+    "en": "Toy Car"
+  },
+  "mini_rocket": {
+    "tr": "Mini Roket",
+    "en": "Mini Rocket"
+  },
+  "assembly": {
+    "tr": "MONTAJ",
+    "en": "ASSEMBLY"
+  },
+  "parts": {
+    "tr": "%d / %d parça",
+    "en": "%d / %d parts"
+  },
+  "materials": {
+    "tr": "MALZEME TABLASI",
+    "en": "MATERIAL BOARD"
+  },
+  "recipes": {
+    "tr": "KALIPLAR",
+    "en": "PUNCH DIES"
+  },
+  "quantity": {
+    "tr": "%d kaldı",
+    "en": "%d left"
+  },
+  "done": {
+    "tr": "Tamam",
+    "en": "Done"
+  },
+  "domino": {
+    "tr": "İkili",
+    "en": "Pair"
+  },
+  "line2": {
+    "tr": "İkili",
+    "en": "Pair"
+  },
+  "line3": {
+    "tr": "Üçlü",
+    "en": "Triple"
+  },
+  "L": {
+    "tr": "Köşe",
+    "en": "Corner"
+  },
+  "l3": {
+    "tr": "Köşe",
+    "en": "Corner"
+  },
+  "square": {
+    "tr": "Kare",
+    "en": "Square"
+  },
+  "T": {
+    "tr": "T kalıp",
+    "en": "T die"
+  },
+  "t4": {
+    "tr": "T kalıp",
+    "en": "T die"
+  },
+  "rotate": {
+    "tr": "Döndür",
+    "en": "Rotate"
+  },
+  "undo": {
+    "tr": "Geri al",
+    "en": "Undo"
+  },
+  "restart": {
+    "tr": "Yeniden başlat",
+    "en": "Restart"
+  },
+  "pause": {
+    "tr": "Duraklat",
+    "en": "Pause"
+  },
+  "paused": {
+    "tr": "Bir nefes molası",
+    "en": "Take a little break"
+  },
+  "paused_sub": {
+    "tr": "Siparişin seni bekliyor.",
+    "en": "Your order will be right here."
+  },
+  "resume": {
+    "tr": "Üretime dön",
+    "en": "Back to work"
+  },
+  "complete": {
+    "tr": "Sipariş hazır!",
+    "en": "Order ready!"
+  },
+  "complete_sub": {
+    "tr": "Bir oyuncak daha hayata geçti.",
+    "en": "One more little toy comes to life."
+  },
+  "next": {
+    "tr": "Sonraki bölüm",
+    "en": "Next level"
+  },
+  "replay": {
+    "tr": "Tekrar oyna",
+    "en": "Play again"
+  },
+  "campaign_complete": {
+    "tr": "%d siparişin hepsi hazır!",
+    "en": "All %d orders are ready!"
+  },
+  "stuck": {
+    "tr": "Uygun kesim kalmadı. Geri al veya yeniden başlat.",
+    "en": "No cuts left. Undo a move or restart."
+  },
+  "invalid": {
+    "tr": "Bu kalıp buraya uymuyor. Renk ve sembolleri eşleştir.",
+    "en": "This die does not fit. Match the colors and symbols."
+  },
+  "ready": {
+    "tr": "Kalıbı sürükle veya seçip tablaya dokun.",
+    "en": "Drag a die, or select it and tap the board."
+  },
+  "valid_preview": {
+    "tr": "✓  UYGUN KESİM",
+    "en": "✓  READY TO PUNCH"
+  },
+  "invalid_preview": {
+    "tr": "×  UYMUYOR",
+    "en": "×  DOES NOT FIT"
+  },
+  "cutting": {
+    "tr": "Üretiliyor…",
+    "en": "Making…"
+  },
+  "tutorial1": {
+    "tr": "① Alttaki ikili kalıbı seç.",
+    "en": "① Select the pair die below."
+  },
+  "tutorial1_target": {
+    "tr": "② Aynı sembollü malzemeye dokun.",
+    "en": "② Tap material with the same symbols."
+  },
+  "tutorial2": {
+    "tr": "İki kalıbı da kullan; her parça oyuncağa takılır.",
+    "en": "Use both dies. Every piece joins your toy."
+  },
+  "tutorial3": {
+    "tr": "Karttaki sayı, gereken parça miktarıdır.",
+    "en": "The number on a card is how many you need."
+  },
+  "tutorial4": {
+    "tr": "Köşenin boş alanı kesilmez.",
+    "en": "The empty corner stays on the board."
+  },
+  "tutorial5": {
+    "tr": "Kalıpları istediğin sırayla seçebilirsin.",
+    "en": "You can choose your dies in any order."
+  },
+  "tutorial6": {
+    "tr": "Kesince üstteki malzeme aşağı düşer.",
+    "en": "After a cut, material above falls down."
+  },
+  "tutorial11": {
+    "tr": "Döndür düğmesi kalıbı 90° çevirir.",
+    "en": "Rotate turns your die by 90°."
+  },
+  "tutorial21": {
+    "tr": "Kalıptaki her renk ve sembol eşleşmeli.",
+    "en": "Match every color and symbol in the die."
+  },
+  "language": {
+    "tr": "Dil",
+    "en": "Language"
+  },
+  "language_value": {
+    "tr": "Türkçe  /  EN",
+    "en": "English  /  TR"
+  },
+  "sound": {
+    "tr": "Ses",
+    "en": "Sound"
+  },
+  "haptics": {
+    "tr": "Titreşim",
+    "en": "Haptics"
+  },
+  "on": {
+    "tr": "Açık",
+    "en": "On"
+  },
+  "off": {
+    "tr": "Kapalı",
+    "en": "Off"
+  },
+  "tutorial_replay": {
+    "tr": "Öğreticiyi tekrar oyna",
+    "en": "Replay tutorial"
+  },
+  "tutorial_note": {
+    "tr": "Tamamlanan kampanya bölümleri korunur. Aktif kampanya denemesi yerine ilk bölüm açılır.",
+    "en": "Completed campaign levels are kept. Your current campaign attempt is replaced by level one."
+  },
+  "settings_note": {
+    "tr": "Kampanya, Günlük ve Sonsuzda süre sınırı yok. Rush 90 saniye sürer. İlerleme otomatik kaydedilir.",
+    "en": "Campaign, Daily and Endless have no time limit. Rush lasts 90 seconds. Progress saves automatically."
+  },
+  "save_error": {
+    "tr": "Kaydedilemedi. İşlem tamamlanmadı; yeniden deneyebilirsin.",
+    "en": "Could not save. The action was not completed; try again."
+  },
+  "order_hint": {
+    "tr": "Seç. Eşleştir. Üret.",
+    "en": "Pick. Match. Make."
+  },
+  "progress_label": {
+    "tr": "ATÖLYE İLERLEMESİ",
+    "en": "WORKSHOP PROGRESS"
+  },
+  "hint": {
+    "tr": "İpucu",
+    "en": "Hint"
+  },
+  "hint_searching": {
+    "tr": "Bir yol aranıyor… Oynamaya devam edebilirsin.",
+    "en": "Looking for a way… You can keep playing."
+  },
+  "hint_ready": {
+    "tr": "Bu kalıpla işaretli yeri kesebilirsin.",
+    "en": "Use this die on the marked position."
+  },
+  "hint_unsolvable": {
+    "tr": "Bu durumdan tamamlanamıyor. Geri almayı dene.",
+    "en": "This order cannot be finished from here. Try Undo."
+  },
+  "hint_unknown": {
+    "tr": "Henüz bir yol bulamadım. Yeniden dene veya geri al.",
+    "en": "No route found yet. Try again or undo."
+  },
+  "pin_collision": {
+    "tr": "Metal pim kesilemez. İşaretli pimden uzaklaş.",
+    "en": "Metal pins cannot be cut. Avoid the marked pin."
+  },
+  "tutorial46": {
+    "tr": "Metal pim sabittir; malzeme pimin içinden geçmez.",
+    "en": "Metal pins stay put. Material cannot fall through them."
+  },
+  "tutorial81": {
+    "tr": "Alt şerit sıradaki renktir. Kesince ortaya çıkar.",
+    "en": "The lower stripe shows the next color. A cut reveals it."
+  },
+  "tutorial116": {
+    "tr": "Katmanları aç; pimlerin ayırdığı bölmeleri kullan.",
+    "en": "Reveal the layers. Work around the fixed pins."
+  },
+  "page_previous": {
+    "tr": "Önceki",
+    "en": "Previous"
+  },
+  "page_next": {
+    "tr": "Sonraki",
+    "en": "Next"
+  },
+  "level_range": {
+    "tr": "%d – %d",
+    "en": "%d – %d"
+  },
+  "train": {
+    "tr": "Mini Tren",
+    "en": "Mini Train"
+  },
+  "plane": {
+    "tr": "Oyuncak Uçak",
+    "en": "Toy Plane"
+  },
+  "sailboat": {
+    "tr": "Yelkenli",
+    "en": "Sailboat"
+  },
+  "helicopter": {
+    "tr": "Mini Helikopter",
+    "en": "Mini Helicopter"
+  },
+  "firetruck": {
+    "tr": "İtfaiye Aracı",
+    "en": "Fire Engine"
+  },
+  "crane": {
+    "tr": "Mini Vinç",
+    "en": "Mini Crane"
+  },
+  "factory": {
+    "tr": "Fabrika",
+    "en": "Factory"
+  },
+  "product_collection": {
+    "tr": "Koleksiyon",
+    "en": "Collection"
+  },
+  "coins_balance": {
+    "tr": "%d Jeton",
+    "en": "%d Coins"
+  },
+  "reward_coins": {
+    "tr": "+%d Jeton",
+    "en": "+%d Coins"
+  },
+  "reward_already_claimed": {
+    "tr": "İlk tamamlama ödülü önceden alındı.",
+    "en": "First-clear reward already collected."
+  },
+  "new_collection_product": {
+    "tr": "Koleksiyonuna yeni bir oyuncak eklendi!",
+    "en": "A new toy joined your collection!"
+  },
+  "first_reward_guide": {
+    "tr": "İlk jetonların hazır. Fabrikada bir nesne seçip görünümünü geliştirebilirsin.",
+    "en": "Your first coins are ready. Choose an object in the factory to improve its look."
+  },
+  "go_factory": {
+    "tr": "Fabrikaya git",
+    "en": "Go to factory"
+  },
+  "legacy_reward_title": {
+    "tr": "Önceki üretimlerin karşılığı",
+    "en": "Your previous orders count"
+  },
+  "legacy_reward_body": {
+    "tr": "Tamamladığın bölümler için toplam %d Jeton eklendi. Ürettiğin oyuncaklar koleksiyonunda.",
+    "en": "You received %d Coins for completed orders. Your produced toys are in the collection."
+  },
+  "understood": {
+    "tr": "Anladım",
+    "en": "Got it"
+  },
+  "collection_count": {
+    "tr": "%d / %d ürün",
+    "en": "%d / %d products"
+  },
+  "choose_exhibit": {
+    "tr": "%d. yuva için bir oyuncak seç. Yerleştirme ücretsiz.",
+    "en": "Choose a toy for slot %d. Placement is free."
+  },
+  "collection_instruction": {
+    "tr": "Kampanyada oyuncak üret, koleksiyonunu büyüt.",
+    "en": "Make toys in campaign levels to grow your collection."
+  },
+  "locked_short": {
+    "tr": "Kilitli",
+    "en": "Locked"
+  },
+  "product_owned": {
+    "tr": "Koleksiyonunda · Sergileme ücretsiz",
+    "en": "In your collection · Free to display"
+  },
+  "product_unlock_condition": {
+    "tr": "Bu ürünü isteyen bir kampanya bölümünü tamamla. İlk fırsat: Bölüm %d.",
+    "en": "Complete a campaign level for this toy. First opportunity: Level %d."
+  },
+  "place_in_slot": {
+    "tr": "%d. yuvaya yerleştir",
+    "en": "Place in slot %d"
+  },
+  "remove_exhibit": {
+    "tr": "Yuvayı boşalt",
+    "en": "Clear slot"
+  },
+  "go_showroom": {
+    "tr": "Sergi salonuna git",
+    "en": "Go to showroom"
+  },
+  "exhibit_unavailable": {
+    "tr": "Bu oyuncak henüz sergilenemiyor.",
+    "en": "This toy cannot be displayed yet."
+  },
+  "room_assembly": {
+    "tr": "Montaj Atölyesi",
+    "en": "Assembly Workshop"
+  },
+  "room_showroom": {
+    "tr": "Sergi Salonu",
+    "en": "Showroom"
+  },
+  "room_shipping": {
+    "tr": "Sevkiyat Atölyesi",
+    "en": "Shipping Workshop"
+  },
+  "item_press": {
+    "tr": "Pres tezgâhı",
+    "en": "Punch press"
+  },
+  "item_material_rack": {
+    "tr": "Malzeme rafı",
+    "en": "Material rack"
+  },
+  "item_work_light": {
+    "tr": "Çalışma ışığı",
+    "en": "Work light"
+  },
+  "item_showcase": {
+    "tr": "Vitrin",
+    "en": "Display case"
+  },
+  "item_pedestal": {
+    "tr": "Sergileme kaidesi",
+    "en": "Display plinth"
+  },
+  "item_ceiling_light": {
+    "tr": "Tavan aydınlatması",
+    "en": "Ceiling lights"
+  },
+  "item_packing_table": {
+    "tr": "Paketleme masası",
+    "en": "Packing table"
+  },
+  "item_box_rack": {
+    "tr": "Koli rafı",
+    "en": "Box rack"
+  },
+  "item_carrier": {
+    "tr": "Dekoratif taşıma ünitesi",
+    "en": "Decorative conveyor"
+  },
+  "f_balance": {
+    "tr": "%d Jeton",
+    "en": "%d Coins"
+  },
+  "f_room_progress": {
+    "tr": "Geliştirmeler %d/%d · Tamamlanan bölüm %d",
+    "en": "Upgrades %d/%d · Completed levels %d"
+  },
+  "f_tab_assembly": {
+    "tr": "Montaj",
+    "en": "Assembly"
+  },
+  "f_tab_showroom": {
+    "tr": "Sergi",
+    "en": "Showroom"
+  },
+  "f_tab_shipping": {
+    "tr": "Sevkiyat",
+    "en": "Shipping"
+  },
+  "f_current_look": {
+    "tr": "Kullanılan görünüm",
+    "en": "Current appearance"
+  },
+  "f_preview_tier": {
+    "tr": "Kademe %d önizlemesi",
+    "en": "Tier %d preview"
+  },
+  "f_owned_tier": {
+    "tr": "Sahip olunan: %d/3",
+    "en": "Owned: %d/3"
+  },
+  "f_preview_next": {
+    "tr": "Sonraki görünüm →",
+    "en": "Preview next →"
+  },
+  "f_tier_installed": {
+    "tr": "Kullanılan kademe: %d",
+    "en": "Equipped tier: %d"
+  },
+  "f_next_look": {
+    "tr": "Satın alınca uygulanır",
+    "en": "Applied when purchased"
+  },
+  "f_fully_owned": {
+    "tr": "Bütün kademeler senin. Görünümünü özgürce seç.",
+    "en": "Every tier is yours. Choose any owned appearance."
+  },
+  "f_purchased": {
+    "tr": "Geliştirme alındı ve kaydedildi.",
+    "en": "Upgrade purchased and saved."
+  },
+  "f_need_coins": {
+    "tr": "%d jeton daha gerekiyor.",
+    "en": "You need %d more coins."
+  },
+  "f_first_upgrade_hint": {
+    "tr": "İlk jetonlarınla atölyene bir dokunuş kat.",
+    "en": "Use your first coins to make the workshop yours."
+  },
+  "f_affordable": {
+    "tr": "Jetonun yeterli. Görünümü karşılaştırıp seç.",
+    "en": "You have enough coins. Compare the appearances."
+  },
+  "f_owned": {
+    "tr": "Sahip olundu",
+    "en": "Owned"
+  },
+  "f_buy": {
+    "tr": "Satın al · %d Jeton",
+    "en": "Buy · %d Coins"
+  },
+  "f_free_looks": {
+    "tr": "Sahip olduğun görünümler · değiştirmek ücretsiz",
+    "en": "Owned appearances · changing is free"
+  },
+  "f_uninstalled_short": {
+    "tr": "Kurulmamış",
+    "en": "Uninstalled"
+  },
+  "f_tier_short": {
+    "tr": "Kademe %d",
+    "en": "Tier %d"
+  },
+  "f_locked_room": {
+    "tr": "Bu alan henüz açılmadı",
+    "en": "This room is still locked"
+  },
+  "f_room_requirement": {
+    "tr": "Koşul: %d farklı bölüm tamamla",
+    "en": "Requirement: finish %d different levels"
+  },
+  "f_room_completed": {
+    "tr": "İlerlemen: %d / %d bölüm",
+    "en": "Your progress: %d / %d levels"
+  },
+  "f_room_cost": {
+    "tr": "Açılış bedeli: %d Jeton",
+    "en": "Opening fee: %d Coins"
+  },
+  "f_need_levels": {
+    "tr": "Önce %d farklı bölüm daha tamamla.",
+    "en": "Complete %d more different levels first."
+  },
+  "f_room_ready": {
+    "tr": "Koşul tamam. Bu alanı açabilirsin.",
+    "en": "Requirement met. You can open this room."
+  },
+  "f_unlock_room": {
+    "tr": "Alanı aç · %d Jeton",
+    "en": "Open room · %d Coins"
+  },
+  "f_cosmetic_only": {
+    "tr": "Fabrika görünümleri bulmacaları değiştirmez.",
+    "en": "Factory appearances do not change the puzzles."
+  },
+  "f_save_retry": {
+    "tr": "Kaydedilemedi. İşlem uygulanmadı; yeniden dene.",
+    "en": "Could not save. Nothing was purchased; try again."
+  },
+  "f_action_failed": {
+    "tr": "Bu işlem uygulanamadı. Seçimini kontrol et.",
+    "en": "That change could not be applied. Check your selection."
+  },
+  "f_first_upgrade_done": {
+    "tr": "İlk geliştirme hazır! Eski görünümleri ücretsiz seçebilirsin.",
+    "en": "Your first upgrade is ready! Earlier appearances stay free to select."
+  },
+  "f_look_selected": {
+    "tr": "Görünüm ücretsiz değiştirildi ve kaydedildi.",
+    "en": "Appearance changed for free and saved."
+  },
+  "f_room_opened": {
+    "tr": "Yeni fabrika alanın açıldı.",
+    "en": "Your new factory room is open."
+  },
+  "f_collection": {
+    "tr": "Koleksiyon",
+    "en": "Collection"
+  },
+  "f_change": {
+    "tr": "Değiştir",
+    "en": "Change"
+  }
+}

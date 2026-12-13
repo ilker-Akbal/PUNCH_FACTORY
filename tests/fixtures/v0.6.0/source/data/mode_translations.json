@@ -1,0 +1,174 @@
+{
+  "modes": {
+    "tr": "Modlar",
+    "en": "Modes"
+  },
+  "mode_daily": {
+    "tr": "Günlük Sipariş",
+    "en": "Daily Orders"
+  },
+  "mode_endless": {
+    "tr": "Sonsuz Üretim",
+    "en": "Endless Production"
+  },
+  "mode_rush": {
+    "tr": "Rush",
+    "en": "Rush"
+  },
+  "mode_locked": {
+    "tr": "30 kampanya bölümü tamamla: %d / 30",
+    "en": "Complete 30 campaign levels: %d / 30"
+  },
+  "mode_unlocked": {
+    "tr": "Ücretsiz giriş • Kampanya kaydın korunur",
+    "en": "Free entry • Your campaign is saved"
+  },
+  "daily_desc": {
+    "tr": "3 sipariş • Süre sınırı yok\nGünlük seriyi tamamla: +100 Jeton",
+    "en": "3 orders • No time limit\nComplete the daily series: +100 Coins"
+  },
+  "endless_desc": {
+    "tr": "Giderek zorlaşan siparişler\nToplam üretim ve temiz seri • 0 Jeton",
+    "en": "Progressively harder orders\nProduction total and clean streak • 0 Coins"
+  },
+  "rush_desc": {
+    "tr": "90 saniye aktif oyun • Ürün başına 100 puan\nİpucu, geri alma veya yeniden başlatma: yardımlı",
+    "en": "90 seconds of active play • 100 points per product\nHints, undo or restart mark the run assisted"
+  },
+  "daily_day": {
+    "tr": "Sipariş günü: %s",
+    "en": "Order date: %s"
+  },
+  "daily_reset": {
+    "tr": "Yenilenme 00:00 UTC • %s sonra",
+    "en": "Refreshes at 00:00 UTC • in %s"
+  },
+  "daily_offline": {
+    "tr": "Çevrimdışı cihaz tarihi kullanılır.",
+    "en": "Uses the offline device date."
+  },
+  "mode_start": {
+    "tr": "Başla",
+    "en": "Start"
+  },
+  "mode_continue": {
+    "tr": "Seriye devam et",
+    "en": "Continue run"
+  },
+  "mode_new": {
+    "tr": "Yeni seri",
+    "en": "New run"
+  },
+  "mode_retry": {
+    "tr": "Aynı seriyi tekrar dene",
+    "en": "Retry same sequence"
+  },
+  "daily_today": {
+    "tr": "Bugünün siparişlerine geç",
+    "en": "Switch to today's orders"
+  },
+  "daily_abandon": {
+    "tr": "%s tarihli seriyi bırakıp bugüne geç? Tamamlanmayan seri için ödül verilmez.",
+    "en": "Leave the %s run for today's orders? An unfinished series earns no reward."
+  },
+  "confirm": {
+    "tr": "Onayla",
+    "en": "Confirm"
+  },
+  "cancel": {
+    "tr": "Vazgeç",
+    "en": "Cancel"
+  },
+  "mode_order": {
+    "tr": "%s • Sipariş %d",
+    "en": "%s • Order %d"
+  },
+  "mode_loading": {
+    "tr": "Sipariş hazırlanıyor…",
+    "en": "Preparing order…"
+  },
+  "mode_helped": {
+    "tr": "Yardımlı",
+    "en": "Assisted"
+  },
+  "mode_clean": {
+    "tr": "Yardımsız",
+    "en": "Unassisted"
+  },
+  "rush_hud": {
+    "tr": "%s sn • %d puan • %s",
+    "en": "%s s • %d pts • %s"
+  },
+  "endless_hud": {
+    "tr": "Üretim %d • Seri %d • %s",
+    "en": "Made %d • Streak %d • %s"
+  },
+  "daily_hud": {
+    "tr": "3 siparişi tamamla • +100 Jeton / gün",
+    "en": "Complete 3 orders • +100 Coins / day"
+  },
+  "mode_paused": {
+    "tr": "Seri duraklatıldı",
+    "en": "Run paused"
+  },
+  "mode_pause_note": {
+    "tr": "Kayıt alındı. Devam ettiğinde aynı sipariş açılır.",
+    "en": "Saved. Resume to return to this order."
+  },
+  "rush_pause_note": {
+    "tr": "Süre durdu. Tahta devam edene kadar kapalıdır.",
+    "en": "The timer is stopped. The board stays covered until you resume."
+  },
+  "mode_finish": {
+    "tr": "Seriyi bitir",
+    "en": "Finish run"
+  },
+  "mode_finished": {
+    "tr": "Seri tamamlandı",
+    "en": "Run complete"
+  },
+  "mode_interrupted": {
+    "tr": "Rush kesintiye uğradı",
+    "en": "Rush interrupted"
+  },
+  "mode_interrupted_note": {
+    "tr": "Duraklatılmadan kapandığı için koşu kesintiye uğradı. Kaydedilen puanın korundu; eski süreyle devam edilemez.",
+    "en": "The app closed without pausing, so the run ended. Your saved score is kept; the old timer cannot resume."
+  },
+  "mode_score": {
+    "tr": "%d puan • %s",
+    "en": "%d points • %s"
+  },
+  "mode_total": {
+    "tr": "Tamamlanan sipariş: %d",
+    "en": "Orders completed: %d"
+  },
+  "mode_clean_streak": {
+    "tr": "En iyi temiz seri: %d",
+    "en": "Best clean streak: %d"
+  },
+  "mode_local_records": {
+    "tr": "Bu cihazdaki rekorlar",
+    "en": "Records on this device"
+  },
+  "mode_records": {
+    "tr": "Üretim: %d • Temiz seri: %d\nRush: %d • Yardımsız Rush: %d",
+    "en": "Production: %d • Clean streak: %d\nRush: %d • Unassisted Rush: %d"
+  },
+  "mode_daily_paid": {
+    "tr": "Bu günün ödülü alındı. Tekrar: 0 Jeton",
+    "en": "Today's reward is claimed. Replay: 0 Coins"
+  },
+  "mode_no_coins": {
+    "tr": "Bu mod Jeton kazandırmaz.",
+    "en": "This mode does not award Coins."
+  },
+  "mode_save_retry": {
+    "tr": "Kaydetmeyi yeniden dene",
+    "en": "Retry saving"
+  },
+  "mode_back": {
+    "tr": "Modlara dön",
+    "en": "Back to modes"
+  }
+}

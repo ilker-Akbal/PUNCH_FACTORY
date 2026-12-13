@@ -1,0 +1,38 @@
+{
+	"captures": [
+		{
+			"completed": 0,
+			"file": "completed0.json",
+			"history": 0,
+			"sha256": "65aef914e6719e28d7a332f2762272ea6aa529586d9b1f1f6897fd12b4821611"
+		},
+		{
+			"completed": 7,
+			"file": "completed7.json",
+			"history": 0,
+			"sha256": "395e0199d9bae033026d61c0865e7df8bea51e0336fa38db1dd19185eb058ae9"
+		},
+		{
+			"completed": 30,
+			"file": "completed30.json",
+			"history": 0,
+			"sha256": "6781063698801333cf50ccecdfd611d967446baa689cd0f2c712fe36825755b7"
+		},
+		{
+			"completed": 150,
+			"file": "completed150.json",
+			"history": 0,
+			"sha256": "927669de40b837bc186fec4d6dd4520ef8001302588197b79f4fdd8cb512caaa"
+		},
+		{
+			"completed": 115,
+			"file": "midway116.json",
+			"history": 2,
+			"sha256": "fcbde8df002988e4c8c14d195ec80941eaaacb38bcdc6737ef0d2263927bad0e"
+		}
+	],
+	"engine": "4.7.2-stable (official)",
+	"levels_sha256": "c216b51cf0466b81e2b407328fd6dd82f2750c1aa78dd3ade8d4d5d6afb8e4a0",
+	"schema": 2,
+	"version": "0.2.0"
+}

@@ -1,0 +1,66 @@
+"""Stage only game resources. Never edit the developer's project or export credentials."""
+import argparse
+import json
+import shutil
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+CONFIG = json.loads((ROOT / 'native/ios/application.json').read_text(encoding='utf-8'))
+
+
+def stage(destination, number, smoke):
+    if not 0 < number < 10**18:
+        raise ValueError('iOS build number must be a positive integer')
+    destination.mkdir(parents=True, exist_ok=False)
+    for directory in ['data', 'assets', 'scripts', 'scenes']:
+        shutil.copytree(ROOT / directory, destination / directory)
+    settings = (ROOT / 'project.godot').read_text(encoding='utf-8')
+    assert 'renderer/rendering_method.mobile="gl_compatibility"' in settings
+    assert 'config/name="PUNCH FACTORY"' in settings
+    if smoke:
+        settings += '\n[autoload]\nIOSCheck="*res://ios_check.gd"\n'
+        shutil.copy2(ROOT / 'tools/ios/ios_check.gd', destination / 'ios_check.gd')
+    (destination / 'project.godot').write_text(settings, encoding='utf-8')
+
+    config_path = destination / 'data/mobile_services.json'
+    mobile = json.loads(config_path.read_text(encoding='utf-8'))
+    assert mobile['environment'] == 'official_test_ads'
+    assert mobile['ios_rewarded_unit'] == 'ca-app-pub-3940256099942544/1712485313'
+    assert CONFIG['test_gad_app_id'] == 'ca-app-pub-3940256099942544~1458002511'
+    mobile['ios_bundle'] = CONFIG['bundle_id']
+    config_path.write_text(json.dumps(mobile, indent=2) + '\n', encoding='utf-8')
+    shutil.copy2(ROOT / 'store/assets/apple-icon-1024.png', destination / 'assets/apple-icon.png')
+    shutil.copy2(ROOT / 'native/ios/LICENSE', destination / 'assets/STOREKIT_LICENSE.txt')
+    (destination / 'export_presets.cfg').write_text(f'''[preset.0]
+name="iOS"
+platform="iOS"
+runnable=false
+export_filter="all_resources"
+include_filter="data/*.json,assets/*.txt"
+exclude_filter=""
+script_export_mode=2
+
+[preset.0.options]
+application/export_project_only=true
+application/app_store_team_id="{CONFIG['team_id']}"
+application/bundle_identifier="{CONFIG['bundle_id']}"
+application/short_version="{CONFIG['version']}"
+application/version="{number}"
+application/targeted_device_family=2
+application/min_ios_version="{CONFIG['minimum_ios']}"
+icons/icon_1024x1024="res://assets/apple-icon.png"
+icons/app_store_1024x1024="res://assets/apple-icon.png"
+privacy/file_timestamp_access_reasons=2
+privacy/system_boot_time_access_reasons=1
+privacy/disk_space_access_reasons=1
+privacy/user_defaults_access_reasons=4
+''', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('destination', type=Path)
+    parser.add_argument('--build', required=True, type=int)
+    parser.add_argument('--smoke', action='store_true')
+    args = parser.parse_args()
+    stage(args.destination, args.build, args.smoke)

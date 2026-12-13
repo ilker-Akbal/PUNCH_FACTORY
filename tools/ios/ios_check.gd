@@ -1,0 +1,124 @@
+extends Node
+## Included only in the simulator export, never in the device PCK.
+var app
+var checks: Array = []
+var sequence = 0
+var failed = false
+var language = ""
+const STATUS = "user://pf-ios-check.json"
+const ACK = "user://pf-ios-next.txt"
+
+func _ready() -> void:
+	call_deferred("run")
+
+func status(step: String) -> void:
+	sequence += 1
+	var file = FileAccess.open(STATUS, FileAccess.WRITE)
+	file.store_string(JSON.stringify({"step":step,"sequence":sequence,"language":language,
+		"checks":checks,"failed":failed,"screen":app.current_screen,
+		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
+		"store":app.mobile.store_status,"ads":app.mobile.ad_status,
+		"renderer":RenderingServer.get_current_rendering_method(),
+		"audio_driver":AudioServer.get_driver_name(),"version":Engine.get_version_info().string}))
+	file.close()
+
+func check(label: String, ok: bool) -> void:
+	checks.append({"name":label,"passed":ok})
+	if not ok:
+		failed = true
+		status("failed")
+		push_error("PF iOS validation failed: " + label)
+
+func capture(step: String) -> void:
+	await get_tree().create_timer(0.55).timeout
+	status(step)
+	while not failed:
+		if FileAccess.file_exists(ACK) and FileAccess.get_file_as_string(ACK).strip_edges() == str(sequence):
+			break
+		await get_tree().create_timer(0.15).timeout
+
+func cut(move: Dictionary) -> void:
+	var game = app.game
+	for index in range(game.cards.size()):
+		if game.cards[index].recipe.id == move.recipe:
+			game.select_card(index)
+	game.rotations[move.recipe] = int(move.rotation)
+	var rev = app.session.revision
+	game._request(Vector2i(move.x, move.y))
+	check("cut committed", app.session.revision != rev and not app.save_failed)
+	await get_tree().create_timer(0.82).timeout
+	check("action unlocked", not app.session.busy)
+
+func run() -> void:
+	while get_tree().current_scene == null:
+		await get_tree().process_frame
+	app = get_tree().current_scene
+	language = app.profile.settings.language
+	await get_tree().create_timer(1.5).timeout
+	check("home", app.current_screen == "home")
+	check("renderer", RenderingServer.get_current_rendering_method() == "gl_compatibility")
+	if OS.get_name() == "iOS":
+		check("native bridge", app.mobile.native != null and app.mobile.native.get_class() == "PunchFactoryMobile")
+		check("test unit", app.mobile.config.ios_rewarded_unit == "ca-app-pub-3940256099942544/1712485313")
+		check("audio driver", AudioServer.get_driver_name() != "Dummy")
+	check("sound bank", app.sound.voices.size() == 6 and app.sound.music.playing)
+	if failed: return
+	if FileAccess.file_exists("user://pf-ios-relaunch"):
+		app.continue_game()
+		await get_tree().create_timer(0.7).timeout
+		check("paid hint persisted", app.current_screen == "game" and not app.game.hinted_move.is_empty())
+		var wallet = int(app.profile.assists.wallet)
+		check("persisted wallet", wallet == int(FileAccess.get_file_as_string("user://pf-ios-relaunch")))
+		app.game.request_hint()
+		check("free reopening", wallet == int(app.profile.assists.wallet))
+		await capture("restored")
+		status("complete")
+		return
+	check("fresh schema 6", app.profile.schema_version == 6 and app.profile.assists.wallet == 8)
+	await capture("home")
+	app.start_level(1)
+	check("tutorial", app.current_screen == "game" and app.game.status_label.text == app.t("tutorial1"))
+	await capture("tutorial")
+	for move in app.levels[0].solution:
+		await cut(move)
+	check("first win", app.current_screen == "result" and app.profile.economy.wallet == 100)
+	check("sound played", int(app.sound.emitted.get("press",0)) > 0)
+	await capture("result")
+	app.show_factory()
+	check("first visit", app.current_screen == "factory_guide")
+	await capture("guide")
+	var candidate = app.profile.duplicate(true)
+	candidate.assists.factory_intro_seen = true
+	check("save guide", app._commit_profile(candidate))
+	app.show_factory()
+	check("factory", app.current_screen == "factory")
+	await capture("factory")
+	app.show_shop()
+	await capture("shop")
+	# Reach level 6 through the game's own completion transactions.
+	for id in range(2,6):
+		app.start_level(id)
+		for move in app.levels[id-1].solution:
+			await cut(move)
+		check("completed " + str(id), app.current_screen == "result")
+	check("milestone", app.profile.assists.wallet == 10)
+	app.start_level(6)
+	await capture("puzzle")
+	for move in app.levels[5].trap_path:
+		await cut(move)
+	check("persisted loss", app.current_screen == "loss" and app.assists.failed())
+	await capture("loss")
+	check("undo costs one", app.assists.undo() and app.profile.assists.wallet == 9)
+	app.restart_level()
+	check("restart free", app.session.state.history.is_empty() and app.profile.assists.wallet == 9)
+	app.start_level(5)
+	app.game.request_hint()
+	for i in range(250):
+		await get_tree().process_frame
+		if not app.game.hint_search.busy: break
+	check("delivered hint costs two", not app.game.hinted_move.is_empty() and app.profile.assists.wallet == 7)
+	await capture("hint")
+	var marker = FileAccess.open("user://pf-ios-relaunch", FileAccess.WRITE)
+	marker.store_string(str(app.profile.assists.wallet))
+	marker.close()
+	status("relaunch")

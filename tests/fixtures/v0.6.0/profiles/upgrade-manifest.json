@@ -1,0 +1,14 @@
+{
+	"completed": 200,
+	"history": 2,
+	"profile_sha256": "82d3a3e66be7db625908cb92a81df24768adf2191dbdc17efc810bd7615f0de1",
+	"room_looks": [
+		"copper_workshop",
+		"modern_gallery",
+		"night_dispatch"
+	],
+	"schema": 4,
+	"source": "Actual0.6.0 SaveStore and FactoryRules; no candidate migration code",
+	"version": "0.6.0",
+	"wallet": 2000
+}

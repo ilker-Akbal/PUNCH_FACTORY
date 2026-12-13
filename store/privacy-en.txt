@@ -1,0 +1,15 @@
+PUNCH FACTORY — Draft privacy policy / 12 December 2026
+Before publication, supply [LEGAL PUBLISHER NAME], [SUPPORT EMAIL] and [PRIVACY URL]. This file is not a published policy.
+
+There is no game account or cloud save. Campaign progress, factory choices, settings, local records, daily reward identities and purchase entitlement are stored in the app's private device storage. Clearing app data or uninstalling may erase local progress. Restore purchases retrieves verified Supporter Pack ownership only, not Coins or campaign progress.
+
+Core play works offline. Purchases and restoration use Google Play/Apple StoreKit. Optional rewarded ads and privacy choices use Google Mobile Ads/UMP over the internet. The game does not receive payment card details. Purchase proof and transaction identifiers are retained locally to avoid duplicate grants.
+
+No separate analytics, Crashlytics, account, mediation network or cloud-save service is integrated. Advertising SDKs may nevertheless process IP addresses and approximate location inferred from them, device/app identifiers, advertising interactions and diagnostic/performance data. These may be transmitted to Google or related advertising services for ads, measurement and fraud prevention. Non-personalized ads do not eliminate all default SDK data processing.
+
+Google UMP presents privacy forms where required. Ads are not requested unless UMP permits them. Settings and Shop show ad privacy choices when the SDK requires an entry point. On iOS, ATT permission is not requested or required for rewards. UMP choices do not substitute for ATT authorization. The base daily reward is independent of ads.
+
+Local data can be removed using the device's app-storage controls. Use Google/Apple privacy and deletion tools for their account/service data. Publisher requests will be handled through [SUPPORT EMAIL]. The intended age audience and child-directed advertising configuration have not yet been confirmed by the publisher; finalize this section and store disclosures before publication.
+
+Google privacy: https://policies.google.com/privacy
+Apple privacy: https://www.apple.com/legal/privacy/

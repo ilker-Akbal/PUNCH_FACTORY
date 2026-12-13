@@ -1,0 +1,5541 @@
+[
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				1,
+				1,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 0,
+			"has_trap": false,
+			"initial_legal_moves": 1
+		},
+		"id": 1,
+		"mechanic": "select",
+		"objective_en": "Select a die; place it on the matching symbols.",
+		"objective_tr": "Kalıbı seç; aynı sembollere yerleştir.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l01_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"head"
+				]
+			}
+		],
+		"solution": [
+			{
+				"recipe": "l01_r1",
+				"rotation": 0,
+				"x": 3,
+				"y": 5
+			}
+		],
+		"title_en": "First part",
+		"title_key": "level_01",
+		"title_tr": "İlk parça"
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				3,
+				3,
+				0
+			],
+			[
+				2,
+				2,
+				0,
+				3,
+				3,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"initial_legal_moves": 2,
+			"gravity_distance": 0,
+			"has_trap": false
+		},
+		"id": 2,
+		"mechanic": "select",
+		"objective_en": "Choose between two cards to assemble two modules.",
+		"objective_tr": "İki kart arasında seçim yap, iki modülü tamamla.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l02_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"cabin"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l02_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "square",
+				"slots": [
+					"chassis"
+				]
+			}
+		],
+		"solution": [
+			{
+				"recipe": "l02_r1",
+				"x": 0,
+				"y": 5,
+				"rotation": 0
+			},
+			{
+				"recipe": "l02_r2",
+				"x": 3,
+				"y": 4,
+				"rotation": 0
+			}
+		],
+		"title_en": "Two different colors",
+		"title_key": "level_02",
+		"title_tr": "İki ayrı renk"
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				3,
+				3
+			],
+			[
+				4,
+				4,
+				4,
+				0,
+				3,
+				3
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"initial_legal_moves": 3,
+			"gravity_distance": 0,
+			"has_trap": false
+		},
+		"id": 3,
+		"mechanic": "quantity",
+		"objective_en": "Read the quantity: one recipe needs two pieces.",
+		"objective_tr": "Bir tariften iki parça gerektiğini sayıyla takip et.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l03_r1",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						2,
+						0,
+						4
+					]
+				],
+				"id": "l03_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "line3",
+				"slots": [
+					"fin_left"
+				]
+			}
+		],
+		"solution": [
+			{
+				"recipe": "l03_r1",
+				"x": 4,
+				"y": 4,
+				"rotation": 0
+			},
+			{
+				"recipe": "l03_r2",
+				"x": 0,
+				"y": 5,
+				"rotation": 0
+			},
+			{
+				"recipe": "l03_r1",
+				"x": 4,
+				"y": 5,
+				"rotation": 0
+			}
+		],
+		"title_en": "Twin parts",
+		"title_key": "level_03",
+		"title_tr": "İkiz parçalar"
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				4,
+				2,
+				0,
+				0,
+				1,
+				1
+			],
+			[
+				4,
+				4,
+				0,
+				0,
+				1,
+				1
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"initial_legal_moves": 3,
+			"gravity_distance": 1,
+			"has_trap": false
+		},
+		"id": 4,
+		"mechanic": "shape",
+		"objective_en": "The empty corner of an L die is not cut.",
+		"objective_tr": "L kalıbının boş köşesini kesime dahil etme.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l04_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "L",
+				"slots": [
+					"head"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l04_r2",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"torso",
+					"arm_left"
+				]
+			}
+		],
+		"solution": [
+			{
+				"recipe": "l04_r1",
+				"x": 0,
+				"y": 4,
+				"rotation": 0
+			},
+			{
+				"recipe": "l04_r2",
+				"x": 4,
+				"y": 4,
+				"rotation": 0
+			},
+			{
+				"recipe": "l04_r2",
+				"x": 4,
+				"y": 5,
+				"rotation": 0
+			}
+		],
+		"title_en": "Find the corner",
+		"title_key": "level_04",
+		"title_tr": "Köşeyi bul"
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				1,
+				1,
+				0,
+				3,
+				3,
+				0
+			],
+			[
+				1,
+				1,
+				4,
+				2,
+				2,
+				2
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"initial_legal_moves": 3,
+			"gravity_distance": 0,
+			"has_trap": false
+		},
+		"id": 5,
+		"mechanic": "choice",
+		"objective_en": "Choose any of three recipes; leftover material is allowed.",
+		"objective_tr": "Üç tarif arasından istediğini seç, artan malzeme kalabilir.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l05_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "square",
+				"slots": [
+					"cabin"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l05_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "line3",
+				"slots": [
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l05_r3",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"wheel_left"
+				]
+			}
+		],
+		"solution": [
+			{
+				"recipe": "l05_r1",
+				"x": 0,
+				"y": 4,
+				"rotation": 0
+			},
+			{
+				"recipe": "l05_r3",
+				"x": 3,
+				"y": 4,
+				"rotation": 0
+			},
+			{
+				"recipe": "l05_r2",
+				"x": 3,
+				"y": 5,
+				"rotation": 0
+			}
+		],
+		"title_en": "Three-card order",
+		"title_key": "level_05",
+		"title_tr": "Üç kartlı sipariş"
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				3,
+				3,
+				2,
+				1,
+				0,
+				0
+			],
+			[
+				3,
+				3,
+				3,
+				2,
+				2,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 6,
+			"has_trap": true,
+			"initial_legal_moves": 3
+		},
+		"id": 6,
+		"mechanic": "gravity",
+		"objective_en": "Watch a lower cut bring the material above down.",
+		"objective_tr": "Alttaki kesimin üstteki malzemeyi nasıl indirdiğini izle.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l06_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "line3",
+				"slots": [
+					"nose"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l06_r2",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"body",
+					"fin_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l06_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l06_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 5
+			},
+			{
+				"recipe": "l06_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			}
+		],
+		"title_en": "Lower floor",
+		"title_key": "level_06",
+		"title_tr": "Alt kat",
+		"trap_path": [
+			{
+				"recipe": "l06_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 4
+			},
+			{
+				"recipe": "l06_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				4,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				1,
+				0,
+				0
+			],
+			[
+				0,
+				4,
+				3,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				4,
+				4,
+				3,
+				3,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 7,
+			"has_trap": true,
+			"initial_legal_moves": 2
+		},
+		"id": 7,
+		"mechanic": "gravity",
+		"objective_en": "Make a corner after columns fall by different amounts.",
+		"objective_tr": "Farklı sütun yüksekliklerinden sonra bir köşe oluştur.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l07_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "square",
+				"slots": [
+					"head"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l07_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "L",
+				"slots": [
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l07_r3",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_left"
+				]
+			}
+		],
+		"recovery_undo_count": 1,
+		"solution": [
+			{
+				"recipe": "l07_r3",
+				"rotation": 0,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l07_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l07_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Falling corner",
+		"title_key": "level_07",
+		"title_tr": "Düşen köşe",
+		"trap_path": [
+			{
+				"recipe": "l07_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				2,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				2,
+				2
+			],
+			[
+				0,
+				3,
+				0,
+				4,
+				4,
+				4
+			],
+			[
+				2,
+				4,
+				4,
+				1,
+				1,
+				1
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 7,
+			"has_trap": true,
+			"initial_legal_moves": 5
+		},
+		"id": 8,
+		"mechanic": "order",
+		"objective_en": "Compare legal starting positions; one choice can block the order.",
+		"objective_tr": "Geçerli ilk konumları karşılaştır; bir seçim siparişi sıkıştırabilir.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					]
+				],
+				"id": "l08_r1",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						1
+					]
+				],
+				"id": "l08_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "line3",
+				"slots": [
+					"wheel_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l08_r3",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "L",
+				"slots": [
+					"wheel_right"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l08_r2",
+				"rotation": 0,
+				"x": 3,
+				"y": 5
+			},
+			{
+				"recipe": "l08_r3",
+				"rotation": 0,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l08_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l08_r1",
+				"rotation": 0,
+				"x": 4,
+				"y": 5
+			}
+		],
+		"title_en": "Which comes first?",
+		"title_key": "level_08",
+		"title_tr": "Önce hangisi?",
+		"trap_path": [
+			{
+				"recipe": "l08_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l08_r1",
+				"rotation": 0,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l08_r2",
+				"rotation": 0,
+				"x": 3,
+				"y": 5
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				2,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				2,
+				2,
+				3,
+				0,
+				0,
+				0
+			],
+			[
+				1,
+				1,
+				1,
+				1,
+				0,
+				0
+			],
+			[
+				2,
+				1,
+				2,
+				2,
+				0,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 10,
+			"has_trap": true,
+			"initial_legal_moves": 3
+		},
+		"id": 9,
+		"mechanic": "order",
+		"objective_en": "Plan the center column of the T together with its sides.",
+		"objective_tr": "T parçasının orta sütunu ile iki yanını birlikte planla.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l09_r1",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "T",
+				"slots": [
+					"nose"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l09_r2",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"body",
+					"fin_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l09_r1",
+				"rotation": 0,
+				"x": 0,
+				"y": 4
+			},
+			{
+				"recipe": "l09_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			},
+			{
+				"recipe": "l09_r2",
+				"rotation": 0,
+				"x": 2,
+				"y": 5
+			}
+		],
+		"title_en": "Center support",
+		"title_key": "level_09",
+		"title_tr": "Merkez destek",
+		"trap_path": [
+			{
+				"recipe": "l09_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 3
+			},
+			{
+				"recipe": "l09_r2",
+				"rotation": 0,
+				"x": 2,
+				"y": 5
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				1,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				2,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				3,
+				0,
+				0
+			],
+			[
+				4,
+				0,
+				2,
+				3,
+				3,
+				0
+			],
+			[
+				4,
+				4,
+				2,
+				2,
+				3,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 9,
+			"has_trap": true,
+			"initial_legal_moves": 3
+		},
+		"id": 10,
+		"mechanic": "gravity",
+		"objective_en": "Preserve column order to produce the second L piece.",
+		"objective_tr": "Aynı L tarifini ikinci kez üretmek için sütun sırasını koru.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l10_r1",
+				"quantity": 2,
+				"rotations": [
+					0
+				],
+				"shape": "L",
+				"slots": [
+					"head",
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l10_r2",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "square",
+				"slots": [
+					"arm_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					]
+				],
+				"id": "l10_r3",
+				"quantity": 1,
+				"rotations": [
+					0
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_right"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l10_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 1
+			},
+			{
+				"recipe": "l10_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l10_r2",
+				"rotation": 0,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l10_r3",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			}
+		],
+		"title_en": "Rebuild",
+		"title_key": "level_10",
+		"title_tr": "Tekrar kur",
+		"trap_path": [
+			{
+				"recipe": "l10_r3",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			},
+			{
+				"recipe": "l10_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l10_r2",
+				"rotation": 0,
+				"x": 3,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				4,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				4,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				4,
+				0,
+				0
+			],
+			[
+				0,
+				3,
+				3,
+				4,
+				0,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 5,
+			"has_trap": true,
+			"initial_legal_moves": 8
+		},
+		"id": 11,
+		"mechanic": "rotate",
+		"objective_en": "Rotate the die by 90 degrees for a vertical strip.",
+		"objective_tr": "Dikey şerit için kalıbı 90 derece döndür.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l11_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						2,
+						0,
+						4
+					]
+				],
+				"id": "l11_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"wheel_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l11_r1",
+				"rotation": 2,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l11_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l11_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Quarter turn",
+		"title_key": "level_11",
+		"title_tr": "Çeyrek dönüş",
+		"trap_path": [
+			{
+				"recipe": "l11_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l11_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				2,
+				4
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				4,
+				4
+			],
+			[
+				0,
+				4,
+				0,
+				0,
+				4,
+				4
+			],
+			[
+				0,
+				1,
+				1,
+				0,
+				4,
+				3
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 7,
+			"has_trap": true,
+			"initial_legal_moves": 8
+		},
+		"id": 12,
+		"mechanic": "rotate",
+		"objective_en": "Change the orientation of the L without mirroring it.",
+		"objective_tr": "Aynalama olmadan L kalıbının yönünü değiştir.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l12_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l12_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"fin_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l12_r1",
+				"rotation": 3,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l12_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l12_r1",
+				"rotation": 1,
+				"x": 4,
+				"y": 4
+			}
+		],
+		"title_en": "Turning corner",
+		"title_key": "level_12",
+		"title_tr": "Dönen köşe",
+		"trap_path": [
+			{
+				"recipe": "l12_r1",
+				"rotation": 0,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l12_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				1,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				2,
+				2
+			],
+			[
+				0,
+				0,
+				3,
+				1,
+				3,
+				3
+			],
+			[
+				0,
+				0,
+				1,
+				1,
+				3,
+				3
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 7,
+			"has_trap": true,
+			"initial_legal_moves": 6
+		},
+		"id": 13,
+		"mechanic": "rotate",
+		"objective_en": "Use the T die's middle branch in a sideways orientation.",
+		"objective_tr": "T kalıbının orta çıkıntısını yatay yönde kullan.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l13_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"head"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l13_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l13_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"arm_left"
+				]
+			}
+		],
+		"recovery_undo_count": 1,
+		"solution": [
+			{
+				"recipe": "l13_r2",
+				"rotation": 2,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l13_r3",
+				"rotation": 2,
+				"x": 4,
+				"y": 4
+			},
+			{
+				"recipe": "l13_r1",
+				"rotation": 2,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Sideways T",
+		"title_key": "level_13",
+		"title_tr": "Yan T",
+		"trap_path": [
+			{
+				"recipe": "l13_r3",
+				"rotation": 1,
+				"x": 4,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				0,
+				0
+			],
+			[
+				1,
+				3,
+				0,
+				2,
+				0,
+				0
+			],
+			[
+				3,
+				2,
+				0,
+				2,
+				0,
+				0
+			],
+			[
+				3,
+				3,
+				2,
+				2,
+				0,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 9,
+			"has_trap": true,
+			"initial_legal_moves": 8
+		},
+		"id": 14,
+		"mechanic": "order_rotate",
+		"objective_en": "Manage long and short strips in shared columns.",
+		"objective_tr": "Uzun ve kısa şeritleri aynı sütunlarda yönet.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l14_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l14_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"wheel_left",
+					"wheel_right"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l14_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			},
+			{
+				"recipe": "l14_r1",
+				"rotation": 3,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l14_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l14_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 5
+			}
+		],
+		"title_en": "Vertical line",
+		"title_key": "level_14",
+		"title_tr": "Dikey hat",
+		"trap_path": [
+			{
+				"recipe": "l14_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l14_r2",
+				"rotation": 3,
+				"x": 0,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				3,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				4,
+				4,
+				4,
+				1,
+				0
+			],
+			[
+				0,
+				3,
+				4,
+				1,
+				1,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 10,
+			"has_trap": true,
+			"initial_legal_moves": 7
+		},
+		"id": 15,
+		"mechanic": "order_rotate",
+		"objective_en": "Reconsider die orientation after each fall.",
+		"objective_tr": "Düşüşten sonra kalıpların yeni yönünü yeniden değerlendir.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l15_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"nose"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						2,
+						0,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l15_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l15_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"fin_left",
+					"fin_right"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l15_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l15_r3",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l15_r3",
+				"rotation": 2,
+				"x": 3,
+				"y": 5
+			},
+			{
+				"recipe": "l15_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			}
+		],
+		"title_en": "Four directions",
+		"title_key": "level_15",
+		"title_tr": "Dört yön",
+		"trap_path": [
+			{
+				"recipe": "l15_r3",
+				"rotation": 0,
+				"x": 3,
+				"y": 5
+			},
+			{
+				"recipe": "l15_r3",
+				"rotation": 3,
+				"x": 2,
+				"y": 2
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				4
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				4,
+				1
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				4,
+				1
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				1,
+				4
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				1,
+				1
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				4,
+				1
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 17,
+			"has_trap": true,
+			"initial_legal_moves": 4
+		},
+		"id": 16,
+		"mechanic": "trap",
+		"objective_en": "An early cut can break the second corner; undo and change it.",
+		"objective_tr": "Erken bir kesim ikinci köşeyi bozabilir; geri al ve değiştir.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l16_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"head"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l16_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"torso",
+					"arm_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l16_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_right"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l16_r2",
+				"rotation": 2,
+				"x": 4,
+				"y": 4
+			},
+			{
+				"recipe": "l16_r3",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l16_r2",
+				"rotation": 3,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l16_r1",
+				"rotation": 1,
+				"x": 4,
+				"y": 4
+			}
+		],
+		"title_en": "Hidden corner",
+		"title_key": "level_16",
+		"title_tr": "Saklanan köşe",
+		"trap_path": [
+			{
+				"recipe": "l16_r2",
+				"rotation": 0,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l16_r3",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				0,
+				1,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				2,
+				0,
+				0
+			],
+			[
+				1,
+				2,
+				2,
+				2,
+				4,
+				0
+			],
+			[
+				1,
+				1,
+				1,
+				1,
+				1,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 11,
+			"has_trap": true,
+			"initial_legal_moves": 10
+		},
+		"id": 17,
+		"mechanic": "rotate",
+		"objective_en": "Use the two T center supports in different orientations.",
+		"objective_tr": "İki T parçasının merkez desteklerini farklı yönlerde kullan.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l17_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l17_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"wheel_left",
+					"wheel_right"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l17_r2",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l17_r1",
+				"rotation": 1,
+				"x": 0,
+				"y": 3
+			},
+			{
+				"recipe": "l17_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l17_r1",
+				"rotation": 2,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Twin chassis",
+		"title_key": "level_17",
+		"title_tr": "Çift şasi",
+		"trap_path": [
+			{
+				"recipe": "l17_r2",
+				"rotation": 2,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l17_r2",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l17_r1",
+				"rotation": 1,
+				"x": 0,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				1,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				0,
+				3,
+				3
+			],
+			[
+				0,
+				0,
+				2,
+				0,
+				4,
+				3
+			],
+			[
+				0,
+				0,
+				2,
+				3,
+				3,
+				4
+			],
+			[
+				0,
+				0,
+				2,
+				3,
+				4,
+				4
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 9,
+			"has_trap": true,
+			"initial_legal_moves": 4
+		},
+		"id": 18,
+		"mechanic": "order_rotate",
+		"objective_en": "Notice two different corners formed after removing a long strip.",
+		"objective_tr": "Uzun şeridi çıkarınca oluşan iki farklı köşeyi fark et.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l18_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"nose"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l18_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"body",
+					"fin_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l18_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"fin_right"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l18_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l18_r2",
+				"rotation": 3,
+				"x": 4,
+				"y": 2
+			},
+			{
+				"recipe": "l18_r3",
+				"rotation": 3,
+				"x": 4,
+				"y": 4
+			},
+			{
+				"recipe": "l18_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 3
+			}
+		],
+		"title_en": "Layer shift",
+		"title_key": "level_18",
+		"title_tr": "Katman geçişi",
+		"trap_path": [
+			{
+				"recipe": "l18_r1",
+				"rotation": 1,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l18_r2",
+				"rotation": 2,
+				"x": 4,
+				"y": 2
+			},
+			{
+				"recipe": "l18_r2",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				1,
+				4,
+				1,
+				0
+			],
+			[
+				0,
+				3,
+				3,
+				4,
+				3,
+				0
+			],
+			[
+				0,
+				3,
+				4,
+				4,
+				3,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 14,
+			"has_trap": true,
+			"initial_legal_moves": 7
+		},
+		"id": 19,
+		"mechanic": "order_rotate",
+		"objective_en": "Manage shared column heights across a five-module order.",
+		"objective_tr": "Beş modüllü siparişte ortak sütunların yüksekliğini yönet.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l19_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"head",
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					]
+				],
+				"id": "l19_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_left",
+					"arm_right"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l19_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"foot_left"
+				]
+			}
+		],
+		"recovery_undo_count": 4,
+		"solution": [
+			{
+				"recipe": "l19_r3",
+				"rotation": 3,
+				"x": 1,
+				"y": 2
+			},
+			{
+				"recipe": "l19_r2",
+				"rotation": 2,
+				"x": 2,
+				"y": 5
+			},
+			{
+				"recipe": "l19_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l19_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l19_r1",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			}
+		],
+		"title_en": "Five modules",
+		"title_key": "level_19",
+		"title_tr": "Beş modül",
+		"trap_path": [
+			{
+				"recipe": "l19_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l19_r2",
+				"rotation": 2,
+				"x": 2,
+				"y": 5
+			},
+			{
+				"recipe": "l19_r3",
+				"rotation": 2,
+				"x": 1,
+				"y": 3
+			},
+			{
+				"recipe": "l19_r1",
+				"rotation": 2,
+				"x": 2,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				2,
+				2,
+				2,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				2,
+				0,
+				0
+			],
+			[
+				0,
+				4,
+				4,
+				1,
+				0,
+				0
+			],
+			[
+				4,
+				4,
+				1,
+				1,
+				0,
+				0
+			],
+			[
+				1,
+				1,
+				2,
+				1,
+				0,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 15,
+			"has_trap": true,
+			"initial_legal_moves": 7
+		},
+		"id": 20,
+		"mechanic": "order_rotate",
+		"objective_en": "Combine the orientations and order of three different dies.",
+		"objective_tr": "Üç farklı kalıbın yönünü ve kesim sırasını birleştir.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						2,
+						0,
+						4
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l20_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"cabin"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						1
+					]
+				],
+				"id": "l20_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"chassis",
+					"wheel_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l20_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"wheel_right",
+					"bumper_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l20_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l20_r3",
+				"rotation": 2,
+				"x": 1,
+				"y": 1
+			},
+			{
+				"recipe": "l20_r3",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l20_r2",
+				"rotation": 2,
+				"x": 0,
+				"y": 5
+			},
+			{
+				"recipe": "l20_r1",
+				"rotation": 2,
+				"x": 0,
+				"y": 4
+			}
+		],
+		"title_en": "Rotation workshop",
+		"title_key": "level_20",
+		"title_tr": "Dönüş ustası",
+		"trap_path": [
+			{
+				"recipe": "l20_r3",
+				"rotation": 0,
+				"x": 2,
+				"y": 1
+			},
+			{
+				"recipe": "l20_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				0,
+				4,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 8,
+			"has_trap": true,
+			"initial_legal_moves": 6
+		},
+		"id": 21,
+		"mechanic": "multicolor",
+		"objective_en": "Match the color and symbol of every cell in one die.",
+		"objective_tr": "Bir kalıptaki her hücrenin rengini ve sembolünü eşleştir.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l21_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						1
+					]
+				],
+				"id": "l21_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"fin_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l21_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l21_r2",
+				"rotation": 1,
+				"x": 2,
+				"y": 2
+			},
+			{
+				"recipe": "l21_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Patterned die",
+		"title_key": "level_21",
+		"title_tr": "Renkli kalıp",
+		"trap_path": [
+			{
+				"recipe": "l21_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 1
+			},
+			{
+				"recipe": "l21_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				1,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				1,
+				2,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				3,
+				2,
+				0
+			],
+			[
+				1,
+				3,
+				0,
+				1,
+				4,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 9,
+			"has_trap": true,
+			"initial_legal_moves": 6
+		},
+		"id": 22,
+		"mechanic": "multicolor_rotate",
+		"objective_en": "When the L rotates, its color pattern rotates with it.",
+		"objective_tr": "L döndüğünde renk deseni de birlikte döner.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l22_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"head",
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l22_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_left"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l22_r2",
+				"rotation": 2,
+				"x": 0,
+				"y": 5
+			},
+			{
+				"recipe": "l22_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l22_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			}
+		],
+		"title_en": "Patterns turn too",
+		"title_key": "level_22",
+		"title_tr": "Desen de döner",
+		"trap_path": [
+			{
+				"recipe": "l22_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 2
+			},
+			{
+				"recipe": "l22_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				3,
+				3
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				4,
+				2
+			],
+			[
+				0,
+				0,
+				0,
+				0,
+				2,
+				1
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				4,
+				2
+			],
+			[
+				0,
+				3,
+				0,
+				3,
+				1,
+				3
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 13,
+			"has_trap": true,
+			"initial_legal_moves": 5
+		},
+		"id": 23,
+		"mechanic": "multicolor_rotate",
+		"objective_en": "A square has the same outline, but its pattern orientation matters.",
+		"objective_tr": "Kare aynı görünse de renk düzeninin yönü önemlidir.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l23_r1",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"cabin"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						3
+					],
+					[
+						1,
+						1,
+						4
+					]
+				],
+				"id": "l23_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						3
+					]
+				],
+				"id": "l23_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"wheel_left",
+					"wheel_right"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l23_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l23_r2",
+				"rotation": 1,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l23_r3",
+				"rotation": 3,
+				"x": 4,
+				"y": 4
+			},
+			{
+				"recipe": "l23_r3",
+				"rotation": 3,
+				"x": 5,
+				"y": 4
+			}
+		],
+		"title_en": "Square pattern",
+		"title_key": "level_23",
+		"title_tr": "Karede desen",
+		"trap_path": [
+			{
+				"recipe": "l23_r3",
+				"rotation": 3,
+				"x": 5,
+				"y": 1
+			},
+			{
+				"recipe": "l23_r3",
+				"rotation": 1,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l23_r2",
+				"rotation": 1,
+				"x": 4,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				2,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				1,
+				1,
+				0
+			],
+			[
+				0,
+				0,
+				2,
+				2,
+				2,
+				0
+			],
+			[
+				4,
+				0,
+				1,
+				2,
+				1,
+				2
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 9,
+			"has_trap": true,
+			"initial_legal_moves": 8
+		},
+		"id": 24,
+		"mechanic": "multicolor_order",
+		"objective_en": "Preserve patterned long strips alongside corner recipes.",
+		"objective_tr": "Çok renkli uzun şeritleri köşe tarifleriyle birlikte koru.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						1
+					]
+				],
+				"id": "l24_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l24_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"fin_left",
+					"fin_right"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l24_r2",
+				"rotation": 2,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l24_r1",
+				"rotation": 3,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l24_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 3
+			},
+			{
+				"recipe": "l24_r2",
+				"rotation": 0,
+				"x": 2,
+				"y": 4
+			}
+		],
+		"title_en": "Interlocking lines",
+		"title_key": "level_24",
+		"title_tr": "İç içe hatlar",
+		"trap_path": [
+			{
+				"recipe": "l24_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 5
+			},
+			{
+				"recipe": "l24_r2",
+				"rotation": 2,
+				"x": 2,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				2,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				1,
+				1,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				3,
+				2,
+				2,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				2,
+				3,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				3,
+				2,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 10,
+			"has_trap": true,
+			"initial_legal_moves": 4
+		},
+		"id": 25,
+		"mechanic": "multicolor_order",
+		"objective_en": "Track all four symbols while preserving the T branch.",
+		"objective_tr": "Dört sembolü takip ederken T çıkıntısının yerini koru.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l25_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"head",
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l25_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"arm_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l25_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"arm_right"
+				]
+			}
+		],
+		"recovery_undo_count": 2,
+		"solution": [
+			{
+				"recipe": "l25_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 2
+			},
+			{
+				"recipe": "l25_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 3
+			},
+			{
+				"recipe": "l25_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l25_r3",
+				"rotation": 0,
+				"x": 1,
+				"y": 5
+			}
+		],
+		"title_en": "Four symbols",
+		"title_key": "level_25",
+		"title_tr": "Dört sembol",
+		"trap_path": [
+			{
+				"recipe": "l25_r3",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l25_r1",
+				"rotation": 3,
+				"x": 2,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				2,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				2,
+				1,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				1,
+				1,
+				0
+			],
+			[
+				0,
+				1,
+				4,
+				3,
+				4,
+				0
+			],
+			[
+				0,
+				1,
+				3,
+				4,
+				1,
+				2
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 16,
+			"has_trap": true,
+			"initial_legal_moves": 7
+		},
+		"id": 26,
+		"mechanic": "multicolor_trap",
+		"objective_en": "One of two matching pattern locations can close the way forward.",
+		"objective_tr": "Aynı desenin iki konumundan biri devam yolunu kapatabilir.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						0,
+						1,
+						4
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l26_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						2
+					]
+				],
+				"id": "l26_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"wheel_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l26_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"wheel_right",
+					"bumper_left"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l26_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l26_r1",
+				"rotation": 3,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l26_r2",
+				"rotation": 0,
+				"x": 3,
+				"y": 5
+			},
+			{
+				"recipe": "l26_r3",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l26_r3",
+				"rotation": 2,
+				"x": 3,
+				"y": 5
+			}
+		],
+		"title_en": "Wrong door",
+		"title_key": "level_26",
+		"title_tr": "Yanlış kapı",
+		"trap_path": [
+			{
+				"recipe": "l26_r3",
+				"rotation": 0,
+				"x": 4,
+				"y": 5
+			},
+			{
+				"recipe": "l26_r1",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l26_r3",
+				"rotation": 3,
+				"x": 3,
+				"y": 2
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				0,
+				0,
+				3,
+				0,
+				0
+			],
+			[
+				0,
+				0,
+				0,
+				1,
+				1,
+				0
+			],
+			[
+				1,
+				0,
+				0,
+				2,
+				2,
+				0
+			],
+			[
+				2,
+				0,
+				0,
+				1,
+				1,
+				0
+			],
+			[
+				1,
+				0,
+				2,
+				2,
+				2,
+				0
+			],
+			[
+				2,
+				0,
+				1,
+				1,
+				2,
+				1
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 19,
+			"has_trap": true,
+			"initial_legal_moves": 22
+		},
+		"id": 27,
+		"mechanic": "multicolor_order",
+		"objective_en": "Separate two square modules through gravity and preserve the next pattern.",
+		"objective_tr": "İki kare modülünü düşüşlerle ayır, sonraki deseni koru.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						0,
+						1,
+						2
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l27_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l27_r2",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"fin_left"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						1
+					]
+				],
+				"id": "l27_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"fin_right",
+					"engine_left"
+				]
+			}
+		],
+		"recovery_undo_count": 4,
+		"solution": [
+			{
+				"recipe": "l27_r1",
+				"rotation": 1,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l27_r1",
+				"rotation": 3,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l27_r3",
+				"rotation": 1,
+				"x": 0,
+				"y": 3
+			},
+			{
+				"recipe": "l27_r3",
+				"rotation": 3,
+				"x": 0,
+				"y": 4
+			},
+			{
+				"recipe": "l27_r2",
+				"rotation": 2,
+				"x": 3,
+				"y": 4
+			}
+		],
+		"title_en": "Layered body",
+		"title_key": "level_27",
+		"title_tr": "Katmanlı gövde",
+		"trap_path": [
+			{
+				"recipe": "l27_r3",
+				"rotation": 2,
+				"x": 3,
+				"y": 5
+			},
+			{
+				"recipe": "l27_r1",
+				"rotation": 1,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l27_r3",
+				"rotation": 3,
+				"x": 0,
+				"y": 2
+			},
+			{
+				"recipe": "l27_r1",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				4,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				2,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				2,
+				1,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				3,
+				2,
+				0,
+				3,
+				0
+			],
+			[
+				0,
+				3,
+				3,
+				3,
+				1,
+				0
+			],
+			[
+				0,
+				2,
+				1,
+				3,
+				2,
+				0
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 16,
+			"has_trap": true,
+			"initial_legal_moves": 7
+		},
+		"id": 28,
+		"mechanic": "multicolor_order",
+		"objective_en": "Read the color order inside shared columns over five cuts.",
+		"objective_tr": "Beş kesimde ortak sütunların içindeki renk sırasını değerlendir.",
+		"product": "robot",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						3
+					],
+					[
+						1,
+						1,
+						1
+					]
+				],
+				"id": "l28_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"head",
+					"torso"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						1
+					],
+					[
+						2,
+						0,
+						2
+					],
+					[
+						1,
+						1,
+						3
+					]
+				],
+				"id": "l28_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"arm_left",
+					"arm_right"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l28_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"foot_left"
+				]
+			}
+		],
+		"recovery_undo_count": 4,
+		"solution": [
+			{
+				"recipe": "l28_r2",
+				"rotation": 1,
+				"x": 3,
+				"y": 3
+			},
+			{
+				"recipe": "l28_r3",
+				"rotation": 1,
+				"x": 2,
+				"y": 2
+			},
+			{
+				"recipe": "l28_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 2
+			},
+			{
+				"recipe": "l28_r2",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l28_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			}
+		],
+		"title_en": "Shared columns",
+		"title_key": "level_28",
+		"title_tr": "Ortak sütunlar",
+		"trap_path": [
+			{
+				"recipe": "l28_r3",
+				"rotation": 1,
+				"x": 2,
+				"y": 2
+			},
+			{
+				"recipe": "l28_r2",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l28_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 3
+			},
+			{
+				"recipe": "l28_r1",
+				"rotation": 0,
+				"x": 1,
+				"y": 4
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				1,
+				0,
+				0,
+				1,
+				0
+			],
+			[
+				0,
+				2,
+				0,
+				4,
+				3,
+				0
+			],
+			[
+				0,
+				3,
+				0,
+				1,
+				4,
+				0
+			],
+			[
+				0,
+				4,
+				0,
+				2,
+				2,
+				0
+			],
+			[
+				0,
+				2,
+				1,
+				2,
+				3,
+				0
+			],
+			[
+				0,
+				4,
+				3,
+				4,
+				4,
+				3
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 23,
+			"has_trap": true,
+			"initial_legal_moves": 4
+		},
+		"id": 29,
+		"mechanic": "multicolor_order",
+		"objective_en": "Order squares, strips and corners together with their color patterns.",
+		"objective_tr": "Kare, şerit ve köşeyi renk deseniyle birlikte sırala.",
+		"product": "car",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						1,
+						0,
+						3
+					],
+					[
+						2,
+						0,
+						4
+					]
+				],
+				"id": "l29_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "line3",
+				"slots": [
+					"cabin",
+					"chassis"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						3
+					],
+					[
+						1,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l29_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "square",
+				"slots": [
+					"wheel_left",
+					"wheel_right"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						4
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l29_r3",
+				"quantity": 1,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"bumper_left"
+				]
+			}
+		],
+		"recovery_undo_count": 3,
+		"solution": [
+			{
+				"recipe": "l29_r3",
+				"rotation": 1,
+				"x": 3,
+				"y": 2
+			},
+			{
+				"recipe": "l29_r2",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l29_r1",
+				"rotation": 1,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l29_r1",
+				"rotation": 1,
+				"x": 1,
+				"y": 3
+			},
+			{
+				"recipe": "l29_r2",
+				"rotation": 2,
+				"x": 3,
+				"y": 4
+			}
+		],
+		"title_en": "Final shift",
+		"title_key": "level_29",
+		"title_tr": "Son vardiya",
+		"trap_path": [
+			{
+				"recipe": "l29_r1",
+				"rotation": 1,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l29_r2",
+				"rotation": 2,
+				"x": 1,
+				"y": 4
+			},
+			{
+				"recipe": "l29_r1",
+				"rotation": 1,
+				"x": 1,
+				"y": 3
+			}
+		]
+	},
+	{
+		"board": [
+			[
+				0,
+				1,
+				0,
+				0,
+				0,
+				0
+			],
+			[
+				0,
+				2,
+				0,
+				0,
+				2,
+				0
+			],
+			[
+				0,
+				2,
+				0,
+				0,
+				1,
+				0
+			],
+			[
+				0,
+				1,
+				2,
+				2,
+				2,
+				0
+			],
+			[
+				2,
+				1,
+				1,
+				2,
+				1,
+				0
+			],
+			[
+				1,
+				2,
+				1,
+				2,
+				1,
+				1
+			]
+		],
+		"content_version": "0.1.0",
+		"design_metrics": {
+			"gravity_distance": 19,
+			"has_trap": true,
+			"initial_legal_moves": 25
+		},
+		"id": 30,
+		"mechanic": "finale",
+		"objective_en": "Combine every core rule in a six-cut final order.",
+		"objective_tr": "Altı kesimle bütün temel kuralları bir siparişte birleştir.",
+		"product": "rocket",
+		"recipes": [
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					],
+					[
+						2,
+						0,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l30_r1",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "T",
+				"slots": [
+					"nose",
+					"body"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						2
+					],
+					[
+						0,
+						1,
+						1
+					],
+					[
+						1,
+						1,
+						2
+					]
+				],
+				"id": "l30_r2",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "L",
+				"slots": [
+					"fin_left",
+					"fin_right"
+				]
+			},
+			{
+				"cells": [
+					[
+						0,
+						0,
+						1
+					],
+					[
+						1,
+						0,
+						2
+					]
+				],
+				"id": "l30_r3",
+				"quantity": 2,
+				"rotations": [
+					0,
+					1,
+					2,
+					3
+				],
+				"shape": "domino",
+				"slots": [
+					"engine_left",
+					"engine_right"
+				]
+			}
+		],
+		"recovery_undo_count": 5,
+		"solution": [
+			{
+				"recipe": "l30_r1",
+				"rotation": 2,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r3",
+				"rotation": 3,
+				"x": 1,
+				"y": 2
+			},
+			{
+				"recipe": "l30_r3",
+				"rotation": 3,
+				"x": 4,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r2",
+				"rotation": 0,
+				"x": 0,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r1",
+				"rotation": 3,
+				"x": 1,
+				"y": 3
+			}
+		],
+		"title_en": "Ready for launch",
+		"title_key": "level_30",
+		"title_tr": "Uçuşa hazır",
+		"trap_path": [
+			{
+				"recipe": "l30_r1",
+				"rotation": 0,
+				"x": 2,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r3",
+				"rotation": 2,
+				"x": 1,
+				"y": 5
+			},
+			{
+				"recipe": "l30_r3",
+				"rotation": 1,
+				"x": 4,
+				"y": 3
+			},
+			{
+				"recipe": "l30_r2",
+				"rotation": 3,
+				"x": 3,
+				"y": 4
+			},
+			{
+				"recipe": "l30_r2",
+				"rotation": 3,
+				"x": 0,
+				"y": 3
+			}
+		]
+	}
+]

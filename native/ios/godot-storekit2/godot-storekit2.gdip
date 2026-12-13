@@ -1,0 +1,15 @@
+[config]
+name="PunchFactoryMobile"
+binary="godot-storekit2.xcframework"
+use_swift_runtime=true
+initialization="register_godot_storekit2_types"
+deinitialization="unregister_godot_storekit2_types"
+[dependencies]
+linked=[]
+embedded=["GoogleMobileAds.xcframework", "UserMessagingPlatform.xcframework"]
+system=["Foundation.framework", "StoreKit.framework", "UIKit.framework"]
+capabilities=[]
+files=["PrivacyInfo.xcprivacy"]
+[plist]
+GADApplicationIdentifier:string="ca-app-pub-3940256099942544~1458002511"
+GADDelayAppMeasurementInit:bool=true

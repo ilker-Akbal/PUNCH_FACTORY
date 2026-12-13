@@ -1,0 +1,527 @@
+[
+  {
+    "cell_size": 14,
+    "id": "robot",
+    "name_key": "product_robot",
+    "slots": [
+      {
+        "id": "head",
+        "rotation": 0,
+        "shape": "square",
+        "x": 116,
+        "y": 0
+      },
+      {
+        "id": "torso",
+        "rotation": 0,
+        "shape": "T",
+        "x": 116,
+        "y": 46
+      },
+      {
+        "id": "arm_left",
+        "rotation": 1,
+        "shape": "domino",
+        "x": 60,
+        "y": 42
+      },
+      {
+        "id": "arm_right",
+        "rotation": 1,
+        "shape": "domino",
+        "x": 178,
+        "y": 42
+      },
+      {
+        "id": "foot_left",
+        "rotation": 0,
+        "shape": "L",
+        "x": 90,
+        "y": 96
+      },
+      {
+        "id": "foot_right",
+        "rotation": 1,
+        "shape": "L",
+        "x": 144,
+        "y": 96
+      }
+    ]
+  },
+  {
+    "cell_size": 14,
+    "id": "car",
+    "name_key": "product_car",
+    "slots": [
+      {
+        "id": "cabin",
+        "rotation": 0,
+        "shape": "square",
+        "x": 116,
+        "y": 10
+      },
+      {
+        "id": "chassis",
+        "rotation": 0,
+        "shape": "T",
+        "x": 116,
+        "y": 62
+      },
+      {
+        "id": "wheel_left",
+        "rotation": 0,
+        "shape": "square",
+        "x": 64,
+        "y": 96
+      },
+      {
+        "id": "wheel_right",
+        "rotation": 0,
+        "shape": "square",
+        "x": 180,
+        "y": 96
+      },
+      {
+        "id": "bumper_left",
+        "rotation": 0,
+        "shape": "domino",
+        "x": 48,
+        "y": 44
+      },
+      {
+        "id": "bumper_right",
+        "rotation": 0,
+        "shape": "domino",
+        "x": 190,
+        "y": 44
+      }
+    ]
+  },
+  {
+    "cell_size": 14,
+    "id": "rocket",
+    "name_key": "product_rocket",
+    "slots": [
+      {
+        "id": "nose",
+        "rotation": 2,
+        "shape": "T",
+        "x": 116,
+        "y": 0
+      },
+      {
+        "id": "body",
+        "rotation": 0,
+        "shape": "square",
+        "x": 116,
+        "y": 48
+      },
+      {
+        "id": "fin_left",
+        "rotation": 0,
+        "shape": "L",
+        "x": 60,
+        "y": 60
+      },
+      {
+        "id": "fin_right",
+        "rotation": 1,
+        "shape": "L",
+        "x": 174,
+        "y": 60
+      },
+      {
+        "id": "engine_left",
+        "rotation": 1,
+        "shape": "domino",
+        "x": 96,
+        "y": 98
+      },
+      {
+        "id": "engine_right",
+        "rotation": 1,
+        "shape": "domino",
+        "x": 148,
+        "y": 98
+      }
+    ]
+  },
+  {
+    "id": "train",
+    "name_key": "product_train",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "chimney",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "cabin",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "boiler",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "front",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "wheel_front",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "wheel_middle",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "wheel_rear",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "coupler",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  },
+  {
+    "id": "plane",
+    "name_key": "product_plane",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "tail",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "left_wing",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "cockpit",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "nose",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "tail_fin",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "right_wing",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "engine_left",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "engine_right",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  },
+  {
+    "id": "sailboat",
+    "name_key": "product_sailboat",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "sail_left",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "mast_top",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "sail_right",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "pennant",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "hull_left",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "keel",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "hull_right",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "rudder",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  },
+  {
+    "id": "helicopter",
+    "name_key": "product_helicopter",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "rotor_left",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "rotor_hub",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "rotor_right",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "tail_rotor",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "tail",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "cabin",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "skid_left",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "skid_right",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  },
+  {
+    "id": "firetruck",
+    "name_key": "product_firetruck",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "ladder_left",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "ladder_joint",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "ladder_right",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "beacon",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "rear_wheel",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "tank",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "front_wheel",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "cab",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  },
+  {
+    "id": "crane",
+    "name_key": "product_crane",
+    "cell_size": 12,
+    "slots": [
+      {
+        "id": "boom_left",
+        "x": 36,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "boom_joint",
+        "x": 92,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "boom_right",
+        "x": 148,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "hook",
+        "x": 204,
+        "y": 16,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "rear_track",
+        "x": 36,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "counterweight",
+        "x": 92,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "front_track",
+        "x": 148,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      },
+      {
+        "id": "cab",
+        "x": 204,
+        "y": 86,
+        "rotation": 0,
+        "shape": "square"
+      }
+    ]
+  }
+]

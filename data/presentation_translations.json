@@ -1,0 +1,18 @@
+{
+  "text_size":{"tr":"Yazı boyutu","en":"Text size"},
+  "normal":{"tr":"Normal","en":"Normal"},
+  "large":{"tr":"Büyük","en":"Large"},
+  "high_contrast":{"tr":"Yüksek kontrast","en":"High contrast"},
+  "reduced_motion":{"tr":"Hareketi azalt","en":"Reduce motion"},
+  "effects":{"tr":"Efekt yoğunluğu","en":"Effects"},
+  "standard":{"tr":"Standart","en":"Standard"},
+  "low":{"tr":"Düşük","en":"Low"},
+  "music_volume":{"tr":"Müzik düzeyi","en":"Music volume"},
+  "sfx_volume":{"tr":"Efekt sesi düzeyi","en":"Effects volume"},
+  "sound":{"tr":"Ana ses","en":"Master sound"},
+  "mode_short_daily":{"tr":"Günlük","en":"Daily"},
+  "mode_short_endless":{"tr":"Sonsuz","en":"Endless"},
+  "mode_short_rush":{"tr":"Rush","en":"Rush"},
+  "item_ceiling_light":{"tr":"Tavan ışığı","en":"Ceiling lights"},
+  "f_uninstalled_short":{"tr":"Yok","en":"None"}
+}

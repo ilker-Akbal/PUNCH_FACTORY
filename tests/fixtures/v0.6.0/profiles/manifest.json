@@ -1,0 +1,72 @@
+[
+	{
+		"completed": 150,
+		"file": "ready150.json",
+		"schema": 4,
+		"sha256": "749c351e061dfe9257bf073c4eea1b455e33a4d25b92e516b1c915c2f1db3179",
+		"wallet": 1500
+	},
+	{
+		"completed": 198,
+		"file": "ready199.json",
+		"schema": 4,
+		"sha256": "ff416466cd03651c86e31442843fa8af258d51f9b0a44f2bf14fe8d65b6a72fa",
+		"wallet": 6300
+	},
+	{
+		"completed": 199,
+		"file": "ready200.json",
+		"schema": 4,
+		"sha256": "d1dbd36d17e655f1a344a93867877e016c3567600eb906f13c2d446d8689e246",
+		"wallet": 6400
+	},
+	{
+		"completed": 200,
+		"file": "looks-ready.json",
+		"schema": 4,
+		"sha256": "93d518a678af6cc5a47ca4b273b04ae3af3f05c0a1a60f5c6e569f79228d1f9d",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "order151.json",
+		"schema": 4,
+		"sha256": "97df28072c175cdcafe7f70130b329aeee2626729331c5682a7257ab40e6818f",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "order161.json",
+		"schema": 4,
+		"sha256": "0961f0a3bf0c58d10efc9253122874891f9f874780eea46c1fe37ee76ed2e6f1",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "order171.json",
+		"schema": 4,
+		"sha256": "81a3024a753f24b801ddae18af7be42ff3472e179ffe2ef3a82a1638228f2836",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "order181.json",
+		"schema": 4,
+		"sha256": "bddb513f1350dc78baedd54f475f36410aaa5fc83e57c1bd2258645532f2ba26",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "order191.json",
+		"schema": 4,
+		"sha256": "993372113fb57ef4ea3eb63caa8229dff7ffa8bccaaae1fc97bf6bcd61951047",
+		"wallet": 6500
+	},
+	{
+		"completed": 200,
+		"file": "performance.json",
+		"schema": 4,
+		"sha256": "f9479f6a32abe20d733b213328211614906ab8506982c9f3c310886ece108676",
+		"wallet": 2000
+	}
+]

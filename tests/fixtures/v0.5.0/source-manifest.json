@@ -1,0 +1,393 @@
+{
+  "version": "0.5.0",
+  "files": [
+    {
+      "path": "scripts\\game_session.gd",
+      "sha256": "fc83f0885c91f9b2ffa6d537844d69c777d822026bd9c286613217a6f2392ddb"
+    },
+    {
+      "path": "scripts\\game_session.gd.uid",
+      "sha256": "fcc365208c2953a9f2851989798ba3970af138d848752899e9533a3d24ed4bb8"
+    },
+    {
+      "path": "scripts\\main.gd",
+      "sha256": "05e72a82b7d2711b003eb90e3f9fe0267d7c31443c0c247a1f33ff9ba879e752"
+    },
+    {
+      "path": "scripts\\main.gd.uid",
+      "sha256": "bc396dff5ed70065422a075ba0d8f4e8ba190c2950c09243db261ecd57811d10"
+    },
+    {
+      "path": "scripts\\core\\economy.gd",
+      "sha256": "6cd5e96fa1ca9a2a051840f8ebcf0f405b9e4094fb520645ffc2f9c5708efb10"
+    },
+    {
+      "path": "scripts\\core\\economy.gd.uid",
+      "sha256": "77e2afedca86d1776a237d3d73cb2eac48987f4d22d8c49ac2ef4ffc84489a51"
+    },
+    {
+      "path": "scripts\\core\\mode_rules.gd",
+      "sha256": "b316deff9fce7401e5172d2a5628d8461705248aa65d581d52e203671a97c69e"
+    },
+    {
+      "path": "scripts\\core\\mode_rules.gd.uid",
+      "sha256": "c130a97118f2ea1f33bbac9e086d195883565964857cc81202978c6ba6f65a70"
+    },
+    {
+      "path": "scripts\\core\\order_generator.gd",
+      "sha256": "2eeda7d647be5897fdb3f60cc0e2d05c9e899bd14e549348cf492576a216a2db"
+    },
+    {
+      "path": "scripts\\core\\order_generator.gd.uid",
+      "sha256": "0db115c0404c631e88e38ff3fb0da715f8e204efa7bb9ef8ca774643d0e31c06"
+    },
+    {
+      "path": "scripts\\core\\rules.gd",
+      "sha256": "22d5b30f84d5bf99f797ae760a462cf64d4483a4f012c0184e3ed4f2aa78f1f8"
+    },
+    {
+      "path": "scripts\\core\\rules.gd.uid",
+      "sha256": "c077983977c2429be48c0a84f762fed1bb4e8afad11ab40a0ea6c1ebf71c4226"
+    },
+    {
+      "path": "scripts\\core\\solver.gd",
+      "sha256": "92b4bc3b3949ddf8edc04b4ff0160a507436efebb76cdaa70c8e78da0c5cdfc3"
+    },
+    {
+      "path": "scripts\\core\\solver.gd.uid",
+      "sha256": "31c308df9c64ce95f5fc9f6febee77c228fcf26a3d3f3746eb53e0bd13aeec78"
+    },
+    {
+      "path": "scripts\\services\\hint_controller.gd",
+      "sha256": "455cbe9c3dd1ba8bb09598f4bce6e58e6468f42ddeb70bfa58afc7242856b7f5"
+    },
+    {
+      "path": "scripts\\services\\hint_controller.gd.uid",
+      "sha256": "9b03dc2e1246477d9ba1e2ffb2ff18927065f08162f9d5f54f7d8e8833b48b73"
+    },
+    {
+      "path": "scripts\\services\\localization.gd",
+      "sha256": "4192274d4f2242a753e197da345ad4aa092a17b54839346e29284e42d4b4ad05"
+    },
+    {
+      "path": "scripts\\services\\localization.gd.uid",
+      "sha256": "a3806e9611ce57da2afbfd498b7e32a441a15981dfcd21116bf35a7b0d6fa4cc"
+    },
+    {
+      "path": "scripts\\services\\mode_controller.gd",
+      "sha256": "7b06c9be6d4db6de936dd8a2c24b066cde7df8469596cb7e49cf559d97cab55b"
+    },
+    {
+      "path": "scripts\\services\\mode_controller.gd.uid",
+      "sha256": "f5561b235e8a37d298118b4e797852cae36aaa913233ec5be5cac56826bb56b5"
+    },
+    {
+      "path": "scripts\\services\\presentation_settings.gd",
+      "sha256": "600a3fef52b34163747e4a3d03ef6869eb95f5e8ac170224809e0fc4dc2b6c78"
+    },
+    {
+      "path": "scripts\\services\\presentation_settings.gd.uid",
+      "sha256": "aba4958ec88baed2cebe6e09665967a6b948adacde45efeca3a8542ace060e25"
+    },
+    {
+      "path": "scripts\\services\\profile_transactions.gd",
+      "sha256": "73537362ad57537ba9d6c8a6dc6c672a910032266346f7efa459d709a6d5ed39"
+    },
+    {
+      "path": "scripts\\services\\profile_transactions.gd.uid",
+      "sha256": "e19dc0ca2b4572070c26ed8a9dc5799900d5f7b21771abdf00a6e327dbb6d70b"
+    },
+    {
+      "path": "scripts\\services\\rush_clock.gd",
+      "sha256": "eb5b40ad929bb9ecd29b64acdb19a08437de6f27195b868a41bb80a0df2e967a"
+    },
+    {
+      "path": "scripts\\services\\rush_clock.gd.uid",
+      "sha256": "dba14640c2d667ccb5f87af1cdf89633fc4cbfda08afa6944b52449cb9aad5fb"
+    },
+    {
+      "path": "scripts\\services\\save_store.gd",
+      "sha256": "5601a0cb5fa04bb11f7090a73a96a9286a7932ff1a938f779abd611957f6e3de"
+    },
+    {
+      "path": "scripts\\services\\save_store.gd.uid",
+      "sha256": "df1a60e5d382aea8dbbceaab73698ea26fa5e4ee74e62da3f541cdf4b9132c61"
+    },
+    {
+      "path": "scripts\\services\\sound_bank.gd",
+      "sha256": "4a83c640d9f918f6181b5efd8368c0c5c09de1d627becbeadd04a5f27d75d4e8"
+    },
+    {
+      "path": "scripts\\services\\sound_bank.gd.uid",
+      "sha256": "a9eb418b865020f61f579974aae526d957a725daf224ce0c6b4c11de695d66cf"
+    },
+    {
+      "path": "scripts\\ui\\action_button.gd",
+      "sha256": "cc8328229fb71aa4fc049655e07e92306e121ae6101814d5500969520cb85343"
+    },
+    {
+      "path": "scripts\\ui\\action_button.gd.uid",
+      "sha256": "e64da3b407b5086e52fb88bcfe15c9c417f7146c5e382ff9ef908f505149a5c4"
+    },
+    {
+      "path": "scripts\\ui\\adaptive_layout.gd",
+      "sha256": "18ba03fc7a02f361d81623350cb56c792064da277f76ec5e89cb3dce8a2e249c"
+    },
+    {
+      "path": "scripts\\ui\\adaptive_layout.gd.uid",
+      "sha256": "ed15468de13b99889d7c6af8f57d6193d394cbbefd1eea0c79cd1694daa0697f"
+    },
+    {
+      "path": "scripts\\ui\\board_view.gd",
+      "sha256": "c6202431606b4a98f2f4c33a62ec553ea92848fb4c25514cc4b68a14c1e32296"
+    },
+    {
+      "path": "scripts\\ui\\board_view.gd.uid",
+      "sha256": "749d0025bc828b12a034489042ed59c32401e6757f61704a9fb191a218fa1274"
+    },
+    {
+      "path": "scripts\\ui\\collection_screen.gd",
+      "sha256": "689fb91631b016e43255cd2e746d3150caca7597ac9d5d5e9c5c4af1beef7ee6"
+    },
+    {
+      "path": "scripts\\ui\\collection_screen.gd.uid",
+      "sha256": "ce992b87ce493b431946eb0aeb711feb6ca1e59fbe3cd9c3d932556b2e449975"
+    },
+    {
+      "path": "scripts\\ui\\factory_object_art.gd",
+      "sha256": "5691ecd83ca2937f2f009c3d2f27980c0a04b943d9859c509ad888a729c7cac5"
+    },
+    {
+      "path": "scripts\\ui\\factory_object_art.gd.uid",
+      "sha256": "470479682e5600b0a9be8ca92bc382076e8f138711cd4c6cd1c4aba5d305d2c0"
+    },
+    {
+      "path": "scripts\\ui\\factory_room_view.gd",
+      "sha256": "d43a697982f8065888bda2ce44c462267557f2fb016e0dab76c24352952dbf94"
+    },
+    {
+      "path": "scripts\\ui\\factory_room_view.gd.uid",
+      "sha256": "3d16ab31c46acfecfbc1730a11504388f18e996ddb79925702cc4709b41c5865"
+    },
+    {
+      "path": "scripts\\ui\\factory_screen.gd",
+      "sha256": "f86647371bc82f77ccb61a215c91b1f5744d53c8588f7a49db655db4d3fadd31"
+    },
+    {
+      "path": "scripts\\ui\\factory_screen.gd.uid",
+      "sha256": "5dd3c4838e1d1ebd2a738150d28facb0181fa4ff602168932f09ddbc6d53fe25"
+    },
+    {
+      "path": "scripts\\ui\\game_screen.gd",
+      "sha256": "7b7413e94c1cc45805665f132c4fb97af372b9b906c0846710b86bfd1ffd8c05"
+    },
+    {
+      "path": "scripts\\ui\\game_screen.gd.uid",
+      "sha256": "9df318d31136d60b6167dcbdad37d82f62a075f06ac1b4b4340c71be1d5030c1"
+    },
+    {
+      "path": "scripts\\ui\\menu_screens.gd",
+      "sha256": "f973fb2a16b2ba5d6b60d04a287774e31d56ea758e915eb79d1edc4c8025c3e8"
+    },
+    {
+      "path": "scripts\\ui\\menu_screens.gd.uid",
+      "sha256": "5697b911ea5ba0d7694de31a05dabfccd594ea93b7e37477fa26dd2c206840a3"
+    },
+    {
+      "path": "scripts\\ui\\mode_menus.gd",
+      "sha256": "60874a2939510a7744b4e94c54a65c37f35630951fa2ffe4e87d26cc1bcddd7b"
+    },
+    {
+      "path": "scripts\\ui\\mode_menus.gd.uid",
+      "sha256": "028d32b758b5c257b3710f470544122fd1c5cac0bc92ec07f3cd6675c3f3a0a6"
+    },
+    {
+      "path": "scripts\\ui\\palette.gd",
+      "sha256": "867036f38d05de58c761e977811bcfec8cc79947f13d1772531079cc2c87ea51"
+    },
+    {
+      "path": "scripts\\ui\\palette.gd.uid",
+      "sha256": "31ce8460d27fe4a7dbd43181e3499c45d093eaaba6c53238db53ccb7e90774d8"
+    },
+    {
+      "path": "scripts\\ui\\placement_input.gd",
+      "sha256": "1fda70b90e6171d6db6a4560a729f6c13f64773273ae9fac25e2a4bba4f722ca"
+    },
+    {
+      "path": "scripts\\ui\\placement_input.gd.uid",
+      "sha256": "346d8a2a2595ac2282296d2c22af074b0b704262172f2009798e0778e61f63e4"
+    },
+    {
+      "path": "scripts\\ui\\product_shapes.gd",
+      "sha256": "2dac52841b9c3026f1a2e92a054c41e74a1f105776438d27c13415910223559f"
+    },
+    {
+      "path": "scripts\\ui\\product_shapes.gd.uid",
+      "sha256": "1d4fa52c2d12e94036b592a41eb77f5fb891c2b7560ef05c56033ff1dc5f1c89"
+    },
+    {
+      "path": "scripts\\ui\\product_view.gd",
+      "sha256": "bf9111bb7f33b53026b256e8fda599603c94e63689e3c49263957a4aaa64c19f"
+    },
+    {
+      "path": "scripts\\ui\\product_view.gd.uid",
+      "sha256": "9b445890e6ecf0861353008fe58d2378717f5e94cb8f415902003bb83c1b232c"
+    },
+    {
+      "path": "scripts\\ui\\recipe_card.gd",
+      "sha256": "e736bab2f6a12b2ef83b7bf4bb1024252e2efbe5d148fc3401da05c2f3af0eba"
+    },
+    {
+      "path": "scripts\\ui\\recipe_card.gd.uid",
+      "sha256": "bf6e135536629b98373917cb57bf9ad3c978ec9f94a34c740ffdaedccf49e6f9"
+    },
+    {
+      "path": "scenes\\main.tscn",
+      "sha256": "e677eabbde9c2521b1f4544394693e075467b86bda2e9846047c7a4fa5cbcb02"
+    },
+    {
+      "path": "data\\factory_catalog.json",
+      "sha256": "4f9f9346e3afadd307190fb6e6fa9e387d08464eca29321d2dbd70477f3f53ae"
+    },
+    {
+      "path": "data\\levels.json",
+      "sha256": "c216b51cf0466b81e2b407328fd6dd82f2750c1aa78dd3ade8d4d5d6afb8e4a0"
+    },
+    {
+      "path": "data\\mode_templates.json",
+      "sha256": "5656fe8e47745b030dd428ec12e52bd1bfaaaa22c97c888fab952ff67130dbff"
+    },
+    {
+      "path": "data\\mode_translations.json",
+      "sha256": "09b378166bb268f6b9ed30a040d662d03e25e97d426c08939a1f21841a008df0"
+    },
+    {
+      "path": "data\\presentation_translations.json",
+      "sha256": "e2b1c47bae76d635be27f2de1c70950ba2f6334e475f80a4dda36b6cfc2ec7aa"
+    },
+    {
+      "path": "data\\products.json",
+      "sha256": "f9cb44adb13c8d171f8b7818a75c58cc0d9ac5feda9e476ecad5f551897741e8"
+    },
+    {
+      "path": "data\\translations.json",
+      "sha256": "30f3047ef3ee69c6b6ee9e0cb367e1bf3d091acdbe31f827aaa8778d8bf86f83"
+    },
+    {
+      "path": "assets\\icon.svg",
+      "sha256": "bdc8e35dc84c042b81298d88b7f2128fcf4e4d2b739823bccc653e5400759c57"
+    },
+    {
+      "path": "assets\\THIRD_PARTY_NOTICES.txt",
+      "sha256": "6f76d7da04368781263730d6aff0dbad81b557520c3bcec425d06d0764e258e5"
+    },
+    {
+      "path": "assets\\audio\\assembly.wav",
+      "sha256": "e9e604675526e30585dd015061d1b0f01edfc8e490b9652035a1ead36344b91f"
+    },
+    {
+      "path": "assets\\audio\\complete.wav",
+      "sha256": "dcd231722c097f581fc2ba435701bb210cff30303ef7e816792b3e5372eab9bc"
+    },
+    {
+      "path": "assets\\audio\\fall.wav",
+      "sha256": "5b8d017cbe65b56120e78568bbbf7837d50bfd78595fe8d9b856df7e5d346b1a"
+    },
+    {
+      "path": "assets\\audio\\invalid.wav",
+      "sha256": "e345c36dd6b30e0f4a009e72c1d0d7efe67867d3afb9e1817c179a3e13207312"
+    },
+    {
+      "path": "assets\\audio\\mode_result.wav",
+      "sha256": "ba68500cab4edb1c96ccbb4e1c5257bf05d7d40c6bd4268ad61b5b8701acaa2f"
+    },
+    {
+      "path": "assets\\audio\\mode_start.wav",
+      "sha256": "e57f6e1861b3dfad048784609379fa145bf0ac1d8eb05f432b480a590c6eb173"
+    },
+    {
+      "path": "assets\\audio\\press.wav",
+      "sha256": "997c15c794d0f86100040b72a7ebcc0d5e8641cd917a344cb183d8bb17e89508"
+    },
+    {
+      "path": "assets\\audio\\separate.wav",
+      "sha256": "1439963f8aa1269489d58e045eef4f69fddb5f5122b19fc944ea3a268527d5d6"
+    },
+    {
+      "path": "assets\\audio\\ui.wav",
+      "sha256": "8c62ef39fd8d5ce1835172411dc5466ed2b39494de553a055060c957da9783e4"
+    },
+    {
+      "path": "assets\\audio\\upgrade.wav",
+      "sha256": "eaa2f32c43a2198ffeb61e4d887d6f1c824b0e1ca0fd27371e9b36f71a7180e2"
+    },
+    {
+      "path": "assets\\audio\\warning.wav",
+      "sha256": "e0b8127d8eee4a9f9de45c0740bdefd42dfc5b034d9eefcc188a54a678ed535e"
+    },
+    {
+      "path": "assets\\audio\\workshop_loop.wav",
+      "sha256": "300062f4215971c4ea3982c00a97b1ed0d9d9e85e7935cc079f78a5cdaf5fe7b"
+    },
+    {
+      "path": "project.godot",
+      "sha256": "428ce9e00e45a6f4aabd51deaa89a9fba1918a7bc57711659a28b9b2eadb96a9"
+    },
+    {
+      "path": "export_presets.cfg",
+      "sha256": "c7e7f51be254e202a8f3897fa4629e622858e3dfba463a7c18519288e75be7d4"
+    },
+    {
+      "path": "assets\\icon.svg.import",
+      "sha256": "bcd3e834ad660075d9a764195d1423d50b7269563fcacee1140be2cd5a8a57d1"
+    },
+    {
+      "path": "assets\\audio\\assembly.wav.import",
+      "sha256": "61bccd88241257314ac59468ae79511fc8ecfd40fcc7edcfbeafa82c3480ec8b"
+    },
+    {
+      "path": "assets\\audio\\complete.wav.import",
+      "sha256": "ba443066e026757800dd56e904b3475b344cc8d523c29763de769de2ffdfb7cc"
+    },
+    {
+      "path": "assets\\audio\\fall.wav.import",
+      "sha256": "1801af211e28b72fd15f8dbca5ff1e62a286fc27aa0767df63366a1634eb757d"
+    },
+    {
+      "path": "assets\\audio\\invalid.wav.import",
+      "sha256": "56281607ab5ecba8546c1453439c395443169b615e7f4228f744a99a6fb8eec7"
+    },
+    {
+      "path": "assets\\audio\\mode_result.wav.import",
+      "sha256": "6b81e2b1edb96b91916b26dd18efcf5fb93ac48b818f1cf53134eecd30ba9c20"
+    },
+    {
+      "path": "assets\\audio\\mode_start.wav.import",
+      "sha256": "c8ec40021a8f4892d9665d99e8ea8c75441e283ab6a9ad54a6da197b65e32df8"
+    },
+    {
+      "path": "assets\\audio\\press.wav.import",
+      "sha256": "2baad1923397eac017009f55e7d1ad556ec04486124d32612129fdb42e4c0f8c"
+    },
+    {
+      "path": "assets\\audio\\separate.wav.import",
+      "sha256": "d9378e6805e1a99a925e38dfa32ca86868e1084ee68063a20b5b9a6f92cfbb32"
+    },
+    {
+      "path": "assets\\audio\\ui.wav.import",
+      "sha256": "8896ddb56c6c38c8fd09f6233fe95d18a2f9f63f4d83fac2dc4cc41c41d4b64d"
+    },
+    {
+      "path": "assets\\audio\\upgrade.wav.import",
+      "sha256": "be7060f7bac59c91bbaefc043254ab37dac0b9600ebc8e01011b4ab43e0c0d6a"
+    },
+    {
+      "path": "assets\\audio\\warning.wav.import",
+      "sha256": "4b8d1824f3ac1aad2a5d82404bd1a98d630e12f1655755aad4970b94451e328e"
+    },
+    {
+      "path": "assets\\audio\\workshop_loop.wav.import",
+      "sha256": "dca997280afeb4869f802ce917f81668d933dc0c64ca69824084cf5c1a77adfe"
+    }
+  ]
+}

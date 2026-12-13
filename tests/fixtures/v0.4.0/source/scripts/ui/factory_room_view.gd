@@ -1,0 +1,98 @@
+class_name FactoryRoomView
+extends Control
+## Cosmetic room scene. Its animation never changes profile or puzzle state.
+
+signal object_selected(item_id: String)
+signal exhibit_selected(slot: int)
+var room_id := "assembly"
+var economy: Dictionary = {}
+var selected_item := "press"
+var app: Control
+var phase := 0.0
+var room_open := true
+
+func _ready() -> void:
+	mouse_filter=Control.MOUSE_FILTER_PASS
+	room_open=economy.get("rooms",[]).has(room_id)
+	if room_id=="showroom" and room_open:
+		for slot in range(3):
+			var x=20+202*slot
+			var product_id=str(economy.get("exhibits",["","",""])[slot])
+			if not product_id.is_empty():
+				var product=app.make_product(product_id,Vector2(x+10,208),.59,true)
+				add_child(product)
+			var button=FactoryButton.create(self,str(slot+1)+"  +" if product_id.is_empty() else str(slot+1)+"  "+app.t("f_change"),Rect2(x+9,315,172,47),func(): exhibit_selected.emit(slot))
+			button.caption_label.add_theme_font_size_override("font_size",17)
+			button.modulate=Color(1,1,1,.92)
+	elif room_open:
+		var ids: Array=FactoryEconomy.room(room_id).items
+		for index in range(3):
+			var target=Control.new()
+			target.position=Vector2(10+208*index,100)
+			target.size=Vector2(196,250)
+			target.mouse_default_cursor_shape=Control.CURSOR_POINTING_HAND
+			var id=str(ids[index])
+			target.gui_input.connect(func(event: InputEvent):
+				if event is InputEventScreenTouch and not event.pressed and not event.canceled: object_selected.emit(id)
+				elif event is InputEventMouseButton and event.button_index==MOUSE_BUTTON_LEFT and not event.pressed and event.device!=InputEvent.DEVICE_ID_EMULATION: object_selected.emit(id))
+			add_child(target)
+	var animated=false
+	for id in FactoryEconomy.room(room_id).items:
+		if int(economy.get("equipped",{}).get(id,0))==3: animated=true
+	set_process(animated)
+
+func _process(delta: float) -> void:
+	phase+=delta
+	queue_redraw()
+
+func _draw() -> void:
+	var wall=Color("dce8df")
+	var floor_color=Color("bdcec2")
+	if room_id=="showroom":
+		wall=Color("efe4cf")
+		floor_color=Color("d7c8ae")
+	elif room_id=="shipping":
+		wall=Color("d8e6eb")
+		floor_color=Color("b4c8cf")
+	draw_style_box(FactoryPalette.box(wall,23),Rect2(Vector2.ZERO,size))
+	draw_style_box(FactoryPalette.box(floor_color,18),Rect2(0,292,size.x,88))
+	draw_line(Vector2(0,294),Vector2(size.x,294),Color("93aaa4"),3,true)
+	for x in range(-120,760,80): draw_line(Vector2(x,380),Vector2(x+70,296),Color(1,1,1,.18),2,true)
+	if room_id=="assembly":
+		draw_style_box(FactoryPalette.box(Color("eef5e8"),10,Color("9eb9ad"),5),Rect2(32,29,156,99))
+		draw_line(Vector2(110,31),Vector2(110,126),Color("9eb9ad"),5,true)
+		draw_line(Vector2(35,77),Vector2(186,77),Color("9eb9ad"),5,true)
+		draw_circle(Vector2(152,56),17,Color("e6d390"),true,-1,true)
+		draw_style_box(FactoryPalette.box(Color("c8d7ca"),7),Rect2(235,34,150,91))
+		for x in range(248,380,18):
+			for y in range(45,120,18): draw_circle(Vector2(x,y),2,Color("a7bdb0"),true,-1,true)
+	elif room_id=="shipping":
+		draw_style_box(FactoryPalette.box(Color("abc1c7"),8,Color("6f909a"),4),Rect2(213,25,214,175))
+		for y in range(39,201,23): draw_line(Vector2(218,y),Vector2(422,y),Color("8ca9b2"),3,true)
+		draw_rect(Rect2(263,93,114,8),Color("698c96"))
+		for i in range(5):
+			draw_colored_polygon(PackedVector2Array([Vector2(476+i*22,28),Vector2(490+i*22,28),Vector2(476+i*22,55),Vector2(462+i*22,55)]),Color("dfba6d"))
+		draw_style_box(FactoryPalette.box(Color("f2f0de"),4),Rect2(48,36,105,80))
+		for y in [54,72,90]: draw_line(Vector2(61,y),Vector2(138,y),Color("b6c6ba"),4,true)
+	else:
+		for x in [19,221,423]:
+			draw_style_box(FactoryPalette.box(Color("f8f3e4"),48,Color("ddcda9"),3),Rect2(x,33,188,255))
+		var showcase=int(economy.get("equipped",{}).get("showcase",0))
+		var pedestal=int(economy.get("equipped",{}).get("pedestal",0))
+		var lighting=int(economy.get("equipped",{}).get("ceiling_light",0))
+		for slot in range(3):
+			var x=20+202*slot
+			if lighting>0: FactoryObjectArt.render(self,"ceiling_light",lighting,Rect2(x,-4,186,180),phase)
+			if pedestal>0: FactoryObjectArt.render(self,"pedestal",pedestal,Rect2(x,218,186,128),phase)
+			else: draw_style_box(FactoryPalette.box(Color("b4aaa0"),4),Rect2(x+17,291,152,15))
+			if showcase>0: FactoryObjectArt.render(self,"showcase",showcase,Rect2(x,124,186,184),phase)
+			else: draw_style_box(FactoryPalette.box(Color(1,1,1,.16),12,Color("d1c2aa"),2),Rect2(x+10,162,174,132))
+		if not room_open: draw_rect(Rect2(Vector2.ZERO,size),Color(.96,.95,.91,.3))
+		return
+	var ids: Array=FactoryEconomy.room(room_id).items
+	for index in range(3):
+		var id=str(ids[index])
+		if id==selected_item and room_open:
+			draw_style_box(FactoryPalette.box(Color(1,1,1,.26),16,FactoryPalette.ACCENT,3),Rect2(10+208*index,100,196,250))
+		FactoryObjectArt.render(self,id,int(economy.get("equipped",{}).get(id,0)),Rect2(14+208*index,119,186,231),phase)
+	if not room_open: draw_rect(Rect2(Vector2.ZERO,size),Color(.96,.95,.91,.3))

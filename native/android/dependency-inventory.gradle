@@ -1,0 +1,14 @@
+// Read-only inventory of this build's resolved release dependencies.
+tasks.register('punchDependencyInventory') {
+    doLast {
+        def rows = configurations.standardReleaseRuntimeClasspath.resolvedConfiguration.resolvedArtifacts.collect { a ->
+            def sha = java.security.MessageDigest.getInstance('SHA-256').digest(a.file.bytes).encodeHex().toString()
+            [group:a.moduleVersion.id.group, name:a.name, version:a.moduleVersion.id.version,
+             file:a.file.absolutePath, bytes:a.file.length(), sha256:sha]
+        }.sort { a,b -> (a.group+':'+a.name) <=> (b.group+':'+b.name) }
+        def output = new File(rootDir, '../../build/test-results/android-sdk-inventory.json')
+        output.parentFile.mkdirs()
+        output.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(rows))
+        println('Recorded '+rows.size()+' exact resolved artifacts')
+    }
+}

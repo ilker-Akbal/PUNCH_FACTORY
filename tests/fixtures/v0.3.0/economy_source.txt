@@ -1,0 +1,231 @@
+class_name FactoryEconomy
+extends RefCounted
+## Pure profile transformations. Persistence publishes candidates only after a
+## verified commit; no wallet or factory state is ever stored in puzzle history.
+
+static var _catalog: Dictionary = {}
+
+static func catalog() -> Dictionary:
+	if _catalog.is_empty():
+		_catalog = JSON.parse_string(FileAccess.get_file_as_string("res://data/factory_catalog.json"))
+	return _catalog.duplicate(true)
+
+static func room(room_id: String) -> Dictionary:
+	for entry: Dictionary in catalog().rooms:
+		if str(entry.id) == room_id: return entry
+	return {}
+
+static func item(item_id: String) -> Dictionary:
+	for entry: Dictionary in catalog().items:
+		if str(entry.id) == item_id: return entry
+	return {}
+
+static func price(item_id: String, target_tier: int) -> int:
+	var entry := item(item_id)
+	if entry.is_empty() or target_tier < 1 or target_tier > entry.prices.size(): return -1
+	return int(entry.prices[target_tier - 1])
+
+static func room_cost(room_id: String) -> int:
+	var entry := room(room_id)
+	return -1 if entry.is_empty() else int(entry.unlock_cost)
+
+static func fresh() -> Dictionary:
+	var result := {"wallet":0,"rewarded_ids":[],"collection":[],"rooms":["assembly"],
+		"owned":{},"equipped":{},"exhibits":["","",""],"migration_version":1,
+		"legacy_grant":0,"seen":{"first_reward":false,"first_upgrade":false,"migration_notice":true}}
+	for entry: Dictionary in catalog().items:
+		result.owned[str(entry.id)] = 0
+		result.equipped[str(entry.id)] = 0
+	return result
+
+static func completed_ids(values: Array, levels: Array) -> Array:
+	var result: Array = []
+	for value in values:
+		if _integer(value) and not _level(int(value), levels).is_empty() and not result.has(int(value)):
+			result.append(int(value))
+	result.sort()
+	return result
+
+static func products_for(completed: Array, levels: Array) -> Array:
+	var result: Array = []
+	for level_id in completed_ids(completed, levels):
+		var product_id := str(_level(int(level_id), levels).get("product", ""))
+		if not product_id.is_empty() and not result.has(product_id): result.append(product_id)
+	result.sort()
+	return result
+
+static func migrate(completed: Array, levels: Array) -> Dictionary:
+	var result := fresh()
+	result.rewarded_ids = completed_ids(completed, levels)
+	result.collection = products_for(result.rewarded_ids, levels)
+	result.wallet = result.rewarded_ids.size() * int(catalog().first_completion_reward)
+	result.legacy_grant = result.wallet
+	result.seen.first_reward = not result.rewarded_ids.is_empty()
+	result.seen.migration_notice = false
+	return result
+
+static func validate(economy: Dictionary, completed: Array, levels: Array) -> bool:
+	# A wallet, collection or entitlement is never repaired from another save.
+	# Reject an incoherent snapshot as a whole so SaveStore can use its backup.
+	var valid_ids := completed_ids(completed, levels)
+	if valid_ids.size() != completed.size(): return false
+	if not economy.get("rewarded_ids") is Array: return false
+	for value in economy.rewarded_ids:
+		if not _integer(value): return false
+	if not _same_set(economy.rewarded_ids, valid_ids): return false
+	if not economy.get("collection") is Array or not _same_set(economy.collection, products_for(valid_ids, levels)): return false
+	for product_id in economy.collection:
+		if not product_id is String: return false
+	if not economy.get("rooms") is Array or not economy.rooms.has("assembly"): return false
+	if not economy.get("owned") is Dictionary or not economy.get("equipped") is Dictionary: return false
+	if economy.owned.size() != catalog().items.size() or economy.equipped.size() != catalog().items.size(): return false
+	var spent := 0
+	var seen_rooms: Array = []
+	for room_id in economy.rooms:
+		if not room_id is String or seen_rooms.has(room_id): return false
+		var room_data := room(room_id)
+		if room_data.is_empty() or valid_ids.size() < int(room_data.required_completed): return false
+		seen_rooms.append(room_id)
+		spent += int(room_data.unlock_cost)
+	for entry: Dictionary in catalog().items:
+		var owned = economy.owned.get(str(entry.id))
+		var equipped = economy.equipped.get(str(entry.id))
+		if not _integer(owned) or int(owned) < 0 or int(owned) > entry.prices.size(): return false
+		if not _integer(equipped) or int(equipped) < 0 or int(equipped) > int(owned): return false
+		if int(owned) > 0 and not economy.rooms.has(str(entry.room)): return false
+		for index in range(int(owned)): spent += int(entry.prices[index])
+	var earned := valid_ids.size() * int(catalog().first_completion_reward)
+	if not _integer(economy.get("wallet")) or int(economy.wallet) < 0 or int(economy.wallet) != earned - spent: return false
+	if not _integer(economy.get("migration_version")) or int(economy.migration_version) != 1: return false
+	var legacy = economy.get("legacy_grant")
+	if not _integer(legacy) or int(legacy) < 0 or int(legacy) > earned or int(legacy) % int(catalog().first_completion_reward) != 0: return false
+	if not economy.get("seen") is Dictionary: return false
+	for key in ["first_reward","first_upgrade","migration_notice"]:
+		if not economy.seen.get(key) is bool: return false
+	if not economy.get("exhibits") is Array or economy.exhibits.size() != 3: return false
+	var placed: Array = []
+	for product_id in economy.exhibits:
+		if not product_id is String: return false
+		if product_id.is_empty(): continue
+		if not economy.rooms.has("showroom") or not economy.collection.has(product_id) or placed.has(product_id): return false
+		placed.append(product_id)
+	return true
+
+static func completion(profile: Dictionary, level_id: int, levels: Array) -> Dictionary:
+	if not _valid_profile(profile, levels): return _failure(profile, "invalid_profile")
+	var level := _level(level_id, levels)
+	if level.is_empty(): return _failure(profile, "invalid_level")
+	var result: Dictionary = profile.duplicate(true)
+	var economy: Dictionary = result.economy
+	var first: bool = not economy.rewarded_ids.has(level_id)
+	var event := {"type":"completion","level_id":level_id,"coins":0,"new_product":"",
+		"first_completion":first,"first_reward":false}
+	if first:
+		event.coins = int(catalog().first_completion_reward)
+		event.first_reward = not bool(economy.seen.first_reward)
+		economy.wallet += int(event.coins)
+		economy.rewarded_ids.append(level_id)
+		economy.rewarded_ids.sort()
+		result.completed.append(level_id)
+		result.completed.sort()
+		var product_id := str(level.get("product", ""))
+		if not product_id.is_empty() and not economy.collection.has(product_id):
+			economy.collection.append(product_id)
+			economy.collection.sort()
+			event.new_product = product_id
+		economy.seen.first_reward = true
+	result.unlocked = maxi(int(result.get("unlocked", 1)), mini(int(catalog().campaign_level_count), level_id + 1))
+	result.active = {}
+	result.active_signature = ""
+	return _success(profile, result, event)
+
+static func command(profile: Dictionary, action: Dictionary, levels: Array) -> Dictionary:
+	if not _valid_profile(profile, levels): return _failure(profile, "invalid_profile")
+	var result: Dictionary = profile.duplicate(true)
+	var economy: Dictionary = result.economy
+	var event := {"type":str(action.get("type", "")),"coins":0,"first_upgrade":false}
+	match str(action.get("type", "")):
+		"unlock_room":
+			var room_id := str(action.get("room_id", ""))
+			var entry := room(room_id)
+			if entry.is_empty(): return _failure(profile, "invalid_room")
+			if economy.rooms.has(room_id): return _success(profile, result, event)
+			if result.completed.size() < int(entry.required_completed): return _failure(profile, "room_requirement")
+			if int(economy.wallet) < int(entry.unlock_cost): return _failure(profile, "insufficient_funds")
+			economy.wallet -= int(entry.unlock_cost)
+			economy.rooms.append(room_id)
+			event.coins = -int(entry.unlock_cost)
+			event.room_id = room_id
+		"purchase":
+			var item_id := str(action.get("item_id", ""))
+			var entry := item(item_id)
+			if entry.is_empty(): return _failure(profile, "invalid_item")
+			if not _integer(action.get("target_tier")): return _failure(profile, "invalid_tier")
+			var target := int(action.target_tier)
+			var amount := price(item_id, target)
+			if amount < 0: return _failure(profile, "invalid_tier")
+			if not economy.rooms.has(str(entry.room)): return _failure(profile, "room_locked")
+			var owned := int(economy.owned[item_id])
+			if target <= owned: return _success(profile, result, event)
+			if target != owned + 1: return _failure(profile, "tier_sequence")
+			if int(economy.wallet) < amount: return _failure(profile, "insufficient_funds")
+			economy.wallet -= amount
+			economy.owned[item_id] = target
+			economy.equipped[item_id] = target
+			event.coins = -amount
+			event.item_id = item_id
+			event.target_tier = target
+			event.first_upgrade = not bool(economy.seen.first_upgrade)
+			economy.seen.first_upgrade = true
+		"equip":
+			var item_id := str(action.get("item_id", ""))
+			var entry := item(item_id)
+			if entry.is_empty(): return _failure(profile, "invalid_item")
+			if not _integer(action.get("tier")): return _failure(profile, "invalid_tier")
+			var tier := int(action.tier)
+			if tier < 0 or tier > int(economy.owned[item_id]): return _failure(profile, "not_owned")
+			if not economy.rooms.has(str(entry.room)): return _failure(profile, "room_locked")
+			economy.equipped[item_id] = tier
+		"exhibit":
+			if not economy.rooms.has("showroom"): return _failure(profile, "room_locked")
+			if not _integer(action.get("slot")) or int(action.slot) < 0 or int(action.slot) >= 3: return _failure(profile, "invalid_slot")
+			if not action.get("product_id") is String: return _failure(profile, "invalid_product")
+			var product_id := str(action.product_id)
+			if not product_id.is_empty() and not economy.collection.has(product_id): return _failure(profile, "product_locked")
+			var slot := int(action.slot)
+			var previous := str(economy.exhibits[slot])
+			var other: int = economy.exhibits.find(product_id) if not product_id.is_empty() else -1
+			if other >= 0 and other != slot: economy.exhibits[other] = previous
+			economy.exhibits[slot] = product_id
+		"notice":
+			var name := str(action.get("name", ""))
+			if not economy.seen.has(name): return _failure(profile, "invalid_notice")
+			economy.seen[name] = true
+		_:
+			return _failure(profile, "invalid_command")
+	return _success(profile, result, event)
+
+static func _valid_profile(profile: Dictionary, levels: Array) -> bool:
+	return profile.get("economy") is Dictionary and profile.get("completed") is Array and validate(profile.economy, profile.completed, levels)
+
+static func _success(before: Dictionary, after: Dictionary, event: Dictionary) -> Dictionary:
+	return {"ok":true,"changed":before != after,"profile":after,"event":event,"error":""}
+
+static func _failure(profile: Dictionary, error: String) -> Dictionary:
+	return {"ok":false,"changed":false,"profile":profile.duplicate(true),"event":{},"error":error}
+
+static func _level(level_id: int, levels: Array) -> Dictionary:
+	for level: Dictionary in levels:
+		if int(level.id) == level_id: return level
+	return {}
+
+static func _integer(value: Variant) -> bool:
+	return (value is int or value is float) and is_finite(float(value)) and float(value) == floor(float(value))
+
+static func _same_set(actual: Array, expected: Array) -> bool:
+	if actual.size() != expected.size(): return false
+	var seen: Array = []
+	for value in actual:
+		if seen.has(value) or not expected.has(value): return false
+		seen.append(value)
+	return true

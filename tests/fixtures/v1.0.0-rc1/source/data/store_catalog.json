@@ -1,0 +1,9 @@
+{
+ "catalog_id":"com.ilkerakbal.punchfactory.supporter_pack",
+ "type":"non_consumable",
+ "platform_products":{"android":"com.ilkerakbal.punchfactory.supporter_pack","ios":"com.ilkerakbal.punchfactory.supporter_pack"},
+ "registration_status":"NOT_VERIFIED_IN_EITHER_STORE",
+ "name_key":"supporter",
+ "description_key":"supporter_terms",
+ "looks":[{"room":"assembly","id":"pastel_workshop"},{"room":"showroom","id":"stained_glass_gallery"},{"room":"shipping","id":"retro_dispatch"}]
+}

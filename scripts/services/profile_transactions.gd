@@ -1,0 +1,99 @@
+class_name ProfileTransactions
+extends RefCounted
+## Economy commands publish only a successfully persisted whole-profile candidate.
+const Economy = preload("res://scripts/core/economy.gd")
+const Modes = preload("res://scripts/core/mode_rules.gd")
+var store: SaveStore
+var levels: Array
+
+func _init(persistence: SaveStore, campaign: Array) -> void:
+	store=persistence
+	levels=campaign
+
+func complete(profile: Dictionary,level_id: int) -> Dictionary:
+	return _commit_result(profile,Economy.completion(profile,level_id,levels))
+
+func command(profile: Dictionary,command_data: Dictionary) -> Dictionary:
+	var result=Economy.command(profile,command_data,levels)
+	if result.ok and command_data.get("type")=="equip_room_look":
+		result.profile.commerce.premium_equipped[str(command_data.room_id)]=""
+		result.changed=result.profile!=profile
+	return _commit_result(profile,result)
+
+func mode(profile: Dictionary,command_data: Dictionary) -> Dictionary:
+	var result=Modes.command(profile,command_data,levels)
+	if result.ok and command_data.get("type")=="restart": FactoryAssists.sync(result.profile,levels,str(command_data.mode))
+	return _commit_result(profile,result)
+
+func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
+	var mode=str(command_data.get("mode",""))
+	var kind=str(command_data.get("type",""))
+	if mode not in FactoryAssists.MODES or kind not in ["undo","hint"]: return _reject(profile,"invalid_helper")
+	var active=FactoryAssists.state(profile,mode)
+	var data=FactoryAssists.level(profile,mode,levels)
+	var ctx: Dictionary=profile.assists.attempts.get(mode,{})
+	if active.is_empty() or ctx.is_empty() or command_data.get("attempt")!=ctx.id: return _reject(profile,"stale_helper")
+	var key=FactorySolver.state_key(active,data)
+	var operation=str(command_data.get("operation",""))
+	if operation.is_empty(): return _reject(profile,"invalid_helper")
+	if profile.assists.operations.has(operation):
+		var prior: Dictionary=profile.assists.operations[operation]
+		if prior.kind!=kind or prior.attempt!=ctx.id or prior.state_key!=command_data.get("state_key"): return _reject(profile,"stale_helper")
+		if kind=="hint":
+			if prior.state_key!=key: return _reject(profile,"stale_helper")
+			if mode!="campaign" and (profile.modes[mode].status!="ACTIVE" or (mode=="rush" and int(command_data.get("remaining_ms",0))<=0)): return _reject(profile,"run_closed")
+		return {"ok":true,"changed":false,"profile":profile.duplicate(true),"event":{"replayed":true,"move":ctx.paid_hints.get(key,{}) if kind=="hint" else {}},"error":""}
+	if command_data.get("state_key")!=key or int(command_data.get("serial",-1))!=int(ctx.serial): return _reject(profile,"stale_helper")
+	if FactoryRules.is_complete(active): return _reject(profile,"run_closed")
+	if kind=="undo" and active.history.is_empty(): return _reject(profile,"nothing_to_undo")
+	var already_paid=kind=="hint" and ctx.paid_hints.has(key)
+	if kind=="hint" and not already_paid and (command_data.get("status")!="SOLVED" or not command_data.get("path") is Array or not FactoryAssists.proof_valid(active,data,command_data.path)):
+		return _reject(profile,"hint_not_deliverable")
+	var cost=0 if already_paid else (FactoryAssists.UNDO_COST if kind=="undo" else FactoryAssists.HINT_COST)
+	if int(profile.assists.wallet)<cost: return _reject(profile,"not_enough_diamonds")
+	var candidate=profile.duplicate(true)
+	if mode!="campaign":
+		var run: Dictionary=profile.modes[mode]
+		var action={"type":kind,"mode":mode,"run_id":run.run_id,"order_index":run.order_index,"status":"SOLVED"}
+		if mode=="rush":
+			if not command_data.has("remaining_ms"): return _reject(profile,"timer_expired")
+			action.remaining_ms=command_data.remaining_ms
+		var result=Modes.command(profile,action,levels)
+		if not result.ok: return result
+		candidate=result.profile
+	elif kind=="undo": candidate.active=FactoryRules.undo(active)
+	var move: Dictionary={}
+	if kind=="hint":
+		move=ctx.paid_hints[key].duplicate(true) if already_paid else command_data.path[0].duplicate(true)
+		if not FactoryRules.can_cut(active,data,str(move.recipe),Vector2i(int(move.x),int(move.y)),int(move.rotation)): return _reject(profile,"hint_not_deliverable")
+		if operation!=ctx.id+":hint:"+key: return _reject(profile,"invalid_helper")
+		candidate.assists.attempts[mode].paid_hints[key]=move
+	elif operation!=ctx.id+":undo:"+str(ctx.serial): return _reject(profile,"invalid_helper")
+	if cost>0:
+		candidate.assists.wallet-=cost
+		candidate.assists.operations[operation]={"kind":kind,"attempt":ctx.id,"state_key":key,"cost":cost}
+	candidate.assists.attempts[mode].assisted=true
+	return _commit_result(profile,{"ok":true,"changed":candidate!=profile,"profile":candidate,"event":{"diamonds_spent":cost,"move":move,"reused":already_paid},"error":""})
+
+func _reject(profile: Dictionary,error: String) -> Dictionary:
+	return {"ok":false,"changed":false,"profile":profile.duplicate(true),"event":{},"error":error}
+
+func commit(profile: Dictionary,candidate: Dictionary) -> Dictionary:
+	return _commit_result(profile,{"ok":true,"changed":candidate!=profile,"profile":candidate.duplicate(true),"event":{},"error":""})
+
+func commerce(profile: Dictionary,result: Dictionary) -> Dictionary:
+	result.changed=result.profile!=profile
+	return _commit_result(profile,result)
+
+func _commit_result(original: Dictionary,result: Dictionary) -> Dictionary:
+	if not bool(result.get("ok",false)):
+		result.profile=original.duplicate(true)
+		return result
+	if not bool(result.get("changed",false)):
+		return result
+	FactoryAssists.sync(result.profile,levels)
+	if not store.save_profile(result.profile):
+		return {"ok":false,"changed":false,"profile":original.duplicate(true),"event":{},"error":"save_failed","save_error":store.last_error}
+	result.profile=store.last_saved_profile.duplicate(true)
+	result.committed=true
+	return result

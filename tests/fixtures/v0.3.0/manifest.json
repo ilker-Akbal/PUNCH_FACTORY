@@ -1,0 +1,46 @@
+{
+	"captures": [
+		{
+			"completed": 0,
+			"file": "completed0.json",
+			"history": 0,
+			"sha256": "271f8b3bdfce988922283abd613b82b6e073c07b437689231178d28c663e8830",
+			"wallet": 0
+		},
+		{
+			"completed": 29,
+			"file": "completed29.json",
+			"history": 0,
+			"sha256": "d42dfce6dd72abe81885a9910261794a3f5e59062a401517a0a3716a0ab8b026",
+			"wallet": 2900
+		},
+		{
+			"completed": 30,
+			"file": "completed30.json",
+			"history": 0,
+			"sha256": "fe5cdce656cc8c72d0dbc6de5d239faf71159ef1b35fc90d24e11f43b6afa8b0",
+			"wallet": 3000
+		},
+		{
+			"completed": 115,
+			"file": "spent-midway116.json",
+			"history": 2,
+			"sha256": "5cfb35063e19b941125b389cf6edde607cdb2978b3b156228ba6b0a04afbcd9e",
+			"wallet": 4300
+		},
+		{
+			"completed": 150,
+			"file": "full-catalog150.json",
+			"history": 0,
+			"sha256": "e48b827ac1fe9430719754852440ca459c1631e159a7e43292585525105c14c0",
+			"wallet": 1500
+		}
+	],
+	"economy_sha256": "0f3209dbf92149978913f56d5224bd529bd69d8ec3b3e25ea204bd71092092c1",
+	"engine": "4.7.2-stable (official)",
+	"levels_sha256": "c216b51cf0466b81e2b407328fd6dd82f2750c1aa78dd3ade8d4d5d6afb8e4a0",
+	"schema": 3,
+	"store_sha256": "9aae9d3370093c525660cfd30d4478a141fc1412ca85158a3d72d7916730b3be",
+	"verified": true,
+	"version": "0.3.0"
+}

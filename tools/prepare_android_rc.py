@@ -1,0 +1,38 @@
+"""Install the exact Godot template plus the project's native SDK bridge. No accounts/uploads."""
+from pathlib import Path
+import os, zipfile, shutil, json, re
+ROOT=Path(__file__).resolve().parents[1]
+template=Path(os.environ['APPDATA'])/'Godot/export_templates/4.7.2.stable/android_source.zip'
+dest=ROOT/'android/build'
+if not (dest/'build.gradle').exists():
+    with zipfile.ZipFile(template) as z: z.extractall(dest)
+(ROOT/'android/.build_version').write_text('4.7.2.stable',encoding='utf-8')
+(ROOT/'android/.gdignore').touch()
+source=dest/'src/main/java/com/ilkerakbal/punchfactory/mobile'
+source.mkdir(parents=True,exist_ok=True)
+shutil.copy2(ROOT/'native/android/PunchFactoryMobile.java',source)
+gradle=dest/'build.gradle'
+s=gradle.read_text(encoding='utf-8')
+marker='// PUNCH_FACTORY_MOBILE'
+if marker not in s:
+    s+='''\n// PUNCH_FACTORY_MOBILE\ndependencies {
+    implementation 'com.android.billingclient:billing:9.2.1'
+    implementation 'com.google.android.gms:play-services-ads:25.5.0'
+    implementation 'com.google.android.ump:user-messaging-platform:4.0.0'
+}\n'''
+gradle.write_text(s,encoding='utf-8')
+inventory="apply from: '../../native/android/dependency-inventory.gradle'"
+if inventory not in s:
+    gradle.write_text(s+'\n'+inventory+'\n',encoding='utf-8')
+config=json.loads((ROOT/'data/mobile_services.json').read_text(encoding='utf-8'))
+manifest=dest/'src/main/AndroidManifest.xml'
+s=manifest.read_text(encoding='utf-8')
+if 'org.godotengine.plugin.v2.PunchFactoryMobile' not in s:
+    s=s.replace('</application>', '''<meta-data android:name="org.godotengine.plugin.v2.PunchFactoryMobile" android:value="com.ilkerakbal.punchfactory.mobile.PunchFactoryMobile" />
+        <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="'''+config['android_admob_app_id']+'''" />
+        <meta-data android:name="com.google.android.gms.ads.DELAY_APP_MEASUREMENT_INIT" android:value="true" />
+    </application>''')
+s=re.sub(r'(<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value=")[^"]+("\s*/>)',lambda m:m.group(1)+config['android_admob_app_id']+m.group(2),s)
+manifest.write_text(s,encoding='utf-8')
+(dest/'local.properties').write_text('sdk.dir='+str(Path(os.environ['LOCALAPPDATA'])/'Android/Sdk').replace('\\','/')+'\n',encoding='utf-8')
+print('Native SDK source and pinned dependencies prepared; no store configuration fabricated.')

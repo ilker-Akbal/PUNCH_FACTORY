@@ -1,0 +1,53 @@
+name: PUNCH FACTORY iOS
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/ios.yml'
+      - 'native/ios/**'
+      - 'tools/ios/**'
+      - 'tools/*ios*.py'
+      - 'tools/build_ios_rc.sh'
+      - 'scripts/**'
+      - 'scenes/**'
+      - 'assets/**'
+      - 'store/assets/apple-icon-1024.png'
+      - 'data/**'
+      - 'project.godot'
+permissions:
+  contents: read
+concurrency:
+  group: punch-factory-ios
+  cancel-in-progress: false
+jobs:
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Verify Godot, export templates, Xcode and SDKs
+        run: bash tools/ios/setup.sh
+      - name: Build iOS Simulator with StoreKit, Mobile Ads and UMP
+        id: simulator
+        run: bash tools/build_ios_rc.sh simulator "$GITHUB_RUN_NUMBER"
+      - name: Check iPhone and iPad in Turkish and English
+        run: python3 tools/ios/simulator.py
+      - name: Compile clean arm64 device app without credentials
+        if: ${{ !cancelled() && steps.simulator.outcome == 'success' }}
+        run: bash tools/build_ios_rc.sh device "$GITHUB_RUN_NUMBER"
+      - name: Retain simulator app, captures and build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ github.run_number }}-${{ github.run_attempt }}
+          path: |
+            build/ios/evidence/
+            build/ios/simulator/PunchFactory-simulator.zip
+          retention-days: 14
+          if-no-files-found: warn

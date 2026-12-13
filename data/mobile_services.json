@@ -1,0 +1,14 @@
+{
+  "environment": "official_test_ads",
+  "android_package": "com.ilkerakbal.punchfactory",
+  "ios_bundle": "",
+  "ios_rewarded_unit": "ca-app-pub-3940256099942544/1712485313",
+  "play_public_key": "",
+  "android_admob_app_id": "ca-app-pub-3940256099942544~3347511713",
+  "rewarded_unit": "ca-app-pub-3940256099942544/5224354917",
+  "child_directed": -1,
+  "under_age": -1,
+  "support_email": "",
+  "privacy_url": "",
+  "target_audience": "UNCONFIRMED"
+}

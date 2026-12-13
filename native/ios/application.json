@@ -1,0 +1,12 @@
+{
+  "bundle_id": "com.ilkerakbal.punchfactory",
+  "team_id": "4WNJT722WH",
+  "app_id": "6846812876",
+  "sku": "PUNCHFACTORY-IOS",
+  "primary_language": "tr",
+  "version": "1.0.0",
+  "minimum_ios": "16.0",
+  "google_mobile_ads": "13.13.0",
+  "ump": "3.1.0",
+  "test_gad_app_id": "ca-app-pub-3940256099942544~1458002511"
+}
