@@ -6,6 +6,7 @@ var sequence = 0
 var failed = false
 var language = ""
 var service_events: Array = []
+var hint_attempts: Array = []
 const STATUS = "user://pf-ios-check.json"
 const ACK = "user://pf-ios-next.txt"
 
@@ -25,6 +26,7 @@ func status(step: String) -> void:
 		"checks":checks,"failed":failed,"screen":app.current_screen,
 		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
 		"store":app.mobile.store_status,"ads":app.mobile.ad_status,"events":service_events,
+		"hint_attempts":hint_attempts,
 		"renderer":RenderingServer.get_current_rendering_method(),
 		"audio_driver":AudioServer.get_driver_name(),"version":Engine.get_version_info().string}))
 	file.close()
@@ -55,6 +57,33 @@ func cut(move: Dictionary) -> void:
 	check("cut committed", app.session.revision != rev and not app.save_failed)
 	await get_tree().create_timer(0.82).timeout
 	check("action unlocked", not app.session.busy)
+
+func record_hint(answer: Dictionary, _revision: int, _key: String) -> void:
+	hint_attempts.append({"status":answer.status, "reason":answer.reason,
+		"elapsed_ms":answer.elapsed_ms, "expanded":answer.expanded})
+
+func check_paid_hint() -> void:
+	# A player can tap only after the new level is visible. Keep the production
+	# time budget and record every result, including an explicitly unpaid timeout.
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var board := FactorySolver.state_key(app.session.state, app.session.level)
+	app.game.hint_search.result_ready.connect(record_hint)
+	for attempt in range(2):
+		await get_tree().process_frame
+		app.game.request_hint()
+		for i in range(250):
+			await get_tree().process_frame
+			if not app.game.hint_search.busy: break
+		check("hint search returned", not app.game.hint_search.busy and hint_attempts.size() == attempt + 1)
+		if failed: return
+		var answer: Dictionary = hint_attempts.back()
+		if answer.status != "UNKNOWN" or answer.reason != "time_budget": break
+		check("timeout kept board and balance", app.profile.assists.wallet == 9 and
+			app.game.hinted_move.is_empty() and board == FactorySolver.state_key(app.session.state, app.session.level))
+		if failed: return
+	check("verified hint solution", hint_attempts.back().status == "SOLVED" and hint_attempts.back().reason == "verified")
+	check("delivered hint costs two", not app.game.hinted_move.is_empty() and app.profile.assists.wallet == 7)
 
 func run() -> void:
 	while get_tree().current_scene == null:
@@ -126,11 +155,8 @@ func run() -> void:
 	app.restart_level()
 	check("restart free", app.session.state.history.is_empty() and app.profile.assists.wallet == 9)
 	app.start_level(5)
-	app.game.request_hint()
-	for i in range(250):
-		await get_tree().process_frame
-		if not app.game.hint_search.busy: break
-	check("delivered hint costs two", not app.game.hinted_move.is_empty() and app.profile.assists.wallet == 7)
+	await check_paid_hint()
+	if failed: return
 	await capture("hint")
 	var marker = FileAccess.open("user://pf-ios-relaunch", FileAccess.WRITE)
 	marker.store_string(str(app.profile.assists.wallet))

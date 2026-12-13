@@ -30,7 +30,7 @@ func setup() -> void:
 	tick = 0
 	bank = ObservedSound.new()
 	root.add_child(bank)
-	bank.configure({"sound":true,"haptics":false})
+	bank.configure({"sound":true,"music_volume":0.0,"haptics":false})
 	session = FactorySession.new()
 	session.now_provider = func(): return tick
 	session.setup(level)
@@ -44,6 +44,8 @@ func setup() -> void:
 func close() -> void:
 	game.free()
 	bank.suspend(true)
+	# Give the mixer time to retire this case's stopped playbacks.
+	await create_timer(0.12).timeout
 	bank.free()
 
 func cut(index: int = 0, first_draw_delay: int = 0) -> void:
@@ -76,26 +78,26 @@ func exercise() -> void:
 		session.release_animation(session.revision)
 		check(session.busy == (tick < 650), "650 ms lock")
 	completed_once()
-	close()
+	await close()
 
 	setup()
 	cut()
 	for point in [[100,1],[159,1],[160,2],[389,2],[390,3],[650,4]]:
 		draw_at(point[0],point[1])
 	completed_once()
-	close()
+	await close()
 
 	setup()
 	cut()
 	draw_at(700,4)
 	completed_once()
-	close()
+	await close()
 
 	setup()
 	cut(0,700)
 	check(bank.calls == CUES, "late first draw")
 	completed_once()
-	close()
+	await close()
 
 	for last_frame in [0,100,160,390]:
 		setup()
@@ -105,7 +107,7 @@ func exercise() -> void:
 		tick = 650
 		game.finish_presentation(true)
 		completed_once()
-		close()
+		await close()
 
 	for why in ["abort","cancel","exit"]:
 		setup()
@@ -126,7 +128,7 @@ func exercise() -> void:
 			game._process(0)
 			game.finish_presentation(true)
 			check(bank.calls == ["press"] + CUES, "new cut starts independently")
-		close()
+		await close()
 
 func run() -> void:
 	var levels: Array = JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
@@ -135,7 +137,7 @@ func run() -> void:
 		if item.id == level.product: product = item
 	for preferences in [{},{"reduced_motion":true},{"effects":"low"},{"reduced_motion":true,"effects":"low"}]:
 		FactoryPalette.configure(preferences)
-		exercise()
+		await exercise()
 		await process_frame
 	# Let the audio thread release stopped voices before closing the engine.
 	await create_timer(0.2).timeout
