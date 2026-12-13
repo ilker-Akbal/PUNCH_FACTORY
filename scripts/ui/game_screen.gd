@@ -3,6 +3,7 @@ extends Control
 
 signal pause_requested
 signal restart_requested
+const CUT_CUES = ["press", "separate", "fall", "assembly"]
 var session: FactorySession
 var locale: FactoryLocale
 var sound: FactorySound
@@ -187,17 +188,18 @@ func cancel_interaction() -> void:
 	cancel_hint()
 	router.cancel()
 	if is_instance_valid(board_view): board_view.clear_preview()
+	finish_presentation(false)
 
 func animate_cut(before: Dictionary, after: Dictionary, recipe_id: String, anchor: Vector2i, rotation: int) -> void:
 	cancel_interaction()
-	finish_presentation()
 	_refresh_cards()
 	_set_status()
 	var recipe=FactoryRules.find_recipe(session.level,recipe_id)
 	var cells=FactoryRules.rotated_cells(recipe,rotation)
 	var trace=FactoryRules.transition(before,session.level,recipe_id,anchor,rotation)
-	var elapsed=clampi(FactorySession.ACTION_LOCK_MS-(session.lock_until_ms-session.now_ms()),0,FactorySession.ACTION_LOCK_MS)
-	presentation={"after":after,"trace":trace,"start":Time.get_ticks_msec()-elapsed,"stage":-1}
+	var now=session.now_ms()
+	var elapsed=clampi(FactorySession.ACTION_LOCK_MS-(session.lock_until_ms-now),0,FactorySession.ACTION_LOCK_MS)
+	presentation={"after":after,"trace":trace,"start":now-elapsed,"stage":-1}
 	board_view.board=before.board
 	board_view.pins=before.get("pins",[])
 	board_view.press_cells=cells
@@ -226,15 +228,20 @@ func animate_cut(before: Dictionary, after: Dictionary, recipe_id: String, ancho
 	set_process(true)
 	_process(0)
 
+func _advance_presentation(stage: int) -> bool:
+	# A frame can cross several boundaries. Stage zero has no cue.
+	var previous = int(presentation.stage)
+	if stage <= previous: return false
+	presentation.stage = stage
+	for index in range(maxi(0, previous), stage):
+		sound.play(CUT_CUES[index])
+	return true
+
 func _process(_delta: float) -> void:
 	if presentation.is_empty(): set_process(false); return
-	var elapsed=Time.get_ticks_msec()-int(presentation.start)
+	var elapsed=session.now_ms()-int(presentation.start)
 	var stage=0 if elapsed<100 else (1 if elapsed<160 else (2 if elapsed<390 else (3 if elapsed<650 else 4)))
-	var changed=stage!=int(presentation.stage)
-	if changed:
-		presentation.stage=stage
-		var cue=["ui","press","separate","fall","assembly"][stage]
-		if stage>0: sound.play(cue)
+	var changed=_advance_presentation(stage)
 	board_view.show_press=stage<2
 	board_view.press_progress=1.0 if FactoryPalette.reduced_motion else minf(1,elapsed/100.0)
 	board_view.animating_fall=stage==2
@@ -253,11 +260,11 @@ func _process(_delta: float) -> void:
 			product_view.queue_redraw()
 	# During flight the board is static; reduced motion changes only on stages.
 	if changed or (not FactoryPalette.reduced_motion and stage in [0,2]): board_view.queue_redraw()
-	if stage==4: finish_presentation()
+	if stage==4: finish_presentation(true)
 
 func finish_presentation(completed: bool=false) -> void:
 	if not presentation.is_empty() and is_instance_valid(board_view):
-		if completed and int(presentation.stage)<4: sound.play("assembly")
+		if completed: _advance_presentation(CUT_CUES.size())
 		board_view.board=presentation.after.board
 		product_view.produced=presentation.after.produced
 		product_view.queue_redraw()
@@ -273,7 +280,6 @@ func finish_presentation(completed: bool=false) -> void:
 
 func _exit_tree() -> void:
 	cancel_interaction()
-	finish_presentation()
 
 func request_hint() -> void:
 	if session.busy or session.closed: return

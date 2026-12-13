@@ -1,13 +1,17 @@
 """Offline checks. These use ephemeral synthetic inputs and never contact Apple."""
+import base64
 import datetime as dt
+import json
 import os
+import time
 import unittest
 import uuid
 from unittest.mock import patch
 
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes, serialization as ser
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.asymmetric import ec, rsa, utils
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
@@ -17,8 +21,13 @@ from distribute import CONFIG, BUNDLE, TEAM, validate_identity
 
 class DeliveryChecks(unittest.TestCase):
     def test_profile(self):
+        self.check_identity(ec.generate_private_key(ec.SECP256R1()))
+
+    def test_rsa_2048_protected_p12(self):
+        self.check_identity(rsa.generate_private_key(public_exponent=65537, key_size=2048))
+
+    def check_identity(self, key):
         now = dt.datetime.now(dt.timezone.utc)
-        key = ec.generate_private_key(ec.SECP256R1())
         name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Apple Distribution: Synthetic test'),
                           x509.NameAttribute(NameOID.ORGANIZATIONAL_UNIT_NAME, TEAM)])
         cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
@@ -31,12 +40,40 @@ class DeliveryChecks(unittest.TestCase):
         profile = dict(ExpirationDate=now+dt.timedelta(hours=1), TeamIdentifier=[TEAM], Entitlements=ent,
                        DeveloperCertificates=[cert.public_bytes(ser.Encoding.DER)], Platform=['iOS'], UUID=str(uuid.uuid4()))
         self.assertEqual(validate_identity(profile, p12, pwd), cert.fingerprint(hashes.SHA1()).hex().upper())
+        with self.assertRaises(ValueError):
+            validate_identity(profile, p12, pwd + 'wrong')
         for change in [dict(TeamIdentifier=['WRONG']), dict(Platform=['tvOS']), dict(DeveloperCertificates=[]),
                        dict(Entitlements={**ent,'application-identifier': TEAM+'.*'}),
                        dict(Entitlements={**ent,'get-task-allow': True}),
                        dict(ExpirationDate=now-dt.timedelta(hours=1)), dict(ProvisionedDevices=['synthetic'])]:
             with self.assertRaises(RuntimeError):
                 validate_identity({**profile, **change}, p12, pwd)
+
+    def test_es256_token(self):
+        key = ec.generate_private_key(ec.SECP256R1())
+        pem = key.private_bytes(ser.Encoding.PEM, ser.PrivateFormat.PKCS8, ser.NoEncryption())
+        issuer = str(uuid.uuid4())
+        client = Connect(CONFIG, 'SYNTHETIC', issuer, pem)
+        now = int(time.time())
+        header, claims, raw = client.token().split('.')
+
+        def decode(value):
+            return base64.urlsafe_b64decode(value + '=' * (-len(value) % 4))
+
+        self.assertEqual(json.loads(decode(header)), {'alg':'ES256', 'kid':'SYNTHETIC', 'typ':'JWT'})
+        body = json.loads(decode(claims))
+        self.assertEqual(body['iss'], issuer)
+        self.assertEqual(body['aud'], 'appstoreconnect-v1')
+        self.assertLessEqual(body['iat'], now)
+        self.assertTrue(now < body['exp'] <= body['iat'] + 1200)
+        sig = decode(raw)
+        self.assertEqual(len(sig), 64)
+        der = utils.encode_dss_signature(int.from_bytes(sig[:32], 'big'), int.from_bytes(sig[32:], 'big'))
+        message = (header + '.' + claims).encode('ascii')
+        public = key.public_key()
+        public.verify(der, message, ec.ECDSA(hashes.SHA256()))
+        with self.assertRaises(InvalidSignature):
+            public.verify(der, message + b'x', ec.ECDSA(hashes.SHA256()))
 
     def test_number(self):
         self.assertEqual(next_number([]), 1)
