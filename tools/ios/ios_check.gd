@@ -5,11 +5,18 @@ var checks: Array = []
 var sequence = 0
 var failed = false
 var language = ""
+var service_events: Array = []
 const STATUS = "user://pf-ios-check.json"
 const ACK = "user://pf-ios-next.txt"
 
 func _ready() -> void:
 	call_deferred("run")
+
+func service_event(encoded: String) -> void:
+	var data = JSON.parse_string(encoded)
+	if data is Dictionary and data.get("kind") in ["store", "consent", "ads", "ad"]:
+		# Record availability only, never receipts, identifiers or SDK payloads.
+		service_events.append([data.kind, data.get("status", "unknown")])
 
 func status(step: String) -> void:
 	sequence += 1
@@ -17,7 +24,7 @@ func status(step: String) -> void:
 	file.store_string(JSON.stringify({"step":step,"sequence":sequence,"language":language,
 		"checks":checks,"failed":failed,"screen":app.current_screen,
 		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
-		"store":app.mobile.store_status,"ads":app.mobile.ad_status,
+		"store":app.mobile.store_status,"ads":app.mobile.ad_status,"events":service_events,
 		"renderer":RenderingServer.get_current_rendering_method(),
 		"audio_driver":AudioServer.get_driver_name(),"version":Engine.get_version_info().string}))
 	file.close()
@@ -54,12 +61,16 @@ func run() -> void:
 		await get_tree().process_frame
 	app = get_tree().current_scene
 	language = app.profile.settings.language
+	if OS.get_name() == "iOS" and app.mobile.native != null:
+		app.mobile.native.mobile_event.connect(service_event, CONNECT_DEFERRED)
 	await get_tree().create_timer(1.5).timeout
 	check("home", app.current_screen == "home")
 	check("renderer", RenderingServer.get_current_rendering_method() == "gl_compatibility")
 	if OS.get_name() == "iOS":
 		check("native bridge", app.mobile.native != null and app.mobile.native.get_class() == "PunchFactoryMobile")
 		check("test unit", app.mobile.config.ios_rewarded_unit == "ca-app-pub-3940256099942544/1712485313")
+		check("iOS product", app.mobile.config.product_id == "com.ilkerakbal.punchfactory.supporter_pack")
+		check("iOS bundle", app.mobile.config.ios_bundle == "com.ilkerakbal.punchfactory")
 		check("audio driver", AudioServer.get_driver_name() != "Dummy")
 	check("sound bank", app.sound.voices.size() == 6 and app.sound.music.playing)
 	if failed: return
@@ -95,6 +106,9 @@ func run() -> void:
 	await capture("factory")
 	app.show_shop()
 	await capture("shop")
+	if OS.get_name() == "iOS" and app.mobile.config.environment == "official_test_ads":
+		# Exercise the native load path with the official unit. Swift enforces UMP.
+		app.mobile.load_ad()
 	# Reach level 6 through the game's own completion transactions.
 	for id in range(2,6):
 		app.start_level(id)

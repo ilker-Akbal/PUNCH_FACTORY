@@ -27,7 +27,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   ios:
-    runs-on: macos-26
+    # Godot 4.7.2 ships an x86_64-only simulator archive.
+    runs-on: macos-26-intel
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -57,10 +58,12 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 != '' }}
         run: python3 tools/ios/check_inputs.py
-      - name: Prepare distribution dependencies
-        if: ${{ success() && inputs.testflight && github.ref == 'refs/heads/main' }}
+      - name: Exercise signing and processing checks with synthetic inputs
+        if: ${{ !cancelled() }}
         run: |
           python3 -m pip install --only-binary=:all: cryptography==51.0.1
+          python3 tools/ios/test_delivery.py 2>&1 | tee build/ios/evidence/delivery-offline.log
+        shell: bash
       - name: Verify, sign, upload and check Apple processing
         if: ${{ success() && inputs.testflight && github.ref == 'refs/heads/main' }}
         env:

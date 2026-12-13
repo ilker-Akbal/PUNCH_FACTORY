@@ -163,15 +163,37 @@ Bu giriş testi sentetik olayları headless ortamda üretir. Android AVD dokunma
 | Ayrı release ölçüm APK'sı | `C:\Dev\PUNCH_FACTORY\build\android\PunchFactory-perf-rc-rc2-final-scroll.apk`; yalnız ölçüm için |
 | Android AAB | `C:\Dev\PUNCH_FACTORY\build\android\PunchFactory-1.0.0-rc2-development.aab`; geliştirme imzalı |
 
-Android paket kimliği `com.ilkerakbal.punchfactory`, sürüm adı `1.0.0`, kodu `7`; minSdk 24, compileSdk/targetSdk 36'dır. Billing 9.2.1, Google Mobile Ads 25.5.0 ve UMP 4.0.0 gerçek native köprüye bağlıdır. Üretim bilgileri eksik olduğundan resmî test reklamları ve mevcut geliştirme sertifikası kullanılır. **Bu Windows ortamında macOS/Xcode derlemesi veya iOS cihaz testi yapılmadı.** iOS StoreKit 2/AdMob/UMP kaynakları ve `tools/build_ios_rc.sh` hazırlanmıştır; gerçek build/sandbox hâlâ BLOCKED durumundadır.
+Android paket kimliği `com.ilkerakbal.punchfactory`, sürüm adı `1.0.0`, kodu `8`. minSdk 24, compileSdk/targetSdk 36'dır. Billing 9.2.1, Google Mobile Ads 25.5.0 ve UMP 4.0.0 gerçek native köprüye bağlıdır. Üretim bilgileri eksik olduğundan resmî test reklamları ve mevcut geliştirme sertifikası kullanılır. Windows/Android için temiz klonda `tools/export_presets.cfg.in` dosyasını yalnız yerel `export_presets.cfg` yoksa kopyalayın.
 
 Güncel araç/SDK envanteri `build/package-manifest.json` ve `build/test-results/android-sdk-inventory.json` içindedir. Aynı `4.7.2.stable` export template kullanılır. Üretim anahtarı yoktur; Android export yalnız yerel geliştirme anahtarının yolunu ve standart geliştirme anahtarı ayarını kullanır. Özel üretim bilgileri raporlanmaz.
+
+## iOS derleme ve TestFlight
+
+[PUNCH FACTORY iOS](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/workflows/ios.yml) iş akışı yeni bir macOS çalışma alanında `bash tools/ios/setup.sh`, `bash tools/build_ios_rc.sh simulator 1`, `python3 tools/ios/simulator.py` ve `bash tools/build_ios_rc.sh device 1` komutlarını uygular. Buradaki 1 yerel deneme numarasıdır. İmzalanmamış CI çalışmaları kendi sıra numarasını kullanır. Simülatör için Godot 4.7.2'nin x86_64 kitaplığı ve geçici test kaydı kullanılır. arm64 cihaz paketi test aracını içermez. Mağaza sürümü 1.0.0, cihaz aileleri iPhone ve iPad'dir. Alt sınır iOS 16 olarak seçildi çünkü makbuz doğrulamasında [StoreKit AppTransaction.shared](https://developer.apple.com/documentation/storekit/apptransaction/shared) kullanılır.
+
+`native/ios/application.json` yalnız bu oyunun kimliğini ve paket sürümlerini tutar. `tools/ios/attach.rb` Swift ve Objective-C++ köprüsünü ve Swift paketlerini doğrudan dışa aktarılan uygulama hedefine bağlar. `data/store_catalog.json` içindeki `com.ilkerakbal.punchfactory.supporter_pack` tüketilemeyen üründür. Pastel Atölye, Vitray Galeri ve Retro Sevkiyat görünümlerini açar. Fiyat StoreKit'ten gelir. Satın alma, iade ve geri yükleme gerçek Apple sandbox hesabıyla ayrıca doğrulanmalıdır.
+
+Bu adayda [Google test reklamı](https://developers.google.com/admob/ios/test-ads) kullanılır. `test_gad_app_id` alanı Info.plist içindeki `GADApplicationIdentifier` değerine, `ios_rewarded_unit` ödüllü birime karşılık gelir. Üretimde bu uygulamaya ait iki kimlik, hedef kitle, yaş ayarları ve [UMP mesajları](https://developers.google.com/admob/ios/privacy) doğrulanmalıdır. SDK yalnız UMP izin verdiğinde reklam ister. Gerçek destek ve gizlilik adresleri doğrulanana kadar alanlar boş kalır.
+
+### İmzalı teslim
+
+Yalnız `main` dalında elle başlatılan `testflight` seçeneği teslim yapar. GitHub Actions Secret değerleri şu kaynaklardan sağlanır.
+
+| Ad | İçerik |
+|---|---|
+| `IOS_DISTRIBUTION_P12_BASE64` | 4WNJT722WH takımına ait Apple Distribution sertifikası ve özel anahtarının parolalı PKCS#12 dosyası, Base64 |
+| `IOS_DISTRIBUTION_PASSWORD` | PKCS#12 parolası |
+| `IOS_APPSTORE_PROFILE_BASE64` | Aynı sertifikayı içeren, yalnız `com.ilkerakbal.punchfactory` için App Store Connect dağıtım profili, Base64 |
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | Mevcut uygulamayı okuyabilen ve yükleme yetkisi olan takım API anahtarının kimliği ve issuer kimliği |
+| `ASC_PRIVATE_KEY_BASE64` | Karşılık gelen .p8 dosyası, Base64 |
+
+Teslim betiği mevcut 6846812876 kaydını, SKU'yu ve dili denetler. iOS build listesinden ve geçmiş yüklemelerden bir sonraki tamsayıyı seçer ve yükleme öncesi yeniden kontrol eder. Android kodunu kullanmaz. Arşiv, IPA ve imzalar doğrulandıktan sonra Apple işlem sonucu ve iç/dış TestFlight durumları `build/ios/evidence/testflight.json` dosyasına kaydedilir. Test gruplarına dağıtım ve App Review gönderimi otomatik yapılmaz.
 
 ## İzole Android kontrolü
 
 RC için güncel sıralama: `python tools/run_rc2_native.py --group all`, ayrı API 36 AVD'de `python tools/validate_api36_rc.py --clean-debug`, ardından yalnız API 34 açıkken `python tools/run_rc_perf.py --apk build/android/PunchFactory-perf-rc-rc2-final-scroll.apk --tag <yeni-etiket> --heights 1920,2400`. Ölçüm APK'sı `python tools/prepare_rc_perf.py` ve `python tools/build_rc_perf.py --tag <yeni-etiket> --study final` ile üretilir. Export/derleme sırasında native veya performans testi çalıştırılmaz. Aşağıdaki Faz 6 komutları eski kanıtın yeniden üretimi içindir.
 
-API 36 başlatma: `tools/android.ps1 -Action Start -Port 5572 -AvdName PunchFactory_RC_API36 -SystemImage 'system-images;android-36;google_apis_ps16k;x86_64'`. Her ADB işlemi açık seri numarası kullanır. iOS hazırlığı `tools/prepare_ios_rc.py`; gerçek Mac derlemesi `tools/build_ios_rc.sh` içindeki proje kimliği/team ve araç değişkenlerini gerektirir. Üretim geçidi `python tools/validate_release_config.py` eksik bilgileri bulduğunda bilinçli olarak başarısız çıkar.
+API 36 için `tools/android.ps1 -Action Start -Port 5572 -AvdName PunchFactory_RC_API36 -SystemImage 'system-images;android-36;google_apis_ps16k;x86_64'` çalıştırılır. Her ADB işlemi açık seri numarası kullanır. Üretim geçidi `python tools/validate_release_config.py` eksik bilgileri bulduğunda bilinçli olarak başarısız çıkar.
 
 `android.ps1`, görev için ayrılan `PunchFactory_Phase1` AVD'sini penceresiz çalıştırır; varsayılan seri numarası `emulator-5570` olur. Her işlem hedef AVD adını doğrular. Kullanıcının aktif masaüstüne fare veya klavye girdisi göndermez.
 

@@ -34,9 +34,12 @@ xcodebuild -project "$project" -scheme PunchFactory -sdk "$sdk" \
 }
 app="$out/Derived/Build/Products/Release-$sdk/PunchFactory.app"
 cp "$project/project.xcworkspace/xcshareddata/swiftpm/Package.resolved" "$evidence/packages-$kind.json"
-python3 tools/ios/verify.py "$app" "$kind" "$number"
 if [[ $kind == simulator ]]; then
   codesign --force --sign - --deep "$app"
+  codesign --verify --deep --strict "$app"
+fi
+python3 tools/ios/verify.py "$app" "$kind" "$number"
+if [[ $kind == simulator ]]; then
   ditto -c -k --keepParent "$app" "$out/PunchFactory-simulator.zip"
 else
   ditto -c -k --keepParent "$app" "$out/PunchFactory-unsigned-arm64.zip"

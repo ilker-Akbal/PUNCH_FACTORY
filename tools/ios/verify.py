@@ -24,6 +24,8 @@ def verify(app, kind, number):
         if plist.get(key) != target:
             raise ValueError(f"Unexpected {key}: {plist.get(key)!r}, expected {target!r}")
     assert sorted(plist["UIDeviceFamily"]) == [1, 2]
+    assert set(plist["CFBundleLocalizations"]) == {"tr", "en"}
+    assert all(plist[k]["CFBundlePrimaryIcon"]["CFBundleIconName"] for k in ("CFBundleIcons","CFBundleIcons~ipad"))
     assert int(plist["DTSDKName"].replace(expected["DTPlatformName"], "").split(".")[0]) >= 26
     exe = app / plist["CFBundleExecutable"]
     archs = subprocess.check_output(["lipo", "-archs", exe], text=True).split()
@@ -34,6 +36,9 @@ def verify(app, kind, number):
     assert len(pck) > 100000 and (b'ios_check.gd' in pck) == (kind == 'simulator')
     manifests = [str(p.relative_to(app)) for p in app.rglob("PrivacyInfo.xcprivacy")]
     assert "PrivacyInfo.xcprivacy" in manifests
+    for framework in ("GoogleMobileAds", "UserMessagingPlatform"):
+        root = f"Frameworks/{framework}.framework"
+        assert f"{root}/PrivacyInfo.xcprivacy" in manifests and (app / root / framework).is_file()
     for path in manifests:
         plistlib.loads((app / path).read_bytes())
     versions = json.loads((EVIDENCE / f"packages-{'simulator' if kind == 'simulator' else 'device'}.json").read_text())

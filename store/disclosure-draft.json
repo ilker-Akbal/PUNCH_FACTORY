@@ -1,13 +1,13 @@
 {
   "status": "DRAFT_REQUIRES_PUBLISHER_CONFIRMATION_NOT_SUBMITTED",
-  "reviewed_date": "2026-12-12",
+  "reviewed_date": "2026-12-13",
   "sdk": {
     "android": {
       "Google Play Billing": "9.2.1",
       "Google Mobile Ads Legacy": "25.5.0",
       "UMP": "4.0.0"
     },
-    "ios_source_only": {
+    "ios": {
       "StoreKit": "StoreKit 2 / iOS16+",
       "GoogleMobileAds": "13.13.0",
       "UMP": "3.1.0"
@@ -97,8 +97,8 @@
     "linked_to_user": "Confirm actual SDK privacy report and final AdMob settings; do not mark all unlinked automatically",
     "tracking": "No ATT request implemented; no IDFA authorization gate. Confirm ads configuration and SDK merged privacy report before choosing Apple's Tracking answer.",
     "purchase_history": "StoreKit purchase verification and local entitlement only; no developer server",
-    "privacy_manifest": "native/ios/PrivacyInfo.xcprivacy describes bridge-owned collection only. Embedded Google SDK manifests and Godot required-reason APIs must be aggregated and inspected in an actual Xcode archive. That archive does not exist yet.",
-    "sdk_documentation_limit": "Google's iOS disclosure page currently documents13.12.0;13.13.0 package is pinned in source. Inspect its actual manifest on macOS before submission."
+    "privacy_manifest": "The native bridge declares no additional data collection. Review the aggregate of Godot and embedded SDK manifests in the signed Xcode archive before submission.",
+    "sdk_documentation_limit": "The Google Mobile Ads 13.13.0 arm64 privacy manifest lists device ID, advertising data, coarse location, interactions, crash, performance and other diagnostic data. UMP 3.1.0 lists coarse location, performance and interactions. Confirm actual production settings and disclosures before submission."
   },
   "age_and_content": {
     "proposed_content": "Abstract toy assembly puzzles; no violence, gambling, user-generated content, chat or location gameplay",
@@ -116,7 +116,7 @@
   },
   "local_entitlement_limits": {
     "android": "RSA signature + package/product/token/quantity/state checks before grant. Public licensing key absent in this candidate, so purchases are disabled. No server exists; copied/tampered client profiles and authoritative refund/revocation on Android are not solved. Successful empty inventory and network errors do not revoke cached rights.",
-    "ios": "Verified StoreKit2 transaction and verified AppTransaction bundle check; durable save precedes finish. Verified revocation clears only premium appearance. Source-only until macOS build and sandbox test.",
+    "ios": "StoreKit 2 verifies the transaction and AppTransaction bundle. A durable save precedes finish. Verified revocation clears only premium appearance. Purchase, restore and revocation require Apple sandbox testing.",
     "ad": "An earned SDK callback commits+50 and date ledger atomically. Save failures retry in the same process. A process crash between SDK earned callback and successful persistence may lose the bonus; a REQUESTED checkpoint is not proof of watching. No ad SSV backend or anti-clock-tamper guarantee.",
     "save_integrity": "Local SHA256 detects corruption, not malicious editing by a device owner."
   },
@@ -128,7 +128,7 @@
     "Play licensing public key and Play test accounts/track",
     "authoritative Android receipt/refund backend if required for release assurance",
     "project production upload signing/Play App Signing setup",
-    "iOS bundle/team/provisioning, macOS/Xcode26/iOS26 SDK, sandbox testers and actual iPhone/iPad screenshots"
+    "iOS distribution identity, matched App Store profile, App Store Connect team API access, sandbox testers and final screenshot selection"
   ],
   "missing_inputs_confirmed_by_user": "2026-12-12: no verified store configuration, support email, published privacy URL or target audience. Do not reuse other projects.",
   "actual_android_permissions": [

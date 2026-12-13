@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
-[[ $(uname -s) == Darwin && $(uname -m) == arm64 ]]
+[[ $(uname -s) == Darwin ]]
 cd "$(dirname "$0")/../.."
 mkdir -p build/ios/evidence
 exec > >(tee build/ios/evidence/toolchain.log) 2>&1
+sw_vers
+uname -m
 xcodebuild -version
 for sdk in iphoneos iphonesimulator; do
     v=$(xcrun --sdk "$sdk" --show-sdk-version)
