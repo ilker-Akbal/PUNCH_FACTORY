@@ -26,7 +26,8 @@ def verify(app, kind, number):
     assert sorted(plist["UIDeviceFamily"]) == [1, 2]
     assert int(plist["DTSDKName"].replace(expected["DTPlatformName"], "").split(".")[0]) >= 26
     exe = app / plist["CFBundleExecutable"]
-    assert subprocess.check_output(["lipo", "-archs", exe], text=True).split() == ["arm64"]
+    archs = subprocess.check_output(["lipo", "-archs", exe], text=True).split()
+    assert archs == (["x86_64"] if kind == "simulator" else ["arm64"])
     binary = exe.read_bytes()
     assert b"PunchFactoryProxy" in binary and b"PunchFactoryMobile" in binary
     pck = (app / "PunchFactory.pck").read_bytes()
@@ -39,7 +40,7 @@ def verify(app, kind, number):
     pins = {p['identity']: p['state']['version'] for p in versions['pins']}
     assert pins['swift-package-manager-google-mobile-ads'] == CONFIG['google_mobile_ads']
     assert pins['swift-package-manager-google-user-messaging-platform'] == CONFIG['ump']
-    result = dict(kind=kind, identity=expected, architectures=['arm64'], families=plist['UIDeviceFamily'],
+    result = dict(kind=kind, identity=expected, architectures=archs, families=plist['UIDeviceFamily'],
                   sdk=plist['DTSDKName'], privacy_manifests=manifests, packages=pins,
                   executable_sha256=hashlib.sha256(binary).hexdigest(), pck_sha256=hashlib.sha256(pck).hexdigest())
     (EVIDENCE / f"{kind}.json").write_text(json.dumps(result, indent=2))
