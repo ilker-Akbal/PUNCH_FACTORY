@@ -21,13 +21,18 @@ fi
 brew --version
 
 stage=Clang
-if ! CC=$(xcrun --find clang) || ! "$CC" --version; then
+# Direct calls to Xcode's compiler (also made by Cargo) need the host SDK.
+SDKROOT=$(xcrun --sdk macosx --show-sdk-path)
+export SDKROOT
+echo "macOS SDK: $SDKROOT"
+[[ -d "$SDKROOT/usr/lib" ]]
+if ! CC=$(xcrun --sdk macosx --find clang) || ! "$CC" --version; then
     brew install llvm
     CC="$(brew --prefix llvm)/bin/clang"
     "$CC" --version
 fi
 export CC
-printf 'int main(void){return 0;}\n' | "$CC" -x c - -o "$RUNNER_TEMP/pf-cc"
+printf 'int main(void){return 0;}\n' | "$CC" -isysroot "$SDKROOT" -x c - -o "$RUNNER_TEMP/pf-cc"
 "$RUNNER_TEMP/pf-cc"
 
 stage=Rust
