@@ -46,6 +46,13 @@ jobs:
         run: python3 tools/ios/test_simulator.py
       - name: Build cryptography from source and test delivery without secrets
         run: bash tools/ios/prepare_delivery.sh
+      - name: Verify temporary Keychain import and cleanup without Apple credentials
+        id: keychain
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PF_DELIVERY_PYTHON" tools/ios/test_keychain_macos.py 2>&1 | tee build/ios/evidence/keychain-synthetic.log
+          grep -Fx 'Synthetic Keychain integration passed' build/ios/evidence/keychain-synthetic.log
       - name: Verify Godot, export templates, Xcode and SDKs
         id: setup
         run: bash tools/ios/setup.sh
@@ -76,7 +83,7 @@ jobs:
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 != '' }}
         run: python3 tools/ios/check_inputs.py
       - name: Verify, sign, upload and check Apple processing
-        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
+        if: ${{ success() && steps.keychain.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
         env:
           IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
           IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
