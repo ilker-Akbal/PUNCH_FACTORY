@@ -3,6 +3,9 @@ import base64
 import datetime as dt
 import json
 import os
+from pathlib import Path
+import subprocess
+import tempfile
 import time
 import unittest
 import uuid
@@ -17,6 +20,7 @@ from cryptography.x509.oid import NameOID
 
 from connect import API, Connect, next_number
 from distribute import CONFIG, BUNDLE, TEAM, validate_identity
+from keychain import KeychainFailure, signing_chain, wrap_for_import
 
 
 class DeliveryChecks(unittest.TestCase):
@@ -42,6 +46,13 @@ class DeliveryChecks(unittest.TestCase):
         self.assertEqual(validate_identity(profile, p12, pwd), cert.fingerprint(hashes.SHA1()).hex().upper())
         with self.assertRaises(ValueError):
             validate_identity(profile, p12, pwd + 'wrong')
+        wrapped, one_time = wrap_for_import(p12, pwd)
+        self.assertNotEqual(one_time, pwd)
+        self.assertEqual(validate_identity(profile, wrapped, one_time), cert.fingerprint(hashes.SHA1()).hex().upper())
+        with self.assertRaises(ValueError):
+            wrap_for_import(p12, pwd + 'wrong')
+        with self.assertRaises(ValueError):
+            pkcs12.load_key_and_certificates(wrapped, pwd.encode())
         for change in [dict(TeamIdentifier=['WRONG']), dict(Platform=['tvOS']), dict(DeveloperCertificates=[]),
                        dict(Entitlements={**ent,'application-identifier': TEAM+'.*'}),
                        dict(Entitlements={**ent,'get-task-allow': True}),
@@ -116,6 +127,119 @@ class DeliveryChecks(unittest.TestCase):
             client.check_processing(5,events.update)
         with self.assertRaises(TimeoutError):
             client.check_processing(5,events.update,timeout=0)
+
+
+class KeychainChecks(unittest.TestCase):
+    """Fault injection at the process boundary, without access to a user's keychains."""
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        self.chain = self.tmp/'build.keychain-db'
+        self.source = self.tmp/'source'
+        self.source.write_bytes(b'temporary fixture')
+        self.uid = str(uuid.uuid4())
+        self.target = self.tmp/'Library/Developer/Xcode/UserData/Provisioning Profiles'/(self.uid+'.mobileprovision')
+        self.original = [str((self.tmp/'login keychain').as_posix())]
+        self.search = self.original[:]
+        self.events = []
+        self.failures = {}
+        self.missing = False
+        self.deleted = False
+        self.commands = []
+        for obj in (patch('keychain.Path.home', return_value=self.tmp),
+                    patch('keychain.subprocess.run', side_effect=self.security)):
+            obj.start()
+            self.addCleanup(obj.stop)
+
+    def security(self, command, **options):
+        _, op, *args = command
+        self.commands.append(op)
+        if op == 'list-keychains' and '-s' in args:
+            self.search = args[args.index('-s')+1:]
+            op = 'restore' if self.search == self.original else 'register'
+        if op in self.failures:
+            return subprocess.CompletedProcess([], self.failures[op], b'private-output',
+                                               b'MAC verification failed: do-not-log')
+        data = b''
+        if op == 'list-keychains':
+            data = '\n'.join(json.dumps(p) for p in self.search).encode()
+        if op == 'find-identity' and not self.missing:
+            if args[:3] == ['-v','-p','codesigning']:
+                data = b'  1) '+b'A'*40+b' "Synthetic fixture"'
+        if op == 'delete-keychain':
+            self.deleted = args == [str(self.chain)]
+        if op == 'import' and '-A' in args:
+            raise RuntimeError('Unexpected broad access')
+        return subprocess.CompletedProcess([], 0, data, b'')
+
+    def open(self):
+        return signing_chain(self.tmp, b'fixture', 'private-password', 'A'*40, self.events,
+                             profile=(self.source, self.uid))
+
+    def test_scope_and_restoration(self):
+        with self.open():
+            self.assertEqual(self.target.read_bytes(), self.source.read_bytes())
+            self.assertEqual(self.search, [str(self.chain), *self.original])
+            self.assertFalse(list(self.tmp.glob('*.p12')))
+        self.assertFalse(self.target.exists())
+        self.assertEqual(self.search, self.original)
+        self.assertTrue(self.deleted)
+        self.assertTrue(all(e['success'] for e in self.events))
+
+    def test_import_and_cleanup_failures_are_independent(self):
+        self.failures = {'import':1, 'restore':2, 'delete-keychain':3}
+        with self.assertRaisesRegex(KeychainFailure, '^import-distribution-p12$'):
+            with self.open():
+                self.fail('import should stop')
+        failed = [(e['stage'], e['exit_code']) for e in self.events if not e['success']]
+        self.assertEqual(failed, [('import-distribution-p12', 1), ('restore-original-keychains', 2),
+                                  ('delete-temporary-keychain', 3)])
+        self.assertEqual(self.events[4]['error'], 'pkcs12-mac-verification')
+        self.assertFalse(list(self.tmp.glob('*.p12')))
+        self.assertNotIn('set-key-partition-list', self.commands)
+        self.assertNotRegex(json.dumps(self.events), 'private-output|do-not-log|private-password|keychain-db')
+        self.assertTrue(all(set(e) <= {'stage','success','exit_code','error'} for e in self.events))
+
+    def test_missing_identity(self):
+        self.missing = True
+        with self.assertRaisesRegex(KeychainFailure, '^verify-codesigning-identity$'):
+            with self.open():
+                self.fail('missing identity should stop')
+        self.assertTrue(self.deleted)
+        self.assertEqual(self.original, self.search)
+        self.assertFalse(self.target.exists())
+
+    def test_cleanup_blocks_upload_even_after_success(self):
+        self.failures['restore'] = 9
+        with self.assertRaisesRegex(KeychainFailure, '^restore-original-keychains$'):
+            with self.open():
+                pass
+        self.assertTrue(self.deleted)
+
+    def test_archive_failure_survives_cleanup_failure(self):
+        self.failures['delete-keychain'] = 1
+        with self.assertRaisesRegex(RuntimeError, '^archive failed$'):
+            with self.open():
+                raise RuntimeError('archive failed')
+        self.assertEqual(self.events[-1]['stage'], 'delete-temporary-keychain')
+        self.assertFalse(self.events[-1]['success'])
+        self.assertFalse(self.target.exists())
+
+    def test_never_replace_profile_or_delete_existing_keychain(self):
+        self.target.parent.mkdir(parents=True)
+        self.target.write_bytes(b'existing')
+        with self.assertRaisesRegex(KeychainFailure, '^install-provisioning-profile$'):
+            with self.open():
+                self.fail('profile conflict should stop')
+        self.assertEqual(self.target.read_bytes(), b'existing')
+        self.assertTrue(self.deleted)
+        self.chain.touch()
+        self.commands.clear()
+        with self.assertRaisesRegex(KeychainFailure, '^create-temporary-keychain$'):
+            with self.open():
+                self.fail('existing keychain should stop')
+        self.assertEqual(self.commands, ['list-keychains'])
 
 
 if __name__ == '__main__':

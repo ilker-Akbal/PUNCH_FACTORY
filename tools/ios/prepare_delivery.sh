@@ -103,4 +103,6 @@ PY
 python3 -m pip check
 stage=synthetic-delivery
 python3 tools/ios/test_delivery.py 2>&1 | tee build/ios/evidence/delivery-offline.log
+stage=synthetic-keychain
+python3 tools/ios/test_keychain_macos.py 2>&1 | tee build/ios/evidence/keychain-synthetic.log
 printf 'PF_DELIVERY_PYTHON=%s\n' "$VIRTUAL_ENV/bin/python3" >> "$GITHUB_ENV"

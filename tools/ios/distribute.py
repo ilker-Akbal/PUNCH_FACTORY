@@ -7,16 +7,15 @@ import os
 from pathlib import Path
 import plistlib
 import re
-import secrets
 import subprocess
 import sys
 import tempfile
-from contextlib import contextmanager
 
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
 from connect import Connect
+from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
 
 REQUIRED = ('IOS_DISTRIBUTION_P12_BASE64', 'IOS_DISTRIBUTION_PASSWORD',
@@ -71,35 +70,6 @@ def validate_identity(profile, p12, password):
     return certificate.fingerprint(hashes.SHA1()).hex().upper()
 
 
-@contextmanager
-def signing_chain(tmp, p12_path, password, profile_path, profile_id, fingerprint):
-    sec = lambda *args: run('security', *args, label='Temporary signing keychain')
-    previous = re.findall(r'"([^"]+)"', sec('list-keychains','-d','user').decode())
-    require(previous, 'Missing original keychain search list')
-    keychain = str(tmp / 'build.keychain-db')
-    secret = secrets.token_urlsafe(40)
-    profiles = Path.home() / 'Library/Developer/Xcode/UserData/Provisioning Profiles'
-    profiles.mkdir(parents=True, exist_ok=True)
-    installed = profiles / (profile_id + '.mobileprovision')
-    require(not installed.exists(), 'Refusing to replace an installed profile')
-    sec('create-keychain','-p',secret,keychain)
-    try:
-        sec('set-keychain-settings','-lut','3600',keychain)
-        sec('unlock-keychain','-p',secret,keychain)
-        sec('import',p12_path,'-k',keychain,'-P',password,'-T','/usr/bin/codesign','-T','/usr/bin/security')
-        sec('set-key-partition-list','-S','apple-tool:,apple:,codesign:','-s','-k',secret,keychain)
-        sec('list-keychains','-d','user','-s',keychain,*previous)
-        require(fingerprint in sec('find-identity','-v','-p','codesigning',keychain).decode(), 'Untrusted Apple identity')
-        installed.write_bytes(profile_path.read_bytes())
-        yield
-    finally:
-        installed.unlink(missing_ok=True)
-        try:
-            sec('list-keychains','-d','user','-s',*previous)
-        finally:
-            sec('delete-keychain',keychain)
-
-
 def verify_signature(tmp, app, number, kind, uuid, fingerprint):
     verify(app, kind, number)
     run('codesign','--verify','--deep','--strict',app,label='Signature check')
@@ -149,20 +119,24 @@ def deliver(tmp, values):
         return base64.b64decode(''.join(values[name].split()), validate=True)
     key_id, issuer = values['ASC_KEY_ID'], values['ASC_ISSUER_ID']
     require(re.fullmatch('[A-Z0-9]{10}', key_id) and re.fullmatch('[0-9a-fA-F-]{36}',issuer), 'Invalid team API key metadata')
-    p12 = tmp/'dist.p12'
-    p12.write_bytes(decode('IOS_DISTRIBUTION_P12_BASE64'))
+    p12 = decode('IOS_DISTRIBUTION_P12_BASE64')
     mobile = tmp/'store.mobileprovision'
     mobile.write_bytes(decode('IOS_APPSTORE_PROFILE_BASE64'))
     profile = plistlib.loads(run('security','cms','-D','-i',mobile,label='Read provisioning profile'))
     password = values['IOS_DISTRIBUTION_PASSWORD']
-    fingerprint = validate_identity(profile,p12.read_bytes(),password)
+    fingerprint = validate_identity(profile,p12,password)
     private = decode('ASC_PRIVATE_KEY_BASE64')
     (tmp/('AuthKey_'+key_id+'.p8')).write_bytes(private)
     client = Connect(CONFIG,key_id,issuer,private)
     number = client.first_unused()
     save(build=number,existing_record_verified=True,processing='NOT_UPLOADED')
-    with signing_chain(tmp,p12,password,mobile,profile['UUID'],fingerprint):
-        ipa = archive_export(tmp,number,profile['UUID'],fingerprint)
+    payload, transfer_password = wrap_for_import(p12, password)
+    stages = []
+    try:
+        with signing_chain(tmp, payload, transfer_password, fingerprint, stages, profile=(mobile, profile['UUID'])):
+            ipa = archive_export(tmp,number,profile['UUID'],fingerprint)
+    finally:
+        save(keychain=stages)
     require(client.first_unused() == number, 'Another upload has used this number. Start a fresh delivery.')
     run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,
         '--output-format','json',env={**os.environ,'API_PRIVATE_KEYS_DIR':str(tmp)},label='App Store Connect upload')
@@ -193,6 +167,9 @@ def main():
 if __name__ == '__main__':
     try:
         sys.exit(main())
+    except KeychainFailure as error:
+        save(status='DELIVERY_INCOMPLETE', failed_stage=str(error))
+        sys.exit(1)
     except (RuntimeError,TimeoutError) as error:
         save(status='DELIVERY_INCOMPLETE',reason=str(error))
         sys.exit(1)
