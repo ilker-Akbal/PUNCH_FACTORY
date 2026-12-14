@@ -65,10 +65,10 @@ def sim(*args, check=True, timeout=150, trace=None):
     return stdout
 
 
-def device_state(runtime, device):
+def device_state(runtime, device, *, timeout=45):
     """Probe CoreSimulator via its API, retaining only our device's state."""
     try:
-        devices = json.loads(sim('list', 'devices', '--json', timeout=45))['devices']
+        devices = json.loads(sim('list', 'devices', '--json', timeout=timeout))['devices']
         row = next((d for d in devices.get(runtime, []) if d['udid'].lower() == device.lower()), {})
         return dict(responding=True, present=bool(row), state=row.get('state'),
                     available=row.get('isAvailable', False))
@@ -103,7 +103,7 @@ def ready_device(family, selection, retry_available):
                 sim('boot', device, trace=trace, timeout=180)
                 record('bootstatus')
                 sim('bootstatus', device, '-b', timeout=BOOT_TIMEOUT, trace=trace)
-                record('readiness', after=device_state(selection['runtime'], device))
+                record('readiness', after=device_state(selection['runtime'], device, timeout=150))
                 state = report['after']
                 if not state.get('available') or state.get('state') != 'Booted':
                     raise SimError('Device not booted after bootstatus')
