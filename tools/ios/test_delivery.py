@@ -19,7 +19,7 @@ from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
 from connect import API, Connect, next_number
-from distribute import CONFIG, BUNDLE, TEAM, validate_identity
+from distribute import CONFIG, BUNDLE, TEAM, validate_identity, verify_signing_leaf
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 
 
@@ -43,12 +43,12 @@ class DeliveryChecks(unittest.TestCase):
                'get-task-allow': False, 'beta-reports-active': True}
         profile = dict(ExpirationDate=now+dt.timedelta(hours=1), TeamIdentifier=[TEAM], Entitlements=ent,
                        DeveloperCertificates=[cert.public_bytes(ser.Encoding.DER)], Platform=['iOS'], UUID=str(uuid.uuid4()))
-        self.assertEqual(validate_identity(profile, p12, pwd), cert.fingerprint(hashes.SHA1()).hex().upper())
+        self.assertEqual(validate_identity(profile, p12, pwd), cert)
         with self.assertRaises(ValueError):
             validate_identity(profile, p12, pwd + 'wrong')
         wrapped, one_time = wrap_for_import(p12, pwd)
         self.assertNotEqual(one_time, pwd)
-        self.assertEqual(validate_identity(profile, wrapped, one_time), cert.fingerprint(hashes.SHA1()).hex().upper())
+        self.assertEqual(validate_identity(profile, wrapped, one_time), cert)
         with self.assertRaises(ValueError):
             wrap_for_import(p12, pwd + 'wrong')
         with self.assertRaises(ValueError):
@@ -127,6 +127,63 @@ class DeliveryChecks(unittest.TestCase):
             client.check_processing(5,events.update)
         with self.assertRaises(TimeoutError):
             client.check_processing(5,events.update,timeout=0)
+
+
+class SigningLeafChecks(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.tmp = Path(folder.name)
+        self.app = self.tmp/'Signing Probe.app'
+        self.app.mkdir()
+        key = ec.generate_private_key(ec.SECP256R1())
+        now = dt.datetime.now(dt.timezone.utc)
+        def issue():
+            name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'Synthetic test')])
+            return (x509.CertificateBuilder().subject_name(name).issuer_name(name)
+                    .public_key(key.public_key()).serial_number(x509.random_serial_number())
+                    .not_valid_before(now-dt.timedelta(hours=1)).not_valid_after(now+dt.timedelta(hours=1))
+                    .sign(key, hashes.SHA256()))
+        self.cert, self.other = issue(), issue()
+        self.der = self.cert.public_bytes(ser.Encoding.DER)
+        self.directories = []
+
+    def extract(self, data, code=0):
+        def command(args, **kwargs):
+            self.assertEqual([str(a) for a in args],
+                             ['codesign', '--display', '--extract-certificates', str(self.app.resolve())])
+            directory = Path(kwargs['cwd'])
+            self.directories.append(directory)
+            self.assertEqual(directory.parent, self.tmp)
+            self.assertFalse(list(directory.iterdir()))
+            if data is not None:
+                (directory/'codesign0').write_bytes(data)
+            # The expected cert elsewhere in the chain cannot substitute for the signer.
+            (directory/'codesign1').write_bytes(self.der)
+            return subprocess.CompletedProcess(args, code, b'private-output', b'private-diagnostic')
+        with patch('distribute.subprocess.run', side_effect=command):
+            try:
+                verify_signing_leaf(self.tmp, self.app, self.cert)
+            finally:
+                self.assertFalse(any(p.exists() for p in self.directories))
+
+    def test_isolated_der_and_cleanup(self):
+        self.extract(self.der)
+        self.extract(self.der)
+        self.assertEqual(len(set(self.directories)), 2)
+
+    def test_reject_invalid_or_missing_leaf(self):
+        for data in (None, b'', b'invalid', self.cert.public_bytes(ser.Encoding.PEM), self.der + b'junk'):
+            with self.subTest(kind='invalid output'), self.assertRaises(RuntimeError):
+                self.extract(data)
+
+    def test_wrong_leaf_same_public_key_is_rejected(self):
+        with self.assertRaisesRegex(RuntimeError, 'Wrong signing leaf'):
+            self.extract(self.other.public_bytes(ser.Encoding.DER))
+
+    def test_bad_exit_rejects_even_matching_der(self):
+        with self.assertRaisesRegex(RuntimeError, r'^Extract signing certificate failed \(exit 1\)$'):
+            self.extract(self.der, code=1)
 
 
 class KeychainChecks(unittest.TestCase):

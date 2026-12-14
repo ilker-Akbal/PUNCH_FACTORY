@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 
+from cryptography import x509
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
@@ -38,9 +39,9 @@ def require(condition, reason):
         raise RuntimeError(reason)
 
 
-def run(*args, label, env=None):
+def run(*args, label, env=None, cwd=None):
     # Never forward raw keychain, Xcode signing or transporter output to logs.
-    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=cwd)
     require(p.returncode == 0, f'{label} failed (exit {p.returncode})')
     return p.stdout
 
@@ -67,23 +68,42 @@ def validate_identity(profile, p12, password):
     require(certificate.public_bytes(serialization.Encoding.DER) in profile['DeveloperCertificates'],
             'Distribution certificate is absent from provisioning profile')
     require(re.fullmatch(r'[0-9A-Fa-f-]{36}', profile['UUID']), 'Invalid provisioning UUID')
-    return certificate.fingerprint(hashes.SHA1()).hex().upper()
+    return certificate
 
 
-def verify_signature(tmp, app, number, kind, uuid, fingerprint):
+def verify_signing_leaf(tmp, app, expected):
+    # Apple TN3161: codesign0 is the signer. Never reuse output from an earlier verification.
+    target = app.resolve(strict=True)
+    with tempfile.TemporaryDirectory(prefix='signer-', dir=tmp) as directory:
+        run('codesign', '--display', '--extract-certificates', target,
+            cwd=directory, label='Extract signing certificate')
+        leaf = Path(directory) / 'codesign0'
+        require(not leaf.is_symlink() and leaf.is_file(), 'Signing leaf missing')
+        der = leaf.read_bytes()
+        require(der, 'Signing leaf empty')
+        try:
+            signer = x509.load_der_x509_certificate(der)
+        except ValueError:
+            raise RuntimeError('Invalid signing leaf DER') from None
+        require(signer.fingerprint(hashes.SHA1()) == expected.fingerprint(hashes.SHA1()) and
+                signer.fingerprint(hashes.SHA256()) == expected.fingerprint(hashes.SHA256()) and
+                der == expected.public_bytes(serialization.Encoding.DER), 'Wrong signing leaf')
+
+
+def verify_signature(tmp, app, number, kind, uuid, certificate):
     verify(app, kind, number)
     run('codesign','--verify','--deep','--strict',app,label='Signature check')
     ent = plistlib.loads(run('codesign','-d','--entitlements',':-',app,label='Signed entitlements'))
     require(ent['application-identifier'] == TEAM + '.' + BUNDLE and
             ent.get('com.apple.developer.team-identifier') == TEAM and not ent.get('get-task-allow'),
             'Incorrect signed entitlements')
-    run('codesign','-d','--extract-certificates',str(tmp / kind),app,label='Extract signing certificate')
-    require(hashlib.sha1((tmp / (kind+'0')).read_bytes()).hexdigest().upper() == fingerprint, 'Wrong signing leaf')
+    verify_signing_leaf(tmp, app, certificate)
     embedded = plistlib.loads(run('security','cms','-D','-i',app/'embedded.mobileprovision',label='Read embedded profile'))
     require(embedded['UUID']==uuid, 'Embedded profile changed')
+    save(**{kind + '_signature_verified': True})
 
 
-def archive_export(tmp, number, profile_id, fingerprint):
+def archive_export(tmp, number, profile_id, certificate):
     project = ROOT/'build/ios/device/xcode/PunchFactory.xcodeproj'
     archive = tmp/'PunchFactory.xcarchive'
     run('xcodebuild','archive','-project',project,'-scheme','PunchFactory','-configuration','Release',
@@ -93,20 +113,21 @@ def archive_export(tmp, number, profile_id, fingerprint):
         'DEVELOPMENT_TEAM='+TEAM, 'CODE_SIGN_IDENTITY=Apple Distribution',
         'PROVISIONING_PROFILE_SPECIFIER='+profile_id, 'CURRENT_PROJECT_VERSION='+str(number),
         'MARKETING_VERSION='+CONFIG['version'],label='Signed archive')
-    verify_signature(tmp,archive/'Products/Applications/PunchFactory.app',number,'archive',profile_id,fingerprint)
+    verify_signature(tmp,archive/'Products/Applications/PunchFactory.app',number,'archive',profile_id,certificate)
     options = tmp/'ExportOptions.plist'
     options.write_bytes(plistlib.dumps(dict(method='app-store-connect',destination='export',teamID=TEAM,
-        provisioningProfiles={BUNDLE:profile_id},signingCertificate=fingerprint,signingStyle='manual',
+        provisioningProfiles={BUNDLE:profile_id},signingCertificate=certificate.fingerprint(hashes.SHA1()).hex().upper(),
+        signingStyle='manual',
         manageAppVersionAndBuildNumber=False,uploadSymbols=True)))
     run('xcodebuild','-exportArchive','-archivePath',archive,'-exportOptionsPlist',options,
         '-exportPath',tmp/'ipa',label='IPA export')
     ipa, = (tmp/'ipa').glob('*.ipa')
     run('ditto','-x','-k',ipa,tmp/'extracted',label='Extract IPA')
     app, = (tmp/'extracted/Payload').glob('*.app')
-    verify_signature(tmp,app,number,'ipa',profile_id,fingerprint)
+    verify_signature(tmp,app,number,'ipa',profile_id,certificate)
     require((app/'PunchFactory.pck').read_bytes() == (ROOT/'build/ios/device/xcode/PunchFactory.pck').read_bytes(),
             'IPA does not contain the tested device resources')
-    save(archive_signature_verified=True,ipa_signature_verified=True,ipa_sha256=hashlib.sha256(ipa.read_bytes()).hexdigest())
+    save(ipa_sha256=hashlib.sha256(ipa.read_bytes()).hexdigest())
     target = ROOT / 'build/ios/distribution'
     target.mkdir(exist_ok=False)
     ipa = ipa.rename(target / f'PunchFactory-{number}.ipa')
@@ -124,7 +145,8 @@ def deliver(tmp, values):
     mobile.write_bytes(decode('IOS_APPSTORE_PROFILE_BASE64'))
     profile = plistlib.loads(run('security','cms','-D','-i',mobile,label='Read provisioning profile'))
     password = values['IOS_DISTRIBUTION_PASSWORD']
-    fingerprint = validate_identity(profile,p12,password)
+    certificate = validate_identity(profile,p12,password)
+    fingerprint = certificate.fingerprint(hashes.SHA1()).hex().upper()
     private = decode('ASC_PRIVATE_KEY_BASE64')
     (tmp/('AuthKey_'+key_id+'.p8')).write_bytes(private)
     client = Connect(CONFIG,key_id,issuer,private)
@@ -134,7 +156,7 @@ def deliver(tmp, values):
     stages = []
     try:
         with signing_chain(tmp, payload, transfer_password, fingerprint, stages, profile=(mobile, profile['UUID'])):
-            ipa = archive_export(tmp,number,profile['UUID'],fingerprint)
+            ipa = archive_export(tmp,number,profile['UUID'],certificate)
     finally:
         save(keychain=stages)
     require(client.first_unused() == number, 'Another upload has used this number. Start a fresh delivery.')

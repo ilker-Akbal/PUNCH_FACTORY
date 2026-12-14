@@ -4,7 +4,9 @@ import json
 import os
 from pathlib import Path
 import platform
+import plistlib
 import secrets
+import subprocess
 import sys
 import tempfile
 
@@ -14,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric import rsa
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
+from distribute import verify_signing_leaf
 from keychain import KeychainFailure, search_list, signing_chain, wrap_for_import
 
 
@@ -25,11 +28,61 @@ def fixture():
             .serial_number(x509.random_serial_number()).public_key(key.public_key())
             .not_valid_before(now-dt.timedelta(hours=1)).not_valid_after(now+dt.timedelta(hours=1))
             .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
+            .add_extension(x509.KeyUsage(True, False, False, False, False, False, False, False, False),
+                           critical=True)
+            .add_extension(x509.ExtendedKeyUsage([x509.oid.ExtendedKeyUsageOID.CODE_SIGNING]), critical=True)
             .sign(key, hashes.SHA256()))
     password = secrets.token_hex(32)
     data = pkcs12.serialize_key_and_certificates(b'Synthetic', key, cert, None,
                                                 serialization.BestAvailableEncryption(password.encode()))
     return data, password, cert.fingerprint(hashes.SHA1()).hex().upper()
+
+
+def invoke(*args, cwd, source=None):
+    return subprocess.run(args, cwd=cwd, input=source, capture_output=True, timeout=90)
+
+
+def build_app(root, keychain, fingerprint):
+    app = root/'Signing Probe.app'
+    binary = app/'Contents/MacOS/Probe'
+    binary.parent.mkdir(parents=True)
+    (app/'Contents/Info.plist').write_bytes(plistlib.dumps({
+        'CFBundleExecutable': 'Probe', 'CFBundleIdentifier': 'test.synthetic.signing-probe',
+        'CFBundleVersion': '1', 'CFBundlePackageType': 'APPL',
+        'CFBundleShortVersionString': '1.0', 'CFBundleInfoDictionaryVersion': '6.0'}))
+    if invoke('xcrun', '--sdk', 'macosx', 'clang', '-x', 'c', '-', '-o', binary,
+              cwd=root, source=b'int main(void){return 0;}\n').returncode:
+        raise RuntimeError('compile')
+    if invoke('/usr/bin/codesign', '--force', '--sign', fingerprint, '--keychain', keychain,
+              '--timestamp=none', app, cwd=root).returncode:
+        raise RuntimeError('sign')
+    return app
+
+
+def exercise_extraction(tmp, data, password, fingerprint):
+    expected = pkcs12.load_key_and_certificates(data, password.encode())[1]
+    other_data, other_password, _ = fixture()
+    wrong = pkcs12.load_key_and_certificates(other_data, other_password.encode())[1]
+    with tempfile.TemporaryDirectory(dir=tmp) as path:
+        root = Path(path).resolve()
+        app = build_app(root, tmp/'build.keychain-db', fingerprint)
+        unsigned = root/'Unsigned.app'
+        unsigned.mkdir()
+        verify_signing_leaf(root, app, expected)
+        for target, cert, reason in ((app, wrong, 'Wrong signing leaf'),
+                                     (unsigned, expected, 'Extract signing certificate failed (exit ')):
+            try:
+                verify_signing_leaf(root, target, cert)
+            except RuntimeError as error:
+                if not str(error).startswith(reason):
+                    raise
+            else:
+                raise RuntimeError('Invalid signer or extraction accepted')
+        if list(root.glob('signer-*')):
+            raise RuntimeError('Extraction cleanup failed')
+    if root.exists():
+        raise RuntimeError('Synthetic app cleanup failed')
+    print('Synthetic codesign: DER and fingerprints verified, mismatch and extraction error rejected, cleanup passed', flush=True)
 
 
 def exercise(data, password, fingerprint, expected=None):
@@ -40,6 +93,7 @@ def exercise(data, password, fingerprint, expected=None):
             with signing_chain(Path(tmp), data, password, fingerprint, events, synthetic=True):
                 if expected is not None:
                     raise RuntimeError('Expected rejection did not occur')
+                exercise_extraction(Path(tmp), data, password, fingerprint)
         except KeychainFailure as error:
             if str(error) != expected:
                 raise
