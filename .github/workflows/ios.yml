@@ -30,7 +30,8 @@ jobs:
   ios:
     # Godot 4.7.2 ships an x86_64-only simulator archive.
     runs-on: macos-26-intel
-    timeout-minutes: 100
+    # Leave room for one cold-boot recovery and Apple's processing window.
+    timeout-minutes: 145
     steps:
       - uses: actions/checkout@v5
         with:
@@ -38,6 +39,8 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Test simulator recovery and failure boundaries offline
+        run: python3 tools/ios/test_simulator.py
       - name: Build cryptography from source and test delivery without secrets
         run: bash tools/ios/prepare_delivery.sh
       - name: Verify Godot, export templates, Xcode and SDKs
@@ -59,10 +62,8 @@ jobs:
       - name: Check iPhone and iPad in Turkish and English
         run: python3 tools/ios/simulator.py
       - name: Compile clean arm64 device app without credentials
-        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: bash tools/build_ios_rc.sh device "$GITHUB_RUN_NUMBER"
       - name: Identify missing signing inputs
-        if: ${{ !cancelled() }}
         env:
           IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 != '' }}
           IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD != '' }}
