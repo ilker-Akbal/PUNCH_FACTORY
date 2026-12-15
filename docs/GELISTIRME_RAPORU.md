@@ -1,36 +1,29 @@
 # PUNCH FACTORY · iOS 1.0.0 · 15 Aralık 2026
 
-**[Otomatik doğrulama](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49381267411) geçti. [Tek TestFlight denemesi](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49393531806) arşivin imza sertifikası çıkarılırken durdu.** IPA üretilmedi ve Apple’a yükleme yapılmadı.
+**Apple build 1’i işledi. TestFlight iç test durumu `READY_FOR_BETA_TESTING`.** [App Store Connect](https://appstoreconnect.apple.com/apps/6846812876/testflight/ios) 20:39’da (TSİ) bu build için `VALID` döndürdü. Dış test durumu `READY_FOR_BETA_SUBMISSION`. Belirli bir testçi grubunun erişimi ayrıca doğrulanmadı. App Review başvurusu ve herkese açık yayın yapılmadı.
 
-İki çalışma da [bd426c3b8730bb50a8d4c27dbca3a984c5491c29](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/bd426c3b8730bb50a8d4c27dbca3a984c5491c29) kodunu kullandı. Depo herkese açık kaldı. Oyun, ekonomi, sertifikalar ve altı Secret değiştirilmedi.
+[Herkese açık depodaki f618794b195df110913ef63aaef72644c31806f9](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/f618794b195df110913ef63aaef72644c31806f9) ile [otomatik doğrulama](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49407747452) ve [tek TestFlight teslimi](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49594666927) başarılı. Oyun, ekonomi, bölümler, yerel imzalama dosyaları ve altı Secret korundu.
 
-## Simülatör doğrulaması
+## Hata ve düzeltme
 
-[Önceki çalışmada](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49371326129) iki açılış tamamlanmış, ardından durum sorgusu 45 saniyeyi aşmıştı. Yalnızca açılış sonrası CoreSimulator sorgusunun sınırı 150 saniyeye yükseltildi. Ön kontrol ve hata tanısı 45, `bootstatus` 720, `listapps` 90 saniye kaldı. Zaman aşımı hâlâ başarısızlık sayılıyor. Çalışma başına tek kurtarma hakkı korundu.
+[Önceki arşivde](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49393531806) sertifika çıkarma komutu `exit 1` vermişti. [Aynı sentetik macOS uygulamasındaki deney](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49406875401) hatayı yeniden üretti. `codesign` ayrı argümanla verilen dosya önekini var olmayan bir hedef yol olarak yorumladı. Öneksiz komut hem `-d` hem `--display` ile geçti. Öneki `=` ile bağlayan kontrol de doğru sertifikayı çıkardı.
 
-İki çalışmada da her iki cihaz ilk denemede hazır oldu. Aşağıdaki yaklaşık sorgu süreleri, günlükteki aşama zamanları arasından ölçülen `bootstatus` süresi çıkarılarak hesaplandı.
+[Apple TN3161](https://developer.apple.com/documentation/technotes/tn3161-inside-code-signing-certificates) uyarınca arşiv ve IPA için ayrı, boş geçici dizinlerde `codesign --display --extract-certificates` çalışıyor. Betik yalnızca `codesign0` dosyasını DER X.509 olarak ayrıştırıyor. Hem SHA-1 ve SHA-256 parmak izlerini hem de sertifikanın tamamını doğrulanmış P12 kimliğiyle karşılaştırıyor. CMS alternatifine gerek kalmadı.
 
-| Çalışma | iPhone 17 Pro Max | iPad Pro 13″ M5 | TR/EN |
-|---|---:|---:|---:|
-| Otomatik | 83 sn | 91 sn | 4/4 |
-| Teslim | 48 sn | 85 sn | 4/4 |
+## Doğrulama ve teslim
 
-Yerelde 8 kurtarma testi ve 6 ek süre kontrolü geçti. İki Mac çalışmasında da sentetik Keychain, 12 teslim testi, 324 ses kontrolü ve imzasız arm64 derlemesi geçti. Çalışma başına 40 PNG’nin SHA-256 değeri doğrulandı. İki pakette 89 ortak kaynak eşleşti.
+- 16 yerel teslim testi geçti. Intel macOS 15.8.3’te sentetik imzalı uygulamadan doğru sertifika çıkarıldı. Yanlış sertifika ve başarısız komut reddedildi. Geçici dosyalar temizlendi.
+- Xcode 26.3 ve iOS 26.2 ile her iki çalışmada 8 kurtarma testi, 324 ses kontrolü ve iPhone/iPad TR/EN akışlarının dördü geçti. Çalışma başına 40 PNG doğrulandı.
+- Apple kaydı `6846812876`, takım `4WNJT722WH` ve `com.ilkerakbal.punchfactory` eşleşti. Betik kullanılmamış numarayı Apple’dan seçti ve yükleme öncesinde tekrar sorguladı.
+- Gerçek Keychain adımlarının 13’ü geçti. arm64 arşivi ve IPA’da sıkı imza, yetki, imzalayan sertifika ve gömülü profil UUID kontrolleri geçti. İndirilen IPA’nın SHA-256 değeri ve oyun kaynakları doğrulandı.
+- Tek yükleme sonrasında Apple önce `PROCESSING`, ardından `VALID` bildirdi. İç test için açık teknik engel yok.
 
-## Gerçek imzalama ve Apple durumu
+## Yerel dosyalar
 
-Betik Apple’daki **6846812876** kaydını doğruladı ve **1.0.0 için build 1** seçti. Gerçek P12 içe aktarımı, Apple Distribution kimliği, profil kurulumu ve temizlik dahil 13 Keychain adımı geçti.
+`build/ios/ci/49594666927/signed-ios-22-1/` altında `PunchFactory-1.ipa` ve `PunchFactory.xcarchive.zip` bulunuyor. Sonuçlar `build/ios/ci/49594666927/ios-22-1/evidence/testflight.json` dosyasında, görüntüler aynı dizinin `simulator/` klasöründe.
 
-arm64 arşivi oluşturuldu. `codesign --verify --deep --strict` ve imzalı yetkilerdeki `4WNJT722WH` takımı ile `com.ilkerakbal.punchfactory` denetimleri geçti. Ardından `codesign --extract-certificates` komutu `Extract signing certificate failed (exit 1)` hatası verdi. Güvenli günlük kesin nedeni göstermiyor. İmza sertifikasının parmak izi ve arşive gömülü profilin son kontrolü tamamlanamadı.
-
-**Durum `NOT_UPLOADED`.** Apple işleme sonucu, `VALID` onayı veya TestFlight iç erişimi oluşmadı. Yeniden deneme, App Review başvurusu ve yayın yapılmadı.
-
-## Paketler ve kalan işler
-
-`build/ios/ci/49381267411/ios-18-1/` ve `build/ios/ci/49393531806/ios-19-1/` altında `simulator/PunchFactory-simulator.zip`, `device/PunchFactory-unsigned-arm64.zip` ve `evidence/simulator/` bulunuyor. İkinci klasörde `evidence/archive.json` ve `evidence/testflight.json` imzalama sonucunu kaydediyor.
-
-Faz 1–4 oyun, fabrika, kayıt ve modlar tamamlandı. Faz 5 fiziksel performans ve işitsel değerlendirme açık. Faz 6’daki 200 bölüm korundu. Faz 7’de mağaza sandbox testi bekliyor. Sonraki teknik adım sertifika çıkarma hatasını incelemek.
+Faz 1–4 oyun, fabrika, kayıt ve modlar tamamlandı. Faz 5 fiziksel cihaz performansı ve işitsel değerlendirme açık. Faz 6’daki 200 bölüm korundu. Faz 7’de gerçek mağaza sandbox testi bekliyor. Sonraki adım fiziksel cihazda iç test.
 
 ## Eksik yayın bilgileri
 
-Destek ve gizlilik adresleri, yaş, fiyat ve canlı reklam kimlikleri doğrulanmadı.
+Destek ve gizlilik adresleri, hedef yaş, fiyat ve canlı reklam kimlikleri doğrulanmadı.
