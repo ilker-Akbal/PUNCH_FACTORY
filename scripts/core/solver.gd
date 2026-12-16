@@ -14,6 +14,7 @@ var _reason := "not_started"
 var _path: Array = []
 var _started_us := 0
 var _finished_us := 0
+var _active_us := 0
 var _expanded := 0
 var _node_budget := 50000
 var _time_budget_ms := 1500.0
@@ -44,6 +45,7 @@ func begin(state: Dictionary, level: Dictionary, options: Dictionary = {}) -> vo
 	_time_budget_ms = maxf(0,float(options.get("time_budget_ms",1500)))
 	_started_us = Time.get_ticks_usec()
 	_finished_us = 0
+	_active_us = 0
 	_max_slice_ms = 0
 	_status = "SEARCHING"
 	_reason = ""
@@ -51,6 +53,7 @@ func begin(state: Dictionary, level: Dictionary, options: Dictionary = {}) -> vo
 		_finish("SOLVED",[],"already_complete")
 		return
 	_push(_initial,[])
+	_active_us = Time.get_ticks_usec() - _started_us
 
 func _push(state: Dictionary, path: Array) -> void:
 	var key := _position_key(state)
@@ -61,10 +64,14 @@ func step(slice_ms: float = 3.0) -> Dictionary:
 	if _status != "SEARCHING": return result()
 	var slice_start := Time.get_ticks_usec()
 	var slice_us := maxi(1,int(slice_ms * 1000))
-	while _status == "SEARCHING" and Time.get_ticks_usec() - slice_start < slice_us:
-		if float(Time.get_ticks_usec() - _started_us) / 1000.0 >= _time_budget_ms:
+	# A cooperative search yields to rendering. Keep the time between calls
+	# in elapsed_ms, but charge only actual search slices to the work limit.
+	while _status == "SEARCHING":
+		var spent := Time.get_ticks_usec() - slice_start
+		if float(_active_us + spent) / 1000.0 >= _time_budget_ms:
 			_finish("UNKNOWN",[],"time_budget")
 			break
+		if spent >= slice_us: break
 		if _frames.is_empty():
 			_finish("UNSOLVABLE",[],"exhausted")
 			break
@@ -96,7 +103,10 @@ func step(slice_ms: float = 3.0) -> Dictionary:
 		var path: Array = frame.path.duplicate(true)
 		path.append(move.duplicate(true))
 		_push(child,path)
-	_max_slice_ms = maxf(_max_slice_ms,float(Time.get_ticks_usec() - slice_start)/1000.0)
+	var slice_end := _finished_us if _finished_us > 0 else Time.get_ticks_usec()
+	var duration := slice_end - slice_start
+	_active_us += duration
+	_max_slice_ms = maxf(_max_slice_ms,float(duration)/1000.0)
 	return result()
 
 func _insufficient_material(state: Dictionary) -> bool:
@@ -136,7 +146,8 @@ func cancel() -> void:
 func result() -> Dictionary:
 	var until := _finished_us if _finished_us > 0 else Time.get_ticks_usec()
 	return {"status":_status,"path":_path.duplicate(true),"expanded":_expanded,
-		"elapsed_ms":float(until - _started_us)/1000.0,"max_slice_ms":_max_slice_ms,
+		"elapsed_ms":float(until - _started_us)/1000.0,"active_ms":float(_active_us)/1000.0,
+		"max_slice_ms":_max_slice_ms,
 		"reason":_reason,"state_key":(_context + _position_key(_initial)).sha256_text() if not _initial.is_empty() else ""}
 
 static func solve(state: Dictionary, level: Dictionary, options: Dictionary = {}) -> Dictionary:

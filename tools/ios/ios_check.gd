@@ -69,7 +69,7 @@ func cut(move: Dictionary) -> void:
 
 func record_hint(answer: Dictionary, _revision: int, _key: String) -> void:
 	hint_attempts.append({"status":answer.status, "reason":answer.reason,
-		"elapsed_ms":answer.elapsed_ms, "expanded":answer.expanded})
+		"elapsed_ms":answer.elapsed_ms, "active_ms":answer.active_ms, "expanded":answer.expanded})
 
 func check_paid_hint() -> void:
 	# A player can tap only after the new level is visible. Keep the production

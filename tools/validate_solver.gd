@@ -20,6 +20,7 @@ func check(condition: bool,label: String) -> void:
 func run() -> void:
 	var levels: Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	test_proofs()
+	test_slow_frames(levels[4])
 	test_alternative(levels[1])
 	test_alternative(layered_alternative())
 	test_keys(levels[20])
@@ -32,7 +33,7 @@ func run() -> void:
 		var frozen:=state.duplicate(true)
 		var answer:=Solver.solve(state,level)
 		timings.append({"level":int(level.id),"status":str(answer.status),"expanded":int(answer.expanded),
-			"elapsed_ms":answer.elapsed_ms,"max_slice_ms":answer.max_slice_ms,"path_length":answer.path.size()})
+			"elapsed_ms":answer.elapsed_ms,"active_ms":answer.active_ms,"max_slice_ms":answer.max_slice_ms,"path_length":answer.path.size()})
 		if answer.status=="SOLVED":
 			solved+=1
 			replayed=replayed and Solver.verify_path(state,level,answer.path)
@@ -81,6 +82,24 @@ func test_proofs() -> void:
 	var insufficient:=state.duplicate(true)
 	insufficient.board[5][5]=[]
 	check(Solver.solve(insufficient,level).status=="UNSOLVABLE","Color inventory deficit is a sound impossibility condition")
+
+func test_slow_frames(level: Dictionary) -> void:
+	# Same fifth puzzle as the iPad hint and the same default work budget.
+	var state:=Rules.new_state(level)
+	var search:=Solver.new()
+	search.begin(state,level)
+	var answer:=search.step(.05)
+	check(answer.status=="SEARCHING","First slice yielded on the real hint board")
+	OS.delay_msec(1550)
+	for i in 100:
+		if answer.status!="SEARCHING": break
+		answer=search.step(3.0)
+	print("Slow frame hint ",answer.status," ",answer.reason," wall=",answer.elapsed_ms," active=",answer.get("active_ms",-1))
+	check(answer.status=="SOLVED" and answer.reason=="verified" and Solver.verify_path(state,level,answer.path),"Frame wait does not consume the solver work budget")
+	check(answer.elapsed_ms>=1500 and answer.get("active_ms",INF)<1500 and answer.get("active_ms",0)>0,"Separate wall and work times")
+	search.begin(state,level,{"time_budget_ms":.001})
+	answer=search.step()
+	check(answer.status=="UNKNOWN" and answer.reason=="time_budget" and answer.path.is_empty(),"Positive exhausted work budget stays unpaid")
 
 func test_alternative(level: Dictionary) -> void:
 	var initial:=Rules.new_state(level)
