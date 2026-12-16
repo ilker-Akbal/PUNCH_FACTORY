@@ -1,0 +1,358 @@
+{
+  "updated_title": {
+    "tr": "%d. bölüm yenilendi",
+    "en": "Level %d has changed"
+  },
+  "updated_body": {
+    "tr": "Yeni tarif için bu tahta baştan kuruldu. Tamamladığın bölümler, bakiyelerin ve satın aldıkların korundu.",
+    "en": "We reset this board for its new recipe. Your completed levels, balances and purchases are safe."
+  },
+  "tutorial2": {
+    "tr": "Bir kalıp bitince sıradakine geçersin.",
+    "en": "Finish a die to switch to the next one."
+  },
+  "tutorial21": {
+    "tr": "Aynı renk için farklı konumları dene.",
+    "en": "Try different positions for the same color."
+  },
+  "tutorial41": {
+    "tr": "İki renkli kalıbı iki sembolle eşleştir.",
+    "en": "Match both symbols on the two-color die."
+  },
+  "tutorial71": {
+    "tr": "Desen tersse kalıbı iki kez çevir.",
+    "en": "Turn twice to reverse a pattern."
+  },
+  "tutorial101": {
+    "tr": "Üç sembolün sırasına dikkat et.",
+    "en": "Check the order of all three symbols."
+  },
+  "tutorial142": {
+    "tr": "Dört rengi eşleştir ve alt katmanı koru.",
+    "en": "Match four colors. Protect the layer below."
+  },
+  "first_tool": {
+    "tr": "İlk presi artık alabilirsin.",
+    "en": "You can now buy your first press."
+  },
+  "more": {
+    "tr": "Bilgi",
+    "en": "Info"
+  },
+  "next_tier": {
+    "tr": "Sonraki",
+    "en": "Next tier"
+  },
+  "looks": {
+    "tr": "Dekor",
+    "en": "Decor"
+  },
+  "exhibits": {
+    "tr": "Sergile",
+    "en": "Display"
+  },
+  "factory_guide": {
+    "tr": "Rehber",
+    "en": "Guide"
+  },
+  "guide_title": {
+    "tr": "Fabrika rehberi",
+    "en": "Factory guide"
+  },
+  "earning_note": {
+    "tr": "İlk bitiriş ve günlük seri 100 Jeton verir. Her kademe bir kez alınır. 0 ile kapatabilir, eski kademeleri ücretsiz seçebilirsin. İşaretler çözümü garanti etmez.",
+    "en": "Earn 100 Coins per new clear or daily set. Buy each tier once. Choose 0 to switch off or reuse any owned tier for free. Marks do not guarantee a solution."
+  },
+  "tool_catalog_assembly": {
+    "tr": "Kampanya · Halka konumu, sayı seçenekleri, ışık dönüşü gösterir.",
+    "en": "Campaign · Rings mark spots, numbers count them, lights check turns."
+  },
+  "tool_catalog_showroom": {
+    "tr": "Vitrin, kaide ve ışıklar salonda ve koleksiyonda görünür.",
+    "en": "Cases, stands and lights appear in the gallery and collection."
+  },
+  "tool_catalog_shipping": {
+    "tr": "Her kademe için bir bölüm hedefi ve tek ödül.",
+    "en": "Each tier has a level goal and a one-time reward."
+  },
+  "item_press": {
+    "tr": "Pres",
+    "en": "Press"
+  },
+  "item_material_rack": {
+    "tr": "Raf",
+    "en": "Rack"
+  },
+  "item_work_light": {
+    "tr": "Lamba",
+    "en": "Lamp"
+  },
+  "item_showcase": {
+    "tr": "Vitrin",
+    "en": "Case"
+  },
+  "item_pedestal": {
+    "tr": "Kaide",
+    "en": "Stand"
+  },
+  "item_ceiling_light": {
+    "tr": "Spot",
+    "en": "Spotlight"
+  },
+  "item_packing_table": {
+    "tr": "Paket",
+    "en": "Packing"
+  },
+  "item_box_rack": {
+    "tr": "Kutu",
+    "en": "Boxes"
+  },
+  "item_carrier": {
+    "tr": "Bant",
+    "en": "Belt"
+  },
+  "tier_before": {
+    "tr": "Önce · %d",
+    "en": "Before · %d"
+  },
+  "tier_active": {
+    "tr": "Takılı · %d",
+    "en": "Active · %d"
+  },
+  "tier_next": {
+    "tr": "Yeni · %d",
+    "en": "Next · %d"
+  },
+  "tier_bought": {
+    "tr": "Alındı · %d",
+    "en": "Owned · %d"
+  },
+  "f_owned_tier": {
+    "tr": "Sende · %d",
+    "en": "Owned · %d"
+  },
+  "f_tier_installed": {
+    "tr": "Etkin · %d",
+    "en": "Active · %d"
+  },
+  "benefit_press": {
+    "tr": "Kampanyada bu açıya uyan en fazla %d konumu halkayla işaretler.",
+    "en": "Marks up to %d valid spots at this angle in campaign."
+  },
+  "benefit_material_rack": {
+    "tr": "Kampanyada ilk %d kartta uygun konum sayısını gösterir.",
+    "en": "Counts valid positions on the first %d campaign cards."
+  },
+  "benefit_work_light": {
+    "tr": "Kampanyada sonraki %d dönüşü sınar. Yeşil ışık uygun açı demektir.",
+    "en": "Checks the next %d campaign turns. Green means a valid angle."
+  },
+  "benefit_showcase": {
+    "tr": "Koleksiyona %d şeritli vitrin çerçevesi ekler.",
+    "en": "Adds a display frame with %d bands to the collection."
+  },
+  "benefit_pedestal": {
+    "tr": "Oyuncakları %d basamaklı kaidede sergiler.",
+    "en": "Displays toys on a stand with %d steps."
+  },
+  "benefit_ceiling_light": {
+    "tr": "Seçtiğin oyuncağı %d spotla aydınlatır.",
+    "en": "Lights the selected toy with %d spot beams."
+  },
+  "benefit_shipping": {
+    "tr": "%d bölümde bir kez +%d Jeton kazan.",
+    "en": "At %d levels, claim a one-time bonus of %d Coins."
+  },
+  "contract_action": {
+    "tr": "Teslim",
+    "en": "Ship"
+  },
+  "claim_contract": {
+    "tr": "+%d Jeton al",
+    "en": "Claim %d Coins"
+  },
+  "contract_paid": {
+    "tr": "Teslim edildi · +%d Jeton",
+    "en": "Shipped · +%d Coins"
+  },
+  "tool_price": {
+    "tr": "%d Jeton",
+    "en": "%d Coins"
+  },
+  "cost_paid": {
+    "tr": "Ödendi · %d",
+    "en": "Paid · %d"
+  },
+  "tool_levels": {
+    "tr": "Kademeler",
+    "en": "Tiers"
+  },
+  "missing_coins": {
+    "tr": "%d eksik",
+    "en": "%d short"
+  },
+  "orders_short": {
+    "tr": "%d/%d bölüm",
+    "en": "%d/%d levels"
+  },
+  "f_change": {
+    "tr": "Seç",
+    "en": "Edit"
+  },
+  "f_owned": {
+    "tr": "Alındı",
+    "en": "Owned"
+  },
+  "f_unlock_room": {
+    "tr": "Aç · %d Jeton",
+    "en": "Unlock · %d Coins"
+  },
+  "f_save_retry": {
+    "tr": "Kayıt başarısız. Tekrar dene.",
+    "en": "Save failed. Try again."
+  },
+  "f_action_failed": {
+    "tr": "İşlem yapılamadı.",
+    "en": "Action unavailable."
+  },
+  "factory_base_complete": {
+    "tr": "Fabrikaya dön",
+    "en": "Back to factory"
+  },
+  "f_tab_showroom": {
+    "tr": "Sergi",
+    "en": "Gallery"
+  },
+  "coins_tab": {
+    "tr": "Jetonlar",
+    "en": "Coins"
+  },
+  "supporter_terms": {
+    "tr": "Tek ödemeyle kalıcı 3 stil. Oda ve güç vermez. Açtığın odalara uygula.",
+    "en": "One purchase, 3 permanent styles. Apply to unlocked rooms. No boosts."
+  },
+  "pack_assembly": {
+    "tr": "Pastel makineler ve yıldızlı pres izi",
+    "en": "Pastel machines and a star press effect"
+  },
+  "pack_showroom": {
+    "tr": "Vitray salon ve özel oyuncak çerçevesi",
+    "en": "Stained glass and a special toy frame"
+  },
+  "pack_shipping": {
+    "tr": "Retro taşıma bandı ve pirinç detaylar",
+    "en": "Retro conveyor and brass trim"
+  },
+  "no_price": {
+    "tr": "Fiyat alınamadı",
+    "en": "Price unavailable"
+  },
+  "shop_unavailable": {
+    "tr": "Mağazaya ulaşılamıyor.",
+    "en": "Store unavailable."
+  },
+  "shop_restore_unavailable": {
+    "tr": "Geri yüklenemedi. Hakların korunuyor.",
+    "en": "Restore failed. Saved purchases are safe."
+  },
+  "shop_no_current_purchases": {
+    "tr": "Güncel satın alım bulunamadı.",
+    "en": "No current purchases found."
+  },
+  "shop_revoked": {
+    "tr": "Paket iade edildi. Normal stil etkin.",
+    "en": "Pack revoked. Standard style restored."
+  },
+  "shop_finish_retry": {
+    "tr": "Hak kayıtlı. Mağaza onayı bekleniyor.",
+    "en": "Saved. Waiting for store confirmation."
+  },
+  "shop_failed": {
+    "tr": "Satın alma başarısız.",
+    "en": "Purchase failed."
+  },
+  "shop_save_failed": {
+    "tr": "Kaydedilemedi. Tekrar dene.",
+    "en": "Save failed. Try again."
+  },
+  "premium_locked": {
+    "tr": "Önce bu odayı aç",
+    "en": "Unlock this room first"
+  },
+  "ad_note": {
+    "tr": "Günlük 100 Jeton kayıtlı. Ek ödül günde bir tam reklamla verilir.",
+    "en": "100 Coins saved. One bonus per day after a full ad."
+  },
+  "ad_unavailable": {
+    "tr": "Reklam hazır değil. Ödülün korundu.",
+    "en": "Ad unavailable. Your reward is safe."
+  },
+  "product_owned": {
+    "tr": "Koleksiyonunda",
+    "en": "In your collection"
+  },
+  "product_unlock_condition": {
+    "tr": "%d. bölümde açılır",
+    "en": "Unlock at level %d"
+  },
+  "display_product": {
+    "tr": "Sergile",
+    "en": "Display toy"
+  },
+  "place_in_slot": {
+    "tr": "%d. yuvaya koy",
+    "en": "Place in slot %d"
+  },
+  "remove_exhibit": {
+    "tr": "Kaldır",
+    "en": "Remove"
+  },
+  "mode_locked": {
+    "tr": "30 bölüm tamamla · %d/30",
+    "en": "Complete 30 levels · %d/30"
+  },
+  "daily_desc": {
+    "tr": "3 sipariş · İlk seride +100 Jeton ve +1 Elmas",
+    "en": "3 orders · First set earns 100 Coins and 1 Diamond"
+  },
+  "endless_desc": {
+    "tr": "Sınırsız sipariş, yardımsız seri ve üretim rekoru",
+    "en": "Endless orders, clean streak and production record"
+  },
+  "rush_desc": {
+    "tr": "90 sn · Ürün başına 100 puan. İpucu, geri alma ve tekrar yardım sayılır.",
+    "en": "90 s · 100 pts per toy. Hints, undo and restart mark a run assisted."
+  },
+  "pause": {
+    "tr": "Mola",
+    "en": "Pause"
+  },
+  "restart": {
+    "tr": "Yeniden başlat",
+    "en": "Restart"
+  },
+  "loss_reason": {
+    "tr": "Kalan kalıplar için uygun yer yok.",
+    "en": "No legal cut remains for these dies."
+  },
+  "loss_undo_note": {
+    "tr": "Farklı bir yerleşim denemek için son kesimi geri al.",
+    "en": "Undo the last cut to try a different spot."
+  },
+  "nothing_to_undo": {
+    "tr": "Geri alınacak kesim yok. Baştan başlamak ücretsiz.",
+    "en": "No cuts to undo. Restart for free."
+  },
+  "shop_already_owned": {
+    "tr": "Bu paket zaten sende.",
+    "en": "You own this pack."
+  },
+  "shop_verification_unavailable": {
+    "tr": "Doğrulama hazır değil. Alım kapalı.",
+    "en": "Verification unavailable. Buying is off."
+  },
+  "shop_invalid_purchase": {
+    "tr": "Alım doğrulanamadı. Hak verilmedi.",
+    "en": "Unverified purchase. No items granted."
+  }
+}

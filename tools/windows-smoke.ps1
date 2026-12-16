@@ -1,7 +1,7 @@
 param([string]$ZipPath = '')
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path -Parent $PSScriptRoot
-if (!$ZipPath) { $ZipPath = Join-Path $projectRoot 'build\PunchFactory-Windows-x64-1.0.0-rc2.zip' }
+if (!$ZipPath) { $ZipPath = Join-Path $projectRoot 'build\PunchFactory-Windows-x64-1.0.0.zip' }
 $runId = [guid]::NewGuid().ToString('N')
 $smokeRoot = Join-Path $projectRoot ".local\windows-smoke\$runId"
 $userDataRoot = Join-Path $smokeRoot 'isolated-userdata'

@@ -93,6 +93,8 @@ func load_profile(levels: Array) -> Dictionary:
 	if not compatible or not _valid_active(active, level):
 		result.active = Rules.new_state(level)
 		result.active_signature = _level_signature(level)
+		FactoryAssists.sync(result,levels,"campaign")
+		result.assists.restarted_id=int(level.id)
 		last_recovery = "active_level_restarted"
 	elif Rules.is_complete(active):
 		# Accept older interrupted completion documents without duplicating rewards/progress.

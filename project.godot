@@ -3,7 +3,7 @@ config_version=5
 
 [application]
 config/name="PUNCH FACTORY"
-config/version="1.0.0-rc2"
+config/version="1.0.0"
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.7", "GL Compatibility")
 config/icon="res://assets/icon.svg"

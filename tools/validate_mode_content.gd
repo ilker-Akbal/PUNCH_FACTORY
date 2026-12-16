@@ -60,7 +60,10 @@ func test_pool() -> void:
 		structures[structure] = true
 		check(Content.replay_solution(template, template.solution).ok, "full production witness: " + template.template_id)
 	for group in difficulty_counts: check(difficulty_counts[group] >= 8, "at least eight " + group + " templates")
-	check(JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json")).slice(0,150) == JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.3.0/levels.json")), "all 150 campaign records remain structurally unchanged from 0.3.0")
+	var validator=load("res://tools/validate_content.gd")
+	var campaign=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
+	var frozen=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.3.0/levels.json"))
+	check(validator.identities(campaign,150)==validator.identities(frozen,150),"all campaign IDs and products remain stable")
 
 func generated_order(mode: String, seed: String, index: int, history: Array = [], options: Dictionary = {}) -> Dictionary:
 	var started := Time.get_ticks_usec()

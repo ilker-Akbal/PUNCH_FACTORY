@@ -86,7 +86,8 @@ static func _scroll_touch(event: InputEvent,scroll: ScrollContainer,gesture: Dic
 static func dump(app) -> void:
 	if not OS.is_debug_build() or not is_instance_valid(app.page): return
 	var items: Array=[]
-	collect(app.page,items)
+	var active=app.mode_controller.cover if app.current_screen=="mode_pause" else app.page
+	if is_instance_valid(active): collect(active,items)
 	var physical=DisplayServer.screen_get_size()
 	var output={"screen":app.current_screen,"pixels":[physical.x,physical.y],"dpi":DisplayServer.screen_get_dpi(),
 		"settings":app.profile.settings,"controls":items,"canvas_scale":[app.canvas.scale.x,app.canvas.scale.y]}
@@ -94,7 +95,7 @@ static func dump(app) -> void:
 		var board=screen_rect(app.game.board_view)
 		output.board=board
 		output.cards=[]
-		for card in app.game.cards: output.cards.append({"recipe":card.recipe.id,"rect":screen_rect(card),"rotation":card.orientation})
+		for card in app.game.cards: output.cards.append({"recipe":card.recipe.id,"rect":screen_rect(card),"rotation":card.orientation,"selected":card.selected})
 	var file=FileAccess.open("user://ui-layout.json",FileAccess.WRITE)
 	if file: file.store_string(JSON.stringify(output))
 
@@ -104,8 +105,13 @@ static func screen_rect(node: Control) -> Array:
 	return [rect.position.x,rect.position.y,rect.size.x,rect.size.y]
 
 static func collect(node: Node, result: Array) -> void:
+	if node is CanvasItem and not node.visible: return
 	if node is FactoryButton:
 		var rect=screen_rect(node)
+		if node.hit_extension>0:
+			var extra=rect[3]*node.hit_extension/node.size.y
+			rect[1]-=extra
+			rect[3]+=extra
 		var density=maxf(1,DisplayServer.screen_get_dpi()/160.0)
 		result.append({"caption":node.caption,"rect":rect,"enabled":not node.disabled,"level_id":node.get_meta("level_id",0),"dp":[rect[2]/density,rect[3]/density],"caption_fits":node.caption_label.get_minimum_size().y<=node.size.y+1})
 	elif node is Label:

@@ -80,6 +80,12 @@ func _layout() -> void:
 		if physical.x>0 and physical.y>0 and area.size.x>0 and area.size.y>0:
 			var ratio=size/Vector2(physical)
 			safe=Rect2(Vector2(area.position)*ratio,Vector2(area.size)*ratio)
+	_fit_canvas(safe)
+	if is_instance_valid(game): game.cancel_interaction()
+	queue_redraw()
+	call_deferred("dump_layout")
+
+func _fit_canvas(safe: Rect2) -> void:
 	var factor=minf(safe.size.x/720.0,safe.size.y/1280.0)
 	if OS.get_name() in ["Android","iOS"]:
 		var physical=DisplayServer.screen_get_size()
@@ -87,9 +93,6 @@ func _layout() -> void:
 		factor=minf(factor,600.0*density*(size.x/maxf(1,physical.x))/720.0)
 	canvas.scale=Vector2.ONE*factor
 	canvas.position=safe.position+(safe.size-Vector2(720,1280)*factor)/2
-	if is_instance_valid(game): game.cancel_interaction()
-	queue_redraw()
-	call_deferred("dump_layout")
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
@@ -141,7 +144,7 @@ func _new_page(name: String,existing: Control=null) -> void:
 
 func finish_page(target) -> void:
 	if not is_instance_valid(target) or target!=page: return
-	if current_screen not in ["game","factory","collection","levels","mode_pause","mode_loading"]:
+	if current_screen in ["helper_notice"]:
 		FactoryLayout.adapt(target)
 	dump_layout()
 
@@ -160,6 +163,15 @@ func button(text: String,rect: Rect2,action: Callable,primary: bool=false) -> Fa
 func show_home() -> void:
 	_new_page("home")
 	FactoryMenus.home(self)
+	if int(profile.assists.get("restarted_id",0))>0:
+		_new_page("recipe_notice")
+		text_at(t("updated_title",[profile.assists.restarted_id]),Rect2(50,270,620,120),40,FactoryPalette.INK,true)
+		text_at(t("updated_body"),Rect2(54,435,612,270),28,FactoryPalette.MUTED,true)
+		button(t("understood"),Rect2(64,830,592,112),func():
+			var candidate=profile.duplicate(true)
+			candidate.assists.erase("restarted_id")
+			if _commit_profile(candidate): show_home(),true)
+		return
 	if not save_failed and not profile.assists.notice_seen:
 		show_helper_notice()
 		return
@@ -169,17 +181,15 @@ func show_home() -> void:
 func show_modes() -> void:
 	mode_controller.hub()
 
-func show_shop() -> void:
+func show_shop(premium: bool=false) -> void:
 	_new_page("shop")
 	var screen=load("res://scripts/ui/shop_screen.gd").new()
 	screen.app=self
+	screen.premium=premium
 	page.add_child(screen)
 
 func show_factory(room_id: String="assembly") -> void:
 	factory_room=room_id
-	if not profile.assists.factory_intro_seen:
-		FactoryGuide.show(self)
-		return
 	# At most three retained pages. Reusing unchanged draw lists avoids repeated
 	# room tessellation on navigation; state/settings changes invalidate the page.
 	var key=JSON.stringify([profile.economy,profile.completed.size(),profile.settings,profile.commerce,factory_focus],"",true)
@@ -215,7 +225,8 @@ func show_helper_notice() -> void:
 		if _commit_profile(candidate): show_home(),true)
 
 func view_new_product(display: bool=false) -> void:
-	collection_selected=str(completion_event.get("new_product",session.level.product))
+	collection_selected=str(completion_event.get("new_product",""))
+	if collection_selected.is_empty(): collection_selected=str(session.level.product)
 	if display: show_factory("showroom")
 	else: show_collection()
 
@@ -231,7 +242,7 @@ func economy_command(command: Dictionary) -> Dictionary:
 	var result: Dictionary=transactions.command(profile,command)
 	if result.ok:
 		profile=result.profile
-		if is_instance_valid(sound) and command.get("type","") in ["purchase","unlock_room","purchase_room_look"]: sound.play("upgrade")
+		if is_instance_valid(sound) and command.get("type","") in ["purchase","unlock_room","purchase_room_look","deliver"]: sound.play("upgrade")
 		_set_save_status(false)
 	else:
 		if str(result.error)=="save_failed": _set_save_status(true)
@@ -240,13 +251,13 @@ func economy_command(command: Dictionary) -> Dictionary:
 func show_migration_notice() -> void:
 	var panel=Panel.new()
 	panel.position=Vector2(44,454)
-	panel.size=Vector2(632,322)
+	panel.size=Vector2(632,356)
 	panel.z_index=20
 	panel.add_theme_stylebox_override("panel",FactoryPalette.box(Color.WHITE,24,FactoryPalette.ACCENT,3))
 	page.add_child(panel)
 	FactoryPalette.label(panel,t("legacy_reward_title"),Rect2(24,20,584,48),28,FactoryPalette.INK,true)
 	FactoryPalette.label(panel,t("legacy_reward_body",[int(profile.economy.legacy_grant)]),Rect2(28,76,576,132),23,FactoryPalette.MUTED,true)
-	FactoryButton.create(panel,t("understood"),Rect2(84,232,464,66),func():
+	FactoryButton.create(panel,t("understood"),Rect2(84,226,464,108),func():
 		var result=economy_command({"type":"notice","name":"migration_notice"})
 		if result.ok: panel.queue_free(),true)
 
@@ -266,7 +277,8 @@ func show_settings(source: String="home") -> void:
 	FactoryMenus.settings(self,source)
 
 func return_settings() -> void:
-	if settings_source=="mode_pause":
+	if settings_source=="shop": show_shop(true)
+	elif settings_source=="mode_pause":
 		# Rebuild a covered page without resuming or regenerating the saved order.
 		_new_page("mode_pause")
 		mode_controller.make_cover(t("mode_paused"))
@@ -298,9 +310,11 @@ func show_game() -> void:
 	game.hint_delivery=assists.deliver_hint
 	game.hint_lookup=assists.cached_hint
 	game.stuck_query=assists.failed
-	game.balance_query=assists.balance
+	game.balance_query=func(): return int(profile.assists.wallet)
+	game.rotations=assists.context().get("rotations",{}).duplicate()
+	game.equipment=profile.economy.equipped.duplicate() if session.mode=="campaign" else {}
+	game.premium_query=func(): return FactoryCommerce.effective_look(profile,"assembly")=="pastel_workshop"
 	game.pause_requested.connect(show_pause)
-	game.restart_requested.connect(restart_level)
 	page.add_child(game)
 	game.call_deferred("restore_paid_hint")
 
@@ -385,6 +399,7 @@ func _on_cut(before: Dictionary,after: Dictionary,recipe: String,anchor: Vector2
 	else:
 		var candidate=profile.duplicate(true)
 		candidate.active=after.duplicate(true)
+		candidate.assists.attempts.campaign.rotations=game.rotations.duplicate()
 		committed=_commit_profile(candidate)
 	if not committed:
 		# The logical cut is tentative until the whole profile is durable.
@@ -404,7 +419,9 @@ func _on_cut(before: Dictionary,after: Dictionary,recipe: String,anchor: Vector2
 		_new_page("result")
 		FactoryMenus.result(self)
 	elif assists.failed(): assists.show_loss()
-	else: game.refresh()
+	else:
+		game.refresh()
+		if OS.is_debug_build(): call_deferred("dump_layout")
 
 func product_data_key() -> String:
 	return str(find_product(str(session.level.product)).name_key)

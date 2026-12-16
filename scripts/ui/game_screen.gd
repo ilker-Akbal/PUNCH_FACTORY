@@ -2,7 +2,6 @@ class_name FactoryGameScreen
 extends Control
 
 signal pause_requested
-signal restart_requested
 const CUT_CUES = ["press", "separate", "fall", "assembly"]
 var session: FactorySession
 var locale: FactoryLocale
@@ -18,7 +17,6 @@ var status_label: Label
 var count_label: Label
 var rotate_button: FactoryButton
 var undo_button: FactoryButton
-var restart_button: FactoryButton
 var pause_button: FactoryButton
 var hint_button: FactoryButton
 var hint_search: HintController
@@ -36,52 +34,63 @@ var hint_lookup: Callable
 var stuck_query: Callable
 var balance_query: Callable
 var diamond_label: Label
+var equipment: Dictionary={}
+var premium_query: Callable
 
 func _ready() -> void:
 	size=Vector2(720,1280)
-	FactoryPalette.label(self,locale.text("level",[int(session.level.id)]) if mode_heading.is_empty() else mode_heading,Rect2(42,16,172,42),21,FactoryPalette.MUTED)
-	diamond_label=FactoryPalette.label(self,"",Rect2(222,16,250,42),20,FactoryPalette.INK,true)
-	FactoryPalette.label(self,locale.text(str(product_data.name_key)),Rect2(42,60,420,56),32)
-	pause_button=FactoryButton.create(self,locale.text("pause"),Rect2(480,18,196,96),func(): pause_requested.emit())
+	FactoryPalette.label(self,locale.text("level",[int(session.level.id)]) if mode_heading.is_empty() else mode_heading,Rect2(36,10,292,52),24,FactoryPalette.MUTED)
+	diamond_label=FactoryBalance.create(self,true,0,Rect2(510,24,182,76)).amount
+	FactoryPalette.label(self,locale.text(str(product_data.name_key)),Rect2(36,59,296,62),27)
+	pause_button=FactoryButton.create(self,locale.text("pause"),Rect2(338,9,160,108),func(): pause_requested.emit())
 	hint_search=HintController.new()
 	add_child(hint_search)
 	hint_search.result_ready.connect(_hint_result)
-	mode_label=FactoryPalette.label(self,locale.text("assembly") if mode_status.is_empty() else mode_status,Rect2(48,130,420,64),24,FactoryPalette.MUTED)
+	mode_label=FactoryPalette.label(self,locale.text("assembly") if mode_status.is_empty() else mode_status,Rect2(52,126,412,80),24,FactoryPalette.MUTED)
 	product_view=FactoryProduct.new()
 	product_view.product=product_data
 	product_view.recipes=session.level.recipes
-	product_view.position=Vector2(184,174)
-	product_view.display_scale=0.88
+	product_view.position=Vector2(96,181)
+	product_view.display_scale=0.81
 	if not mode_heading.is_empty():
-		product_view.position=Vector2(170,200)
+		product_view.position=Vector2(116,211)
 		product_view.display_scale=.6
 	add_child(product_view)
-	count_label=FactoryPalette.label(self,"",Rect2(476,128,196,34),20,FactoryPalette.MUTED,true)
-	status_label=FactoryPalette.label(self,"",Rect2(42,310,636,88),22,FactoryPalette.INK,true)
+	count_label=FactoryPalette.label(self,"",Rect2(446,132,224,52),20,FactoryPalette.MUTED,true)
+	status_label=FactoryPalette.label(self,"",Rect2(42,305,636,88),22,FactoryPalette.INK,true)
 	board_view=FactoryBoard.new()
 	board_view.position=router.board_rect.position
 	board_view.size=router.board_rect.size
 	add_child(board_view)
-	hint_button=FactoryButton.create(self,locale.text("hint_cost"),Rect2(444,208,232,96),request_hint)
+	hint_button=FactoryButton.create(self,locale.text("hint_cost"),Rect2(424,190,248,108),request_hint)
 	var count=session.level.recipes.size()
 	var width=(632.0-16*(count-1))/count
 	for i in range(count):
 		var card=FactoryRecipeCard.new()
-		card.recipe=session.level.recipes[i]
+		# JSON numbers load as floats, while saved orientations are ints.
+		# Normalize the UI copy only; changing the recipe would change its fingerprint.
+		card.recipe=session.level.recipes[i].duplicate(true)
+		card.recipe.rotations=card.recipe.rotations.map(func(turn): return int(turn))
 		card.locale=locale
 		card.position=Vector2(44+i*(width+16),1002)
-		card.size=Vector2(width,162)
+		card.size=Vector2(width,150)
 		add_child(card)
 		cards.append(card)
 		router.card_rects.append(Rect2(card.position,card.size))
-		rotations[str(card.recipe.id)]=0
-	rotate_button=FactoryButton.create(self,locale.text("rotate"),Rect2(44,1176,160,96),rotate)
-	undo_button=FactoryButton.create(self,locale.text("undo_cost"),Rect2(220,1176,228,96),_undo)
-	restart_button=FactoryButton.create(self,locale.text("restart_free_short"),Rect2(464,1176,212,96),func(): restart_requested.emit())
+		var id=str(card.recipe.id)
+		if not card.recipe.rotations.has(rotations.get(id,0)): rotations[id]=int(card.recipe.rotations[0])
+		elif not rotations.has(id): rotations[id]=0
+	rotate_button=FactoryButton.create(self,locale.text("rotate"),Rect2(36,1164,310,108),rotate)
+	undo_button=FactoryButton.create(self,locale.text("undo_cost"),Rect2(362,1164,322,108),_undo)
 	router.selected.connect(select_card)
 	router.preview.connect(_preview)
 	router.requested.connect(_request)
-	if int(session.level.id)>1: selected_index=0
+	if int(session.level.id)>1 or session.mode!="campaign":
+		var previous=0
+		if not session.state.produced.is_empty():
+			for i in cards.size():
+				if cards[i].recipe.slots.has(session.state.produced.back()): previous=i
+		selected_index=next_available(previous)
 	refresh()
 
 func _draw() -> void:
@@ -107,6 +116,54 @@ func refresh() -> void:
 	_refresh_cards()
 	_set_status()
 
+# Called for restored state and after the caller has committed a cut.
+# Availability is quantity, never a solver guess about the next move.
+func next_available(index: int) -> int:
+	for offset in cards.size():
+		var i=posmod(index+offset,cards.size())
+		if int(session.state.remaining[cards[i].recipe.id])>0: return i
+	return -1
+
+func advance_after_commit(recipe_id: String) -> void:
+	for i in cards.size():
+		if cards[i].recipe.id!=recipe_id: continue
+		var next=next_available(i)
+		if next<0: return
+		selected_index=next
+		if next!=i and not FactoryPalette.reduced_motion and not FactoryPalette.low_effects:
+			var tween=create_tween()
+			cards[next].pivot_offset=cards[next].size/2
+			tween.tween_property(cards[next],"scale",Vector2.ONE*1.045,.12)
+			tween.tween_property(cards[next],"scale",Vector2.ONE,.18)
+		return
+
+func show_tools() -> void:
+	board_view.markers=[]
+	for card in cards:
+		card.places=-1
+		card.turns=[]
+	if not session.busy and selected_index>=0 and (equipment.get("press",0)>0 or equipment.get("work_light",0)>0 or equipment.get("material_rack",0)>0):
+		var moves=FactoryRules.valid_moves(session.state,session.level)
+		var die=cards[selected_index]
+		for i in cards.size():
+			var card=cards[i]
+			var points={}
+			for move in moves:
+				if move.recipe!=card.recipe.id: continue
+				var point=Vector2i(move.x,move.y)
+				points[point]=true
+				if card==die and move.rotation==card.orientation and board_view.markers.size()<equipment.get("press",0):
+					board_view.markers.append(point)
+			if i<equipment.get("material_rack",0) and card.remaining>0: card.places=points.size()
+		var turns=die.recipe.rotations
+		for step in range(1,mini(turns.size(),1+int(equipment.get("work_light",0)))):
+			var rot=int(turns[(turns.find(die.orientation)+step)%turns.size()])
+			var legal=false
+			for move in moves:
+				if move.recipe==die.recipe.id and move.rotation==rot: legal=true
+			die.turns.append(legal)
+	board_view.queue_redraw()
+
 func _refresh_cards() -> void:
 	for i in range(cards.size()):
 		cards[i].remaining=int(session.state.remaining[str(cards[i].recipe.id)])
@@ -115,7 +172,7 @@ func _refresh_cards() -> void:
 		cards[i].queue_redraw()
 	rotate_button.disabled=selected_index<0 or session.busy or cards[selected_index].recipe.rotations.size()<2
 	undo_button.disabled=session.state.history.is_empty() or session.busy or session.closed
-	restart_button.disabled=session.busy
+	show_tools()
 	pause_button.disabled=session.busy and session.mode!="rush"
 	hint_button.disabled=session.busy or session.closed
 
@@ -127,24 +184,24 @@ func _set_status() -> void:
 	elif bool(stuck_query.call()) if stuck_query.is_valid() else FactoryRules.is_stuck(session.state,session.level):
 		status_label.text=locale.text("stuck")
 		status_label.add_theme_color_override("font_color",Color("ad493a"))
-	elif session.state.produced.is_empty() and int(session.level.id) in [1,2,3,4,5,6,11,21,46,81,116]:
+	elif session.state.produced.is_empty() and int(session.level.id) in [1,2,3,4,5,6,11,21,41,46,71,81,101,116,142]:
 		status_label.text=locale.text("tutorial1_target" if int(session.level.id)==1 and selected_index>=0 else "tutorial%d"%int(session.level.id))
 	else: status_label.text=locale.text("ready")
 
 func select_card(index: int) -> void:
-	if session.busy: return
+	if session.busy or index<0 or index>=cards.size(): return
 	if int(cards[index].remaining)<=0:
-		selected_index=-1
 		router.cancel()
 		refresh()
 		return
 	selected_index=index
-	clear_hint_visual()
+	cancel_hint()
 	refresh()
 
 func rotate() -> void:
 	if session.busy or selected_index<0: return
-	clear_hint_visual()
+	router.cancel()
+	cancel_hint()
 	var recipe: Dictionary=cards[selected_index].recipe
 	var allowed: Array=recipe.rotations
 	var current=0
@@ -192,6 +249,8 @@ func cancel_interaction() -> void:
 
 func animate_cut(before: Dictionary, after: Dictionary, recipe_id: String, anchor: Vector2i, rotation: int) -> void:
 	cancel_interaction()
+	advance_after_commit(recipe_id)
+	board_view.pastel=premium_query.is_valid() and bool(premium_query.call())
 	_refresh_cards()
 	_set_status()
 	var recipe=FactoryRules.find_recipe(session.level,recipe_id)
@@ -269,6 +328,7 @@ func finish_presentation(completed: bool=false) -> void:
 		product_view.produced=presentation.after.produced
 		product_view.queue_redraw()
 		board_view.show_press=false
+		board_view.pastel=false
 		board_view.animating_fall=false
 		board_view.fall_items=[]
 		board_view.exposed=[]
@@ -283,6 +343,7 @@ func _exit_tree() -> void:
 
 func request_hint() -> void:
 	if session.busy or session.closed: return
+	router.cancel()
 	clear_hint_visual()
 	if hint_lookup.is_valid():
 		var paid: Dictionary=hint_lookup.call()
@@ -312,6 +373,7 @@ func _hint_result(result: Dictionary, revision: int, state_key: String) -> void:
 	match str(result.status):
 		"SOLVED":
 			if result.path.is_empty(): return
+			router.cancel()
 			if hint_delivery.is_valid():
 				var delivered: Dictionary=hint_delivery.call(result,revision,state_key)
 				if not delivered.ok: return

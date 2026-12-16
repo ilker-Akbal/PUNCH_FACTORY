@@ -24,7 +24,7 @@ func run() -> void:
 	var game: FactoryGameScreen=app.game
 	var state=app.session.state.duplicate(true)
 	game.request_hint()
-	check("Hint search leaves cut/restart controls active and state unchanged",game.hint_search.busy and not game.restart_button.disabled and app.session.state==state)
+	check("Hint search leaves cut/pause controls active and state unchanged",game.hint_search.busy and not game.pause_button.disabled and app.session.state==state)
 	var old_revision=app.session.revision
 	var old_key=FactorySolver.state_key(state,app.session.level)
 	var move: Dictionary=app.session.level.solution[0]

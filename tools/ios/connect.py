@@ -78,6 +78,14 @@ class Connect:
         if attrs["primaryLocale"].split("-")[0] != self.config["primary_language"]:
             raise ValueError("Unexpected primary store language")
 
+    def prior_release(self):
+        self.verify_existing()
+        rows = list(self.list("builds", {"filter[app]":self.config["app_id"], "filter[version]":"1",
+            "filter[preReleaseVersion.version]":self.config["version"], "filter[preReleaseVersion.platform]":"IOS"}))
+        if len(rows)!=1 or rows[0]["attributes"]["version"]!="1" or rows[0]["attributes"]["processingState"]!="VALID":
+            raise RuntimeError("Existing VALID build 1 was not confirmed")
+        return rows[0]["id"]
+
     def first_unused(self):
         self.verify_existing()
         used = [row["attributes"]["version"] for row in self.list(
@@ -104,7 +112,7 @@ class Connect:
                 if state == "VALID":
                     beta = self.get(API + "builds/" + build["id"] + "/buildBetaDetail")["data"]["attributes"]
                     save(processing=state, internal=beta["internalBuildState"], external=beta["externalBuildState"])
-                    return
+                    return build["id"]
             else:
                 uploads = self.list(self.app+"/buildUploads", {"filter[platform]":"IOS",
                     "filter[cfBundleShortVersionString]":version, "filter[cfBundleVersion]":str(number)})

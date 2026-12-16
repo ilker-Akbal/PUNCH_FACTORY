@@ -125,12 +125,17 @@ static func validate(profile: Dictionary) -> bool:
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false
 	for key in ["notice_seen","factory_intro_seen"]:
 		if not a.get(key) is bool: return false
+	if a.has("restarted_id") and (not natural(a.restarted_id) or int(a.restarted_id)>200): return false
 	for mode in a.attempts:
 		var ctx=a.attempts[mode]
 		if mode not in MODES or not ctx is Dictionary: return false
 		for key in ["id","identity","source_key"]:
 			if not ctx.get(key) is String or ctx[key].is_empty(): return false
 		if not natural(ctx.get("serial")) or not ctx.get("failed") is bool or not ctx.get("assisted") is bool or not ctx.get("paid_hints") is Dictionary: return false
+		var orientations=ctx.get("rotations",{})
+		if not orientations is Dictionary or orientations.size()>3: return false
+		for id in orientations:
+			if not id is String or not natural(orientations[id]) or int(orientations[id])>3: return false
 		for key in ctx.paid_hints:
 			var hint=ctx.paid_hints[key]
 			if not key is String or key.length()!=64 or not hint is Dictionary or not valid_move_shape(hint): return false

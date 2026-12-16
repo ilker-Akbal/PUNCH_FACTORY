@@ -92,23 +92,23 @@ func show_loss(error: String="") -> void:
 	if app.current_screen=="loss" and error.is_empty() and key==loss_key: return
 	loss_key=key
 	app._new_page("loss")
-	app.text_at(app.t("loss_title"),Rect2(44,100,632,106),46,FactoryPalette.INK,true)
-	app.text_at(app.t("loss_reason"),Rect2(60,230,600,114),27,FactoryPalette.MUTED,true)
+	app.text_at(app.t("loss_title"),Rect2(44,42,632,144),46,FactoryPalette.INK,true)
+	app.text_at(app.t("loss_reason"),Rect2(60,192,600,138),27,FactoryPalette.MUTED,true)
 	var total=0
 	for recipe in app.session.level.recipes: total+=int(recipe.quantity)
-	app.text_at(app.t("loss_target",[app.t(str(app.product_data_key())),app.session.state.produced.size(),total]),Rect2(60,370,600,112),28,FactoryPalette.INK,true)
-	app.text_at(balance(),Rect2(44,506,632,64),32,FactoryPalette.INK,true)
-	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,590,632,76),26,FactoryPalette.INK,true)
+	app.text_at(app.t("loss_target",[app.t(str(app.product_data_key())),app.session.state.produced.size(),total]),Rect2(60,340,600,112),28,FactoryPalette.INK,true)
+	app.text_at(balance(),Rect2(44,470,632,64),32,FactoryPalette.INK,true)
+	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,544,632,76),26,FactoryPalette.INK,true)
 	var reason=error
 	if reason.is_empty():
 		if app.session.state.history.is_empty(): reason="nothing_to_undo"
 		elif int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
-	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,680,616,112),24,FactoryPalette.MUTED,true)
-	var undo_button=app.button(app.t("loss_undo"),Rect2(60,820,600,112),undo,true)
+	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,632,616,125),24,FactoryPalette.MUTED,true)
+	var undo_button=app.button(app.t("loss_undo"),Rect2(60,771,600,108),undo,true)
 	undo_button.disabled=app.session.state.history.is_empty() or int(app.profile.assists.wallet)<1
-	app.button(app.t("restart_free"),Rect2(60,956,600,100),app.restart_level)
-	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1080,600,96),leave)
-	if app.session.mode=="rush": app.button(app.t("pause"),Rect2(60,1200,600,96),app.show_pause)
+	app.button(app.t("restart_free"),Rect2(60,896,600,108),app.restart_level)
+	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1021,600,108),leave)
+	if app.session.mode=="rush": app.button(app.t("pause"),Rect2(60,1146,600,108),app.show_pause)
 
 func leave() -> void:
 	if app.session.mode=="campaign": app.show_levels()

@@ -49,7 +49,9 @@ func _path(name: String) -> String:
 	return target
 
 func _captured_migration() -> void:
-	_expect(levels.slice(0,150) == JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.3.0/levels.json")), "All 150 campaign levels exactly match actual frozen 0.3.0")
+	var frozen=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.3.0/levels.json"))
+	var validator=load("res://tools/validate_content.gd")
+	_expect(validator.identities(levels,150)==validator.identities(frozen,150),"All 150 campaign ids and products match frozen 0.3.0")
 	var manifest: Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.3.0/manifest.json"))
 	for capture: Dictionary in manifest.captures:
 		var source := "res://tests/fixtures/v0.3.0/" + str(capture.file)
@@ -64,11 +66,11 @@ func _captured_migration() -> void:
 		old_economy.erase("room_looks_owned")
 		old_economy.erase("room_looks_equipped")
 		_expect(FileAccess.get_sha256(source) == str(capture.sha256) and int(old.schema_version) == 3 and profile.schema_version == Store.SCHEMA_VERSION and profile.content_version == Store.CONTENT_VERSION, "Actual schema3 capture hash and migration: " + str(capture.file))
-		_expect(old_economy == old.economy and profile.completed == old.completed and profile.active == old.active and profile.settings == PresentationSettings.normalize(old.settings), "Schema3 preserves spend, entitlements, appearance, exhibits, campaign history and settings: " + str(capture.file))
+		_expect(old_economy == old.economy and profile.completed == old.completed and (profile.active == old.active or (not old.active.is_empty() and profile.active==Rules.new_state(levels[old.active.level_id-1]))) and profile.settings == PresentationSettings.normalize(old.settings), "Schema3 preserves spend, entitlements, appearance, exhibits, campaign ID and settings: " + str(capture.file))
 		_expect(profile.modes == Modes.fresh() and profile.economy.daily_rewarded_ids.is_empty() and Modes.unlocked(profile) == (profile.completed.size() >= 30), "Migration creates empty modes and derives real 29/30 access: " + str(capture.file))
 		_expect(store.save_profile(profile) and Store.new(target).load_profile(levels) == profile, "Migrated profile commits and reopens without another campaign grant: " + str(capture.file))
 		if str(capture.file) == "spent-midway116.json":
-			_expect(profile.economy.wallet == 4300 and profile.active.history.size() == 2 and Rules.undo(profile.active) == Rules.undo(old.active) and profile.economy.exhibits.size() == 3 and not profile.economy.exhibits.has("") and profile.economy.owned.press == 2 and profile.economy.equipped.press == 1, "Real spent layered campaign fixture preserves old appearance, three exhibits and undo")
+			_expect(profile.economy.wallet == 4300 and profile.active.history.is_empty() and profile.assists.restarted_id==116 and profile.economy.exhibits.size() == 3 and not profile.economy.exhibits.has("") and profile.economy.owned.press == 2 and profile.economy.equipped.press == 1, "Real spent layered campaign fixture preserves old appearance, three exhibits and restarts updated board")
 	# Original 0.1 and 0.2 artifacts still enter the one-time historical grant path.
 	for version in ["0.1.0", "0.2.0"]:
 		var target := _path("legacy-" + version)

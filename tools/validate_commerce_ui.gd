@@ -29,7 +29,8 @@ func run() -> void:
 	var mobile=app.mobile
 	var provider=Provider.new();provider.app=app
 	mobile.native=provider
-	app.profile=app.store._sanitize_profile(app.store._read_document("res://build/test-fixtures/phase7/earned.json"))
+	DirAccess.copy_absolute(ProjectSettings.globalize_path("res://build/test-fixtures/phase7/earned.json"),app.store.path)
+	app.profile=app.store.load_profile(app.levels)
 	app._commit_profile(app.profile)
 	app.continue_game()
 	var before=app.profile.duplicate(true)
@@ -50,7 +51,8 @@ func run() -> void:
 	expect(C.owns(app.profile) and provider.finishes==[receipt.id],"Retry persists full profile before provider finish")
 	mobile._native_event(JSON.stringify({"kind":"restore","status":"unavailable"}))
 	expect(C.owns(app.profile),"Network error does not revoke")
-	app.profile=app.store._sanitize_profile(app.store._read_document("res://build/test-fixtures/phase7/daily-complete.json"))
+	DirAccess.copy_absolute(ProjectSettings.globalize_path("res://build/test-fixtures/phase7/daily-complete.json"),app.store.path)
+	app.profile=app.store.load_profile(app.levels)
 	app._commit_profile(app.profile)
 	mobile.ad_status="ready"
 	app.show_home()
@@ -97,7 +99,7 @@ func run() -> void:
 			app._apply_settings()
 			for owned in [false,true]:
 				app.profile.commerce.receipts={"android:"+receipt.id:receipt} if owned else {}
-				app.show_shop()
+				app.show_shop(true)
 				await process_frame;await process_frame
 				var controls=[];FactoryLayout.collect(app.page,controls)
 				for c in controls:

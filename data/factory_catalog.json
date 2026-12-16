@@ -1,5 +1,10 @@
 {
-  "version": 2,
+  "version": 3,
+  "contracts": {
+    "packing_table": [[65,100],[100,200],[150,300]],
+    "box_rack": [[75,100],[115,200],[175,300]],
+    "carrier": [[90,100],[135,200],[200,300]]
+  },
   "campaign_level_count": 200,
   "first_completion_reward": 100,
   "daily_completion_reward": 100,

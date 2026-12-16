@@ -8,6 +8,7 @@ func _notification(what: int) -> void:
 
 var object_id := "press"
 var tier := 0
+var skin=""
 var animate := true
 var phase := 0.0
 var redraw_elapsed := 0.0
@@ -31,7 +32,7 @@ func _process(delta: float) -> void:
 		motion.queue_redraw()
 
 func _draw() -> void:
-	render(self,object_id,tier,Rect2(Vector2.ZERO,size),phase,not is_instance_valid(motion))
+	render(self,object_id,tier,Rect2(Vector2.ZERO,size),phase,not is_instance_valid(motion),skin)
 
 static func panel(c: CanvasItem,rect: Rect2,color: Color,radius: int=5,border: Color=Color.TRANSPARENT,width: int=0) -> void:
 	c.draw_style_box(FactoryPalette.box(color,radius,border,width),rect)
@@ -39,7 +40,7 @@ static func panel(c: CanvasItem,rect: Rect2,color: Color,radius: int=5,border: C
 static func line(c: CanvasItem,a: Vector2,b: Vector2,color: Color,width: float=3.0) -> void:
 	c.draw_line(a,b,color,width,true)
 
-static func render(c: CanvasItem,id: String,level: int,rect: Rect2,time: float=0.0,include_motion: bool=true) -> void:
+static func render(c: CanvasItem,id: String,level: int,rect: Rect2,time: float=0.0,include_motion: bool=true,skin_id: String="") -> void:
 	c.draw_set_transform(rect.position,0,rect.size/Vector2(180,160))
 	var ink=FactoryPalette.INK
 	var metal=Color("839e9e")
@@ -48,6 +49,23 @@ static func render(c: CanvasItem,id: String,level: int,rect: Rect2,time: float=0
 	var coral=FactoryPalette.ACCENT
 	var gold=Color("e6bb67")
 	var navy=Color("335a67")
+	var special=FactoryCommerce.LOOKS.values().has(skin_id)
+	if special:
+		navy=Color("5b3967") if skin_id!="retro_dispatch" else Color("214a53")
+		metal=Color("db8194") if skin_id!="retro_dispatch" else Color("c46a40")
+		pale=Color("ffecbb")
+		aqua=Color("66e3cd")
+		coral=Color("c64170")
+		gold=Color("ffd35e")
+		if level==0:
+			# Decorative casing never changes the equipped functional tier.
+			panel(c,Rect2(14,104,152,42),navy,18)
+			panel(c,Rect2(30,60,120,58),metal,25,pale,5)
+			for x in [48,90,132]: c.draw_circle(Vector2(x,87),10,gold)
+			line(c,Vector2(90,60),Vector2(90,34),navy,6)
+			c.draw_circle(Vector2(90,28),11,aqua)
+			c.draw_set_transform(Vector2.ZERO)
+			return
 	if level<=0:
 		panel(c,Rect2(14,128,152,17),Color("c8d8ce"),6)
 		c.draw_rect(Rect2(26,27,128,111),Color("93aaa5"),false,2)
@@ -196,6 +214,17 @@ static func render(c: CanvasItem,id: String,level: int,rect: Rect2,time: float=0
 				line(c,Vector2(122,109),Vector2(122,26),navy,4)
 				panel(c,Rect2(112,19,20,13),gold,4)
 				c.draw_circle(Vector2(122,25),3,Color("c4e780"),true,-1,true)
+	if special:
+		for x in [19,161]:
+			panel(c,Rect2(x-7,15,14,130),navy,7)
+			for y in [25,50,75,100,125]: c.draw_circle(Vector2(x,y),4,gold)
+		if skin_id=="pastel_workshop":
+			for x in range(36,150,20):
+				c.draw_circle(Vector2(x,24),12,metal if x%40==16 else pale)
+		elif skin_id=="retro_dispatch":
+			for x in range(25,152,22): line(c,Vector2(x,144),Vector2(x+10,133),gold,6)
+		else:
+			for x in [46,90,134]: c.draw_colored_polygon(PackedVector2Array([Vector2(x-16,18),Vector2(x,3),Vector2(x+16,18),Vector2(x,33)]),aqua)
 	c.draw_set_transform(Vector2.ZERO)
 	if include_motion: render_motion(c,id,level,rect,time)
 

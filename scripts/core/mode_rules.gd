@@ -51,6 +51,11 @@ static func command(profile: Dictionary, data: Dictionary, campaign: Array = [])
 		if run.status == "PAUSED": run.status = "ACTIVE"
 	elif kind == "pause":
 		run.status = "PAUSED"
+	elif kind == "restart_paused":
+		if run.status != "PAUSED": return _reject(profile, "run_active")
+		if mode=="rush" and int(run.remaining_ms)<=0: return _reject(profile,"timer_expired")
+		run.active=Rules.new_state(run.level)
+		_assist(run)
 	elif kind == "checkpoint":
 		pass
 	elif kind in ["finish", "expire", "interrupt"]:

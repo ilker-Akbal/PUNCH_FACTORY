@@ -47,6 +47,19 @@ static func with_room_look_defaults(economy: Dictionary) -> Dictionary:
 		result.room_looks_equipped={"assembly":"","showroom":"","shipping":""}
 	return result
 
+# Each installed shipping tier unlocks one delivery contract. Only campaign
+# completions qualify. Ownership, not the currently displayed skin, survives.
+static func contract(item_id: String,tier: int) -> Dictionary:
+	var targets=catalog().contracts.get(item_id,[])
+	if tier<1 or tier>targets.size(): return {}
+	return {"key":item_id+"/"+str(tier),"goal":int(targets[tier-1][0]),"coins":int(targets[tier-1][1])}
+
+static func pending(economy: Dictionary,item_id: String) -> Dictionary:
+	for tier in range(1,int(economy.owned.get(item_id,0))+1):
+		var job=contract(item_id,tier)
+		if not job.is_empty() and not economy.get("deliveries",[]).has(job.key): return job
+	return {}
+
 static func campaign_complete(completed: Array, levels: Array) -> bool:
 	if levels.is_empty(): return false
 	var ids=completed_ids(completed,levels)
@@ -150,6 +163,17 @@ static func validate(economy: Dictionary, completed: Array, levels: Array) -> bo
 		if not daily_ids.has("daily:"+bonus.trim_prefix("rewarded_daily_bonus:")): return false
 		unique_bonuses.append(bonus)
 	earned+=unique_bonuses.size()*50
+	var deliveries=economy.get("deliveries",[])
+	if not deliveries is Array: return false
+	var eligible={}
+	for item_id in catalog().contracts:
+		for tier in range(1,int(economy.owned[item_id])+1):
+			var job=contract(item_id,tier)
+			if valid_ids.size()>=job.goal: eligible[job.key]=job.coins
+	for key in deliveries:
+		if not key is String or not eligible.has(key): return false
+		earned+=int(eligible[key])
+		eligible.erase(key)
 	if not _integer(economy.get("wallet")) or int(economy.wallet) < 0 or int(economy.wallet) != earned - spent: return false
 	if not _integer(economy.get("migration_version")) or int(economy.migration_version) != 1: return false
 	var legacy = economy.get("legacy_grant")
@@ -239,6 +263,15 @@ static func command(profile: Dictionary, action: Dictionary, levels: Array) -> D
 	var economy: Dictionary = result.economy
 	var event := {"type":str(action.get("type", "")),"coins":0,"first_upgrade":false}
 	match str(action.get("type", "")):
+		"deliver":
+			var item_id=str(action.get("item_id",""))
+			var job=pending(economy,item_id)
+			if job.is_empty() or job.key!=action.get("key","") or result.completed.size()<job.goal:
+				return _failure(profile,"delivery_unavailable")
+			if not economy.has("deliveries"): economy.deliveries=[]
+			economy.deliveries.append(job.key)
+			event.coins=job.coins
+			economy.wallet+=job.coins
 		"purchase_room_look":
 			var look_id=str(action.get("look_id",""))
 			var entry=room_look(look_id)

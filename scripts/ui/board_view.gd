@@ -22,6 +22,8 @@ var press_progress: float = 0.0
 var show_press: bool = false
 var tutorial_target: bool = false
 var hint_mark: bool = false
+var markers: Array=[]
+var pastel=false
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -52,8 +54,15 @@ func _draw() -> void:
 	for cell in exposed:
 		var p=Vector2(cell[0],cell[1])*CELL+Vector2(3,3)
 		draw_style_box(FactoryPalette.box(Color.TRANSPARENT,10,Color(1,1,1,1-fall_progress),4),Rect2(p,Vector2(CELL-6,CELL-6)))
+	if preview_cells.is_empty() and not show_press:
+		for p in markers:
+			var center=Vector2(p)*CELL+Vector2(20,20)
+			draw_circle(center,15,FactoryPalette.INK,true,-1,true)
+			draw_circle(center,10,Color("ffe680"),false,4,true)
+			draw_circle(center,3,Color.WHITE)
 	for c in preview_cells:
 		var pos = Vector2(preview_anchor+Vector2i(int(c[0]),int(c[1])))*CELL
+		if not Rect2(Vector2.ZERO,size).has_point(pos): continue
 		if FactoryRules.has_pin({"pins":pins},preview_anchor+Vector2i(int(c[0]),int(c[1]))):
 			draw_circle(pos+Vector2.ONE*CELL/2,34,Color("ffbd6b"),false,5,true)
 		var rect = Rect2(pos+Vector2(3,3),Vector2(CELL-6,CELL-6))
@@ -72,6 +81,13 @@ func _draw() -> void:
 		for c in press_cells:
 			var pos = Vector2(press_anchor+Vector2i(int(c[0]),int(c[1])))*CELL
 			draw_style_box(FactoryPalette.box(Color(0.91,0.96,0.9,0.15),10,Color.WHITE,5),Rect2(pos+Vector2(2,2-12*(1-press_progress)),Vector2(CELL-4,CELL-4)))
+			if pastel:
+				draw_style_box(FactoryPalette.box(Color("ffbfde66"),18,Color("ffda8c"),6),Rect2(pos+Vector2(8,8),Vector2(CELL-16,CELL-16)))
+				if not FactoryPalette.low_effects:
+					for corner in [Vector2(17,17),Vector2(79,79)]:
+						var spark=pos+corner
+						draw_line(spark-Vector2(10,0),spark+Vector2(10,0),Color.WHITE,4,true)
+						draw_line(spark-Vector2(0,10),spark+Vector2(0,10),Color.WHITE,4,true)
 	if tutorial_target and board.size()==6:
 		for y in range(6):
 			for x in range(6):

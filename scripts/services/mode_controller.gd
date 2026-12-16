@@ -41,6 +41,7 @@ func dispatch(kind: String, extras: Dictionary={}) -> Dictionary:
 	if run.is_empty(): return {"ok":false,"error":"no_run"}
 	var command={"type":kind,"mode":selected,"run_id":run.run_id,"order_index":run.order_index}
 	command.merge(extras,true)
+	if kind=="cut" and is_instance_valid(app.game): command.rotations=app.game.rotations.duplicate()
 	var result: Dictionary=app.transactions.mode(app.profile,command)
 	if result.ok:
 		app.profile=result.profile
@@ -151,6 +152,12 @@ func changed() -> void:
 	app.session.state=run_data().active.duplicate(true)
 	if not result.ok: app.session.revision+=1
 
+func restart_paused() -> void:
+	if app.current_screen!="mode_pause" or loading or finishing: return
+	while app.session.busy: await app.get_tree().process_frame
+	if app.current_screen!="mode_pause" or run_data().get("status")!="PAUSED": return
+	if dispatch("restart_paused").ok: resume()
+
 func restart() -> void:
 	if app.session.busy or not guard("restart"): return
 	var extras={}
@@ -237,6 +244,8 @@ func pause() -> void:
 	if selected=="rush": extras.remaining_ms=clock.pause()
 	make_cover(app.t("mode_paused"))
 	app.current_screen="mode_pause"
+	for child in app.page.get_children():
+		if child is CanvasItem and child!=cover: child.hide()
 	app.sound.suspend(true)
 	var saved=dispatch("pause",extras)
 	if not saved.ok:

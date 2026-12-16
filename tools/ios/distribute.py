@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
 from connect import Connect
+from internal_beta import configure
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
 
@@ -150,7 +151,9 @@ def deliver(tmp, values):
     private = decode('ASC_PRIVATE_KEY_BASE64')
     (tmp/('AuthKey_'+key_id+'.p8')).write_bytes(private)
     client = Connect(CONFIG,key_id,issuer,private)
+    previous_id = client.prior_release()
     number = client.first_unused()
+    require(number > 1, 'Build number must exceed Build 1')
     save(build=number,existing_record_verified=True,processing='NOT_UPLOADED')
     payload, transfer_password = wrap_for_import(p12, password)
     stages = []
@@ -163,7 +166,9 @@ def deliver(tmp, values):
     run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,
         '--output-format','json',env={**os.environ,'API_PRIVATE_KEYS_DIR':str(tmp)},label='App Store Connect upload')
     save(uploaded=True,processing='AWAITING_APPLE')
-    client.check_processing(number,save)
+    build_id = client.check_processing(number, save)
+    product = json.loads((ROOT/'data/store_catalog.json').read_text())['platform_products']['ios']
+    configure(client, number, build_id, previous_id, product, save)
 
 
 def main():

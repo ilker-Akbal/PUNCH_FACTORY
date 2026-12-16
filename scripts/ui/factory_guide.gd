@@ -20,30 +20,17 @@ static func target(profile: Dictionary) -> Dictionary:
 
 static func show(app) -> void:
 	app._new_page("factory_guide")
-	app.text_at(app.t("factory_guide"),Rect2(44,72,632,96),44)
-	app.text_at(app.t("factory_purpose"),Rect2(44,190,632,164),28,FactoryPalette.INK,true)
-	app.text_at(app.t("factory_overall",[app.profile.economy.collection.size(),tiers(app.profile)]),Rect2(44,382,632,70),25,FactoryPalette.MUTED,true)
+	app.button(app.t("back"),Rect2(32,14,160,108),func(): app.show_factory(app.factory_room))
+	app.text_at(app.t("guide_title"),Rect2(202,14,486,108),32,FactoryPalette.INK,true)
+	for i in 3:
+		var id=FactoryEconomy.catalog().rooms[i].id
+		var panel=FactoryMenus.panel(app.page,Rect2(34,146+228*i,652,208))
+		FactoryPalette.label(panel,app.t("f_tab_"+id),Rect2(20,10,612,60),28,FactoryPalette.ACCENT,true)
+		FactoryPalette.label(panel,app.t("tool_catalog_"+id),Rect2(20,74,612,122),24,FactoryPalette.INK,true)
 	var next=target(app.profile)
-	if not next.is_empty():
-		app.text_at(app.t(next.name),Rect2(44,484,632,64),32,FactoryPalette.INK,true)
-		if not str(next.item).is_empty():
-			var owned=int(app.profile.economy.owned[next.item])
-			for index in [0,1]:
-				var art=FactoryObjectArt.new()
-				art.object_id=next.item
-				art.tier=int(app.profile.economy.equipped[next.item]) if index==0 else owned+1
-				art.position=Vector2(95+330*index,620)
-				art.size=Vector2(200,180)
-				app.page.add_child(art)
-			app.text_at(app.t("f_current_look"),Rect2(44,560,290,48),23,FactoryPalette.MUTED,true)
-			app.text_at(app.t("f_preview_tier",[owned+1]),Rect2(374,560,290,48),23,FactoryPalette.MUTED,true)
-		app.text_at(app.t("factory_guide_cost",[int(next.cost),int(app.profile.economy.wallet)]),Rect2(44,830,632,136),25,FactoryPalette.INK,true)
-		if int(app.profile.economy.wallet)<int(next.cost):
-			app.text_at(app.t("factory_earn_coins"),Rect2(44,994,632,118),24,FactoryPalette.MUTED,true)
-		app.button(app.t("factory_guide_view"),Rect2(60,1140,600,100),func(): acknowledge(app,next),true)
-	else:
-		app.text_at(app.t("factory_base_complete"),Rect2(44,540,632,150),28,FactoryPalette.INK,true)
-	app.button(app.t("factory_guide_skip"),Rect2(60,1270,600,100),func(): acknowledge(app,{}))
+	app.text_at(app.t("earning_note"),Rect2(42,834,636,216),24,FactoryPalette.INK,true)
+	var caption=app.t("factory_base_complete") if next.is_empty() else app.t(next.name)+" · "+app.t("tool_price",[next.cost])
+	app.button(caption,Rect2(36,1090,648,126),func(): acknowledge(app,next),true)
 
 static func acknowledge(app,next: Dictionary) -> void:
 	var candidate=app.profile.duplicate(true)

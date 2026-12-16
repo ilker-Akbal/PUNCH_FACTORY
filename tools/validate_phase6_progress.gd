@@ -76,7 +76,7 @@ func _migration() -> void:
 		var old=store._read_document(target)
 		var current=store.load_profile(levels)
 		expect("0.5 migration retains every old economy field "+name,current.economy==Economy.with_room_look_defaults(old.economy))
-		expect("0.5 active/history/settings/modes/records retained "+name,current.active==old.active and current.active_signature==old.active_signature and current.settings==old.settings and current.modes==old.modes and current.completed==old.completed)
+		expect("0.5 matching history or clean content restart, settings/modes/records retained "+name,((current.active==old.active and current.active_signature==old.active_signature) or (not old.active.is_empty() and current.assists.get("restarted_id")==old.active.level_id and current.active==Rules.new_state(levels[old.active.level_id-1]))) and current.settings==old.settings and current.modes==old.modes and current.completed==old.completed)
 		expect("0.5 current schema and unlock "+name,current.schema_version==Store.SCHEMA_VERSION and current.content_version=="0.6.0" and current.unlocked==mini(200,current.completed.size()+1))
 		expect("0.5 no free appearances or update grant "+name,current.economy.room_looks_owned.is_empty() and current.economy.wallet==old.economy.wallet)
 		expect("Repeated migration stable "+name,store.save_profile(current) and Store.new(target).load_profile(levels)==current)

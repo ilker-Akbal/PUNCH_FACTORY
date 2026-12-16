@@ -16,6 +16,7 @@ var touch_scrolled := false
 var static_viewport: SubViewport
 var static_size := Vector2.ZERO
 var look_override := ""
+var preview_only=false
 
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_SCROLL_BEGIN: touch_scrolled=true
@@ -23,7 +24,7 @@ func _notification(what: int) -> void:
 		set_process(is_instance_valid(motion) and is_visible_in_tree())
 
 func _ready() -> void:
-	mouse_filter=Control.MOUSE_FILTER_PASS
+	mouse_filter=Control.MOUSE_FILTER_IGNORE if preview_only else Control.MOUSE_FILTER_PASS
 	room_open=economy.get("rooms",[]).has(room_id)
 	if room_id=="showroom" and room_open:
 		for slot in range(3):
@@ -32,10 +33,13 @@ func _ready() -> void:
 			if not product_id.is_empty():
 				var product=app.make_product(product_id,Vector2(x+10,208),.59,true)
 				add_child(product)
-			var button=FactoryButton.create(self,str(slot+1)+"  +" if product_id.is_empty() else str(slot+1)+"  "+app.t("f_change"),Rect2(x+9,315,172,47),func(): exhibit_selected.emit(slot))
-			button.apply_theme()
-			button.modulate=Color.WHITE
-	elif room_open:
+			if not preview_only:
+				var button=FactoryButton.create(self,str(slot+1)+"  +" if product_id.is_empty() else str(slot+1)+"  "+app.t("f_change"),Rect2(x+9,310,172,68),func(): exhibit_selected.emit(slot))
+				button.size.y=68
+				# The whole display case is a touch target, including the toy.
+				button.set_meta("case_target",true)
+				button.hit_extension=196
+	elif room_open and not preview_only:
 		var ids: Array=FactoryEconomy.room(room_id).items
 		for index in range(3):
 			var target=Control.new()
@@ -164,10 +168,10 @@ func _draw_static(painter: CanvasItem) -> void:
 		var lighting=int(economy.get("equipped",{}).get("ceiling_light",0))
 		for slot in range(3):
 			var x=20+202*slot
-			if lighting>0: FactoryObjectArt.render(painter,"ceiling_light",lighting,Rect2(x,-4,186,180),phase,not is_instance_valid(motion))
-			if pedestal>0: FactoryObjectArt.render(painter,"pedestal",pedestal,Rect2(x,218,186,128),phase,not is_instance_valid(motion))
+			if lighting>0: FactoryObjectArt.render(painter,"ceiling_light",lighting,Rect2(x,-4,186,180),phase,not is_instance_valid(motion),look)
+			if pedestal>0: FactoryObjectArt.render(painter,"pedestal",pedestal,Rect2(x,218,186,128),phase,not is_instance_valid(motion),look)
 			else: painter.draw_style_box(FactoryPalette.box(Color("b4aaa0"),4),Rect2(x+17,291,152,15))
-			if showcase>0: FactoryObjectArt.render(painter,"showcase",showcase,Rect2(x,124,186,184),phase,not is_instance_valid(motion))
+			if showcase>0: FactoryObjectArt.render(painter,"showcase",showcase,Rect2(x,124,186,184),phase,not is_instance_valid(motion),look)
 			else: painter.draw_style_box(FactoryPalette.box(Color(1,1,1,.16),12,Color("d1c2aa"),2),Rect2(x+10,162,174,132))
 		if not room_open: painter.draw_rect(Rect2(Vector2.ZERO,size),Color(.96,.95,.91,.3))
 		return
@@ -176,7 +180,7 @@ func _draw_static(painter: CanvasItem) -> void:
 		var id=str(ids[index])
 		if id==selected_item and room_open:
 			painter.draw_style_box(FactoryPalette.box(Color(1,1,1,.26),16,FactoryPalette.ACCENT,3),Rect2(10+208*index,100,196,250))
-		FactoryObjectArt.render(painter,id,int(economy.get("equipped",{}).get(id,0)),Rect2(14+208*index,119,186,231),phase,not is_instance_valid(motion))
+		FactoryObjectArt.render(painter,id,int(economy.get("equipped",{}).get(id,0)),Rect2(14+208*index,119,186,231),phase,not is_instance_valid(motion),look)
 	if not room_open: painter.draw_rect(Rect2(Vector2.ZERO,size),Color(.96,.95,.91,.3))
 
 func _draw_motion() -> void:

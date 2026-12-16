@@ -15,8 +15,12 @@ func run() -> void:
 	var raw: Dictionary=JSON.parse_string(fixture.payload)
 	var path=OS.get_cache_dir().path_join("punch-presentation-%d.json"%OS.get_process_id())
 	var store=SaveStore.new(path)
-	store.load_profile(levels)
-	var profile=store._sanitize_profile(raw)
+	store._write_document(path,raw)
+	var profile=store.load_profile(levels)
+	var level=levels[int(profile.active.level_id)-1]
+	var first=level.solution[0]
+	profile.active=FactoryRules.cut(profile.active,level,first.recipe,Vector2i(first.x,first.y),first.rotation)
+	FactoryAssists.sync(profile,levels)
 	check("Migration adds presentation defaults without changing muted/haptics-off preference",profile.schema_version==SaveStore.SCHEMA_VERSION and not profile.settings.sound and not profile.settings.haptics and profile.settings.text_size=="normal")
 	var preserved=profile.duplicate(true)
 	profile.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true,"effects":"low","music_volume":0.0,"sfx_volume":0.5},true)
@@ -91,6 +95,7 @@ func run() -> void:
 	var drag=InputEventScreenDrag.new()
 	drag.index=7
 	game.router.feed(drag,game.router.board_rect.get_center())
+	app.set_anchors_preset(Control.PRESET_TOP_LEFT)
 	app.size=Vector2(900,1280)
 	app._layout()
 	touch.pressed=false
@@ -124,7 +129,7 @@ func run() -> void:
 	changed.settings=saved.settings
 	check("Rebuilt settings do not reset puzzle, history or global progression",changed==saved)
 	check("Session signals connected once after UI rebuilds",app.session.committed.get_connections().size()==1 and app.session.changed.get_connections().size()==1)
-	# Dispatch real viewport events through custom controls and ScrollContainer.
+	# Dispatch real viewport events through the fixed factory controls.
 	root.size=Vector2i(720,1280)
 	app.size=Vector2(720,1280)
 	app._layout()
@@ -134,25 +139,26 @@ func run() -> void:
 		await process_frame
 		await process_frame
 		var factory: FactoryFactoryScreen=app.page.get_child(0)
-		var scroll: ScrollContainer=factory.get_node("AdaptiveScroll")
-		var content: Control
-		for child in scroll.get_children():
-			if child is Control and not child is ScrollBar: content=child
+		check("Fixed checkout has no page scroll",factory.get_node_or_null("AdaptiveScroll")==null)
 		var start=Vector2(680,900)
 		var activations=[0]
 		if origin=="button":
-			for child in content.get_children():
-				if child is FactoryButton and child.caption==app.t(str(FactoryEconomy.item("press").name_key)):
-					child.activated.connect(func(): activations[0]+=1)
-					scroll.scroll_vertical=maxi(0,int(child.position.y)-700)
-					await process_frame
-					start=child.get_global_transform_with_canvas()*(child.size*.5)
+			var child=factory.purchase_button
+			child.activated.connect(func(): activations[0]+=1)
+			start=child.get_global_transform_with_canvas()*(child.size*.5)
 		elif origin=="room":
 			factory.view.object_selected.connect(func(_id): activations[0]+=1)
 			start=factory.view.get_global_transform_with_canvas()*Vector2(100,210)
 		var unchanged=app.profile.duplicate(true)
 		await scroll_swipe(start,start-Vector2(0,220))
-		check("Native GUI scroll from %s moves page without activating a purchase or selection"%origin,is_instance_valid(scroll) and scroll.scroll_vertical>10 and activations[0]==0 and app.profile==unchanged)
+		check("Swiping across %s cannot purchase or select on fixed page"%origin,activations[0]==0 and app.profile==unchanged)
+	app.show_levels()
+	await process_frame
+	var selector=app.page.get_child(0)
+	selector.scroll_to_level(1)
+	await process_frame
+	await scroll_swipe(Vector2(312,916),Vector2(312,516))
+	check("Only level grid scrolls without selecting",app.current_screen=="levels" and selector.scroll.scroll_vertical>10)
 	app.queue_free()
 	await process_frame
 	var output=FileAccess.open("res://build/test-results/presentation.json",FileAccess.WRITE)

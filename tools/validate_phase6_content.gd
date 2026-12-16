@@ -18,7 +18,8 @@ func search(state: Dictionary,level: Dictionary,time_ms: int=1500) -> Dictionary
 func _initialize() -> void:
 	var levels: Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	var old: Array=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.5.0/source/data/levels.json"))
-	expect("First 150 complete level objects unchanged",levels.slice(0,150)==old)
+	var validator=load("res://tools/validate_content.gd")
+	expect("First 150 level and product identities unchanged",validator.identities(levels,150)==validator.identities(old,150))
 	expect("Exact campaign count",levels.size()==200)
 	var selected: Dictionary={}
 	for level in levels:

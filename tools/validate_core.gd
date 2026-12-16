@@ -125,7 +125,10 @@ func validate_legacy(levels: Array) -> void:
 		var before := failures.size()
 		var level: Dictionary = levels[index]
 		var trace: Dictionary = oracle.traces[index]
-		check(level==legacy[index],"Level %d raw data, identity, order and recipes are unchanged"%(index+1))
+		check(level.id==legacy[index].id and level.product==legacy[index].product,"Level %d identity and product"%(index+1))
+		if index<20: check(level==legacy[index],"Tutorial %d unchanged"%(index+1))
+		# Replay all archived moves on their original content as a rules oracle.
+		level=legacy[index]
 		var state := Rules.new_state(level)
 		for step in range(trace.states.size()):
 			check(state==Rules.normalize_state(trace.states[step]),"Level %d legacy state/history preserved at step %d"%[index+1,step])

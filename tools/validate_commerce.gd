@@ -34,7 +34,7 @@ func run() -> void:
 	var p=store.load_profile(levels)
 	var expected=old.economy.duplicate(true);expected.rewarded_daily_bonus_ids=[]
 	expect(p.schema_version==Store.SCHEMA_VERSION and p.economy==expected and p.commerce==C.fresh(),"0.6 economy intact; no premium or bonus backfill")
-	expect(p.active==old.active and p.settings==old.settings and p.modes==old.modes and p.completed==old.completed,"0.6 active116 history, all looks, modes/settings retained")
+	expect(p.active==FactoryRules.new_state(levels[115]) and p.assists.get("restarted_id")==116 and p.settings==old.settings and p.modes==old.modes and p.completed==old.completed,"0.6 refreshed board 116, all looks, modes/settings retained")
 	expect(store.save_profile(p),"Migrated profile commits")
 	store.reads=0
 	expect(store.save_profile(p) and store.reads==3,"Healthy save performs three full read/verify stages")

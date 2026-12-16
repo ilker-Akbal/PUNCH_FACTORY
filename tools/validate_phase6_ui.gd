@@ -43,6 +43,7 @@ func run() -> void:
 	for room in FactoryEconomy.catalog().rooms:
 		app.show_factory(room.id)
 		var screen=app.page.get_child(0)
+		screen._tab("look")
 		var look=FactoryEconomy.look_for_room(room.id)
 		var balance=app.profile.economy.wallet
 		expect("Appearance purchase visible "+room.id,is_instance_valid(screen.room_look_purchase_button) and not screen.room_look_purchase_button.disabled)

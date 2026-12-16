@@ -11,6 +11,7 @@ func _init() -> void:
 	strings.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/phase6_translations.json")),true)
 	strings.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/store_translations.json")),true)
 	strings.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/rc2_translations.json")),true)
+	strings.merge(JSON.parse_string(FileAccess.get_file_as_string("res://data/workshop_translations.json")),true)
 	for level: Dictionary in JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json")):
 		strings[str(level.title_key)]={"tr":str(level.title_tr),"en":str(level.title_en)}
 		strings["objective_%02d"%int(level.id)]={"tr":str(level.objective_tr),"en":str(level.objective_en)}

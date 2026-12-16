@@ -1,6 +1,14 @@
 # PUNCH FACTORY yol haritası
 
-**RC2 / 1.0.0-rc2:** İlk oyuncu geri bildirimiyle belirgin kaybetme ekranı, ayrı Elmas yardımcı kaynağı ve fabrika rehberi eklenir. 200 bölüm, Jeton kataloğu ve Faz 7'nin isteğe bağlı reklam/kozmetik paketi korunur. Yayın koşulları, gerçek mağaza testleri ve performans hedefi ayrı izlenir. Güncel teslim durumunun tek giriş noktası en fazla 500 kelimelik [GELISTIRME_RAPORU.md](docs/GELISTIRME_RAPORU.md) dosyasıdır; eski Faz 1 raporu tarihsel kayıttır.
+## 1.0.0 · Build 1 sonrası oyuncu revizyonu
+
+Eski bölüm tariflerini ve çözümlerini sabitleyen karar kaldırıldı. Kimlikler, sıra, ürünler ve FactoryRules korunur. Tek renkli kalıplardan iki, üç ve dört renkli desenlere geçilir. Yeni çözümler, zor seçimler ve geri dönüşler gerçek kurallarla denetlenir. Değişen aktif bölüm bildirimle yeniden hazırlanır. Tamamlamalar, eski bedeller, iki bakiye, oda ve mağaza hakları saklanır.
+
+Kayıt sonrası ücretsiz kalıp seçimi, ortak bakiye göstergeleri ve sabit ana eylemler önceliklidir. Yeniden başlatma duraklatma menüsündedir. Jeton kataloğu üretim araçlarını, sergi düzenini ve tekil sevkiyat hedeflerini birleştirir. Mevcut Destekçi Paketi yalnız görseldir. Gerçek mağaza ve TestFlight kanıtları [tek güncel özette](docs/GELISTIRME_RAPORU.md) yer alır.
+
+## Geçmiş sürümler
+
+Aşağıdaki kapsam ve sayılar ilgili fazın tarihsel kabul koşullarıdır. Güncel tasarım yukarıdaki revizyonu izler.
 
 Kullanıcı tercihi: Ara oynama/test onayı beklenmez. Teknik, headless ve izole AVD doğrulamaları bağımsız sürer. İlk kullanıcı değerlendirmesi alındı; çekirdek oyun, görünüm ve genel deneyim beğenildi. Bu geri bildirim bütün oyuncular, pazar veya platformlar için insan doğrulaması değildir; yeni yardımcı dengesi optimum ilan edilmez.
 

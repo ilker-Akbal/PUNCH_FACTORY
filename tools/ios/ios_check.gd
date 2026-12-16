@@ -55,6 +55,15 @@ func cut(move: Dictionary) -> void:
 	var rev = app.session.revision
 	game._request(Vector2i(move.x, move.y))
 	check("cut committed", app.session.revision != rev and not app.save_failed)
+	if not app.session.closed:
+		var index=0
+		for i in game.cards.size():
+			if game.cards[i].recipe.id==move.recipe: index=i
+		for offset in game.cards.size():
+			var next=(index+offset)%game.cards.size()
+			if app.session.state.remaining[game.cards[next].recipe.id]>0:
+				check("automatic selection",game.selected_index==next)
+				break
 	await get_tree().create_timer(0.82).timeout
 	check("action unlocked", not app.session.busy)
 
@@ -115,6 +124,7 @@ func run() -> void:
 		status("complete")
 		return
 	check("fresh schema 6", app.profile.schema_version == 6 and app.profile.assists.wallet == 8)
+	check("two corner balances",app.page.get_node("Coins").amount.text=="0" and app.page.get_node("Diamonds").amount.text=="8")
 	await capture("home")
 	app.start_level(1)
 	check("tutorial", app.current_screen == "game" and app.game.status_label.text == app.t("tutorial1"))
@@ -125,7 +135,9 @@ func run() -> void:
 	check("sound played", int(app.sound.emitted.get("press",0)) > 0)
 	await capture("result")
 	app.show_factory()
-	check("first visit", app.current_screen == "factory_guide")
+	check("direct upgrade preview",app.current_screen=="factory" and not app.page.get_child(0).purchase_button.disabled)
+	app.show_factory_guide()
+	check("guide", app.current_screen == "factory_guide")
 	await capture("guide")
 	var candidate = app.profile.duplicate(true)
 	candidate.assists.factory_intro_seen = true
@@ -133,8 +145,19 @@ func run() -> void:
 	app.show_factory()
 	check("factory", app.current_screen == "factory")
 	await capture("factory")
+	var workshop=app.page.get_child(0)
+	var purchase=workshop.purchase_button
+	purchase.activated.emit()
+	purchase.activated.emit()
+	check("single committed upgrade",app.profile.economy.wallet==0 and app.profile.economy.owned.press==1)
+	await capture("factory_after")
+	app.show_collection()
+	check("collection",app.profile.economy.collection.has("robot") and app.page.find_children("*","ScrollContainer",true,false).is_empty())
+	await capture("collection")
 	app.show_shop()
 	await capture("shop")
+	app.page.get_child(0).show_pack(true)
+	await capture("supporter")
 	if OS.get_name() == "iOS" and app.mobile.config.environment == "official_test_ads":
 		# Exercise the native load path with the official unit. Swift enforces UMP.
 		app.mobile.load_ad()
@@ -146,7 +169,13 @@ func run() -> void:
 		check("completed " + str(id), app.current_screen == "result")
 	check("milestone", app.profile.assists.wallet == 10)
 	app.start_level(6)
+	check("game diamond balance", app.game.diamond_label.text=="10")
+	check("game controls",app.game.find_children("*","FactoryButton",true,false).size()==4)
 	await capture("puzzle")
+	app.show_pause()
+	check("compact pause",app.page.find_children("*","FactoryButton",true,false).size()==4)
+	await capture("pause")
+	app.show_game()
 	for move in app.levels[5].trap_path:
 		await cut(move)
 	check("persisted loss", app.current_screen == "loss" and app.assists.failed())
@@ -157,7 +186,14 @@ func run() -> void:
 	app.start_level(5)
 	await check_paid_hint()
 	if failed: return
+	check("updated HUD",app.game.diamond_label.text=="7")
 	await capture("hint")
+	var accessible=app.profile.duplicate(true)
+	accessible.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true},true)
+	check("accessibility settings",app._commit_profile(accessible))
+	app._apply_settings()
+	app.show_home()
+	await capture("accessible")
 	var marker = FileAccess.open("user://pf-ios-relaunch", FileAccess.WRITE)
 	marker.store_string(str(app.profile.assists.wallet))
 	marker.close()

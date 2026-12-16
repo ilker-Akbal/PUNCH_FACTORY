@@ -4,7 +4,7 @@ import subprocess,sys,json,re,os
 ROOT=Path(__file__).resolve().parents[1]
 GODOT=os.environ.get('PF_GODOT',r'C:\Dev\Godot\Godot_v4.7.2-stable_win64.exe')
 tests=['core','content','solver','save','economy','transactions','input','hint_ui','phase3_ui','factory_ui','mode_content','modes','rush_clock','phase4_persistence','phase4_ui','presentation','game_text','menu_text','audio','phase6_content','phase6_progress','phase6_ui','commerce','commerce_ui','assists','assist_ui']
-tests.append('cut_audio')
+tests.extend(['cut_audio','workshop'])
 if len(sys.argv)>1: tests=sys.argv[1:]
 results=[]
 for name in ['import']+tests:

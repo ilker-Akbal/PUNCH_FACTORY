@@ -18,6 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa, utils
 from cryptography.hazmat.primitives.serialization import pkcs12
 from cryptography.x509.oid import NameOID
 
+import internal_beta as beta_api
 from connect import API, Connect, next_number
 from distribute import CONFIG, BUNDLE, TEAM, validate_identity, verify_signing_leaf
 from keychain import KeychainFailure, signing_chain, wrap_for_import
@@ -297,6 +298,81 @@ class KeychainChecks(unittest.TestCase):
             with self.open():
                 self.fail('existing keychain should stop')
         self.assertEqual(self.commands, ['list-keychains'])
+
+
+class InternalBetaChecks(unittest.TestCase):
+    def setUp(self):
+        self.client = Connect.__new__(Connect)
+        self.client.config = CONFIG
+        self.client.app = 'apps/'+CONFIG['app_id']
+        self.events = {}
+        self.client.get = lambda url: {'data':{'attributes':{'internalBuildState':'IN_BETA_TESTING'}}}
+        self.groups = [{'id':'ext','attributes':{'isInternalGroup':False}},
+                       {'id':'int','attributes':{'isInternalGroup':True,'hasAccessToAllBuilds':False}}]
+        self.assigned = [{'id':'old'}]
+        self.testers = [{'id':'fixture'}]
+        self.writes = []
+        self.locales = {'tr-TR':{'id':'tr','attributes':{'locale':'tr-TR','whatsNew':'old text'}}}
+        self.client.list = self.rows
+
+    def rows(self, route, params):
+        return iter({self.client.app+'/betaGroups': self.groups,
+            self.client.app+'/inAppPurchasesV2': [],
+            'betaGroups/int/relationships/builds': self.assigned,
+            'betaGroups/int/relationships/betaTesters':self.testers,
+            'builds/new/betaBuildLocalizations':list(self.locales.values())}[route])
+
+    def write(self, client, method, route, data):
+        self.writes.append((method,route))
+        if route=='betaGroups/int/relationships/builds':
+            self.assertEqual(data,[{'type':'builds','id':'new'}])
+            self.assigned.extend(data)
+        elif method=='POST':
+            self.assertEqual(data['relationships']['build']['data']['id'],'new')
+            self.locales[data['attributes']['locale']]=data
+        else:
+            self.assertEqual(route,'betaBuildLocalizations/tr')
+            self.locales['tr-TR']['attributes'].update(data['attributes'])
+
+    def run_beta(self):
+        with patch.object(beta_api,'write',side_effect=self.write), patch('internal_beta.time.sleep'):
+            beta_api.configure(self.client,8,'new','old','fixture.product',self.events.update)
+
+    def test_manual_internal_and_bilingual_update(self):
+        self.run_beta()
+        self.assertTrue(self.events['internal_access_verified'])
+        self.assertEqual(self.events['supporter_product'],'MISSING')
+        self.assertEqual(self.events['what_to_test'],['tr-TR','en-US'])
+        self.assertEqual(len(self.writes),3)
+        self.run_beta()
+        self.assertEqual(len(self.writes),3)
+
+    def test_auto_does_not_change_group(self):
+        self.groups[1]['attributes']['hasAccessToAllBuilds']=True
+        self.run_beta()
+        self.assertEqual(len(self.writes),2)
+        self.assertTrue(self.events['automatic_distribution'])
+
+    def test_no_group_or_tester_is_not_access(self):
+        self.testers=[]
+        with self.assertRaises(RuntimeError):
+            self.run_beta()
+        self.assertFalse(self.events['internal_access_verified'])
+        self.groups=[]
+        with self.assertRaises(RuntimeError):
+            self.run_beta()
+        self.assertEqual(self.events['internal_groups'],0)
+
+    def test_protect_build_one(self):
+        with self.assertRaises(ValueError):
+            beta_api.configure(self.client,1,'old','old','sku',self.events.update)
+        self.assertFalse(self.writes)
+
+    def test_ambiguous_internal_does_not_post(self):
+        self.groups.append(self.groups[1])
+        with self.assertRaises(RuntimeError):
+            self.run_beta()
+        self.assertFalse(any('relationships/builds' in path for _,path in self.writes))
 
 
 if __name__ == '__main__':

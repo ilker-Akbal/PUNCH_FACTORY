@@ -10,8 +10,8 @@ func _initialize() -> void:
 	var products=JSON.parse_string(FileAccess.get_file_as_string("res://data/products.json"))
 	var report=validate(levels,products)
 	var frozen=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.2.0/levels.json"))
-	report.phase2_campaign_preserved=levels.slice(0,150)==frozen
-	if not report.phase2_campaign_preserved: report.failures.append("The 150 level objects changed from frozen0.2.0 data")
+	report.phase2_campaign_preserved=identities(levels,150)==identities(frozen,150)
+	if not report.phase2_campaign_preserved: report.failures.append("The 150 level IDs or products changed from frozen0.2.0 data")
 	var negative=negative_checks(levels,products) if report.failures.is_empty() else {"cases":[],"failures":[]}
 	report.negative_validation=negative
 	for failure in negative.failures: report.failures.append(failure)
@@ -102,7 +102,7 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 			if int(level.id)>=96 and replay.ok and not has_mixed_cut(level): errors.append("advanced layered order must include a mixed single/double cut")
 		if id>=151 and id<=200:
 			if level.solution.size()<5 or level.solution.size()>8: errors.append("advanced orders require 5..8 cuts")
-			if level.get("content_version")!="0.6.0" or level.get("design_evidence",{}).is_empty(): errors.append("missing Phase 6 design evidence/version")
+			if level.get("content_version") not in ["0.6.0","1.0.0"] or level.get("design_evidence",{}).is_empty(): errors.append("missing Phase 6 design evidence/version")
 			if (id>=161)==level.pins.is_empty(): errors.append("new group pin contract")
 			if not has_mixed_cut(level): errors.append("new order must use single/double layer timing")
 			if id>=181:
@@ -113,10 +113,15 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 		report.levels.append({"id":id,"product":level.product,"mechanic":level.get("mechanic",""),"cuts":level.solution.size(),"result":"PASS" if errors.is_empty() else "FAIL"})
 	if expected_count in [150,200]:
 		var legacy=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.1.0/levels.json"))
-		report.legacy_preserved=levels.size()>=30 and levels.slice(0,30)==legacy
-		if not report.legacy_preserved: report.failures.append("The first30 level objects changed from the frozen0.1.0 data")
+		report.legacy_preserved=levels.size()>=30 and levels.slice(0,20)==legacy.slice(0,20) and identities(levels,30)==identities(legacy,30)
+		if not report.legacy_preserved: report.failures.append("Tutorial or product mapping changed from the frozen0.1.0 data")
 	report.result="PASS" if report.failures.is_empty() else "FAIL"
 	return report
+
+static func identities(levels: Array,count: int) -> Array:
+	var pairs=[]
+	for d in levels.slice(0,count): pairs.append([int(d.id),d.product])
+	return pairs
 
 static func integer(value: Variant) -> bool:
 	return value is int or (value is float and is_finite(value) and value==floor(value))

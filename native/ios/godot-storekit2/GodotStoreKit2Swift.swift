@@ -83,7 +83,8 @@ import StoreKit
     @objc func reconcile() {
         Task {
             do {
-                product = try await Product.products(for: [productID]).first
+                let matches = try await Product.products(for: [productID])
+                product = matches.first { $0.id == self.productID && $0.type == .nonConsumable && $0.price > 0 }
                 if let product {
                     event("store", expectedBundle.isEmpty ? "verification_unavailable" : "ready", ["price": product.displayPrice])
                 } else { event("store", "unavailable") }

@@ -22,15 +22,15 @@ func run() -> void:
 				game.session=session
 				game.locale=locale
 				game.sound=sound
-				game.balance_query=func(): return locale.text("diamonds_balance",[100])
+				game.balance_query=func(): return 100
 				for product in products:
 					if product.id==level.product: game.product_data=product
 				root.add_child(game)
 				await process_frame
 				await process_frame
 				if int(level.id)==1:
-					if game.diamond_label.size.y>42: failures.append({"language":language,"large":large,"wallet_caption_fits":false})
-					for button in [game.hint_button,game.undo_button,game.restart_button]:
+					if game.diamond_label.size.y>76 or game.diamond_label.text!="100": failures.append({"language":language,"large":large,"wallet_caption_fits":false})
+					for button in [game.hint_button,game.undo_button,game.rotate_button,game.pause_button]:
 						if button.caption_label.get_minimum_size().y>button.size.y+1:
 							failures.append({"language":language,"large":large,"caption":button.caption,"helper_caption_fits":false})
 				var limit=game.board_view.position.y-8

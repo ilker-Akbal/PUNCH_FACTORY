@@ -34,7 +34,7 @@ func resume() -> void:
 	if native!=null: native.reconcile()
 
 func purchase() -> void:
-	if native==null or store_status!="ready" or purchase_busy or Commerce.owns(app.profile): return
+	if native==null or store_status!="ready" or price.is_empty() or purchase_busy or Commerce.owns(app.profile): return
 	purchase_busy=true
 	_set_overlay(true)
 	note="purchase_starting"
@@ -121,7 +121,9 @@ func _native_event(encoded: String) -> void:
 			purchase_busy=status=="pending"
 			_set_overlay(false)
 			note=status
-		"restore": note="restore_unavailable" if status=="unavailable" else status
+		"restore":
+			if not receipt_retries.is_empty(): note="save_failed"
+			elif note=="restoring" or status!="complete": note="restore_unavailable" if status=="unavailable" else status
 		"finish":
 			if status=="retry": note="finish_retry"
 		"consent": privacy_required=bool(event.get("privacy_required",false))

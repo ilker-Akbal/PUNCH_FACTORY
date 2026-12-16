@@ -22,7 +22,13 @@ func command(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 
 func mode(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 	var result=Modes.command(profile,command_data,levels)
-	if result.ok and command_data.get("type")=="restart": FactoryAssists.sync(result.profile,levels,str(command_data.mode))
+	if result.ok:
+		var mode_id=str(command_data.mode)
+		if command_data.get("type") in ["restart","restart_paused"]:
+			FactoryAssists.sync(result.profile,levels,mode_id)
+		elif command_data.get("type")=="cut" and command_data.has("rotations") and not result.event.order_completed:
+			FactoryAssists.sync(result.profile,levels)
+			result.profile.assists.attempts[mode_id].rotations=command_data.rotations.duplicate()
 	return _commit_result(profile,result)
 
 func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
