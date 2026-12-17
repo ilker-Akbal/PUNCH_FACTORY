@@ -16,6 +16,7 @@ OUT = ROOT / 'build/ios/evidence'
 APP = ROOT / 'build/ios/simulator/Derived/Build/Products/Release-iphonesimulator/PunchFactory.app'
 BUNDLE = json.loads((ROOT / 'native/ios/application.json').read_text())['bundle_id']
 BOOT_TIMEOUT = 720
+INSTALL_TIMEOUT = 600
 
 
 class SimError(RuntimeError):
@@ -23,7 +24,7 @@ class SimError(RuntimeError):
 
 
 def diagnostic(output):
-    # Only boot/cleanup commands are traced. Never log the environment, app list or command line.
+    # Only boot, installation and cleanup commands are traced. Never log the environment, app list or command line.
     safe = []
     for line in output.splitlines():
         if re.search(r'(?i)password|token|secret|private key|authkey|base64|\.p(?:8|12)\b|[a-z0-9+/_=-]{48,}', line):
@@ -183,13 +184,25 @@ def verify_records(records):
         raise SimError('Unexpected final wallet')
 
 
+def install_app(device, dest):
+    # The app icon can appear before CoreSimulator reports completion.
+    # Require the actual command to finish. Never reinstall on timeout.
+    trace = []
+    try:
+        sim('install', device, APP, timeout=INSTALL_TIMEOUT, trace=trace)
+    finally:
+        (dest/'install.json').write_text(json.dumps(trace, indent=2))
+    container = Path(sim('get_app_container', device, BUNDLE, 'data'))
+    if not container.is_absolute() or not container.is_dir():
+        raise SimError('No application data container after installation')
+    return container
+
+
 def execute(device, locale, family):
     dest = OUT / 'simulator' / family / locale
     dest.mkdir(parents=True)
     sim('uninstall',device,BUNDLE,check=False)
-    sim('install',device,APP)
-    container = Path(sim('get_app_container',device,BUNDLE,'data'))
-    assert container.is_absolute() and container.is_dir()
+    container = install_app(device, dest)
     records = []
     for index, until in enumerate(('relaunch','complete')):
         sim('launch','--terminate-running-process', '--stdout='+str(dest/f'run{index}.log'),

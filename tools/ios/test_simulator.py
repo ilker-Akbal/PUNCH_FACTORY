@@ -128,6 +128,29 @@ class BootChecks(unittest.TestCase):
         self.assertIsNotNone(children[0].poll())
 
 
+class InstallChecks(unittest.TestCase):
+    def test_slow_install_must_finish_and_provide_a_container(self):
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d)
+            with patch.object(sim,'sim',side_effect=['',d]) as command:
+                self.assertEqual(sim.install_app('ours',dest),dest)
+                self.assertEqual(command.call_args_list[0].args,('install','ours',sim.APP))
+                self.assertEqual(command.call_args_list[0].kwargs['timeout'],600)
+                self.assertEqual(command.call_args_list[1].args,('get_app_container','ours',sim.BUNDLE,'data'))
+            with patch.object(sim,'sim',side_effect=['','']), self.assertRaises(sim.SimError):
+                sim.install_app('ours',dest)
+
+    def test_timed_out_install_records_once_and_stops(self):
+        def timeout(*args, **kwargs):
+            kwargs['trace'].append({'command':'install','timeout':True})
+            raise sim.SimError('install timeout')
+        with tempfile.TemporaryDirectory() as d, patch.object(sim,'sim',side_effect=timeout) as command:
+            with self.assertRaisesRegex(sim.SimError,'install timeout'):
+                sim.install_app('ours',Path(d))
+            self.assertEqual(command.call_count,1)
+            self.assertEqual(json.loads((Path(d)/'install.json').read_text()),[{'command':'install','timeout':True}])
+
+
 class CheckpointTests(unittest.TestCase):
     def records(self):
         # Independent checkpoints for the simulator-only profile branches.
