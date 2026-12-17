@@ -1,9 +1,10 @@
 """Six short same-session windows. No player data, desktop automation or host changes."""
+import android_env
 import argparse,ctypes,hashlib,json,os,pathlib,re,statistics,subprocess,threading,time
 from collections import defaultdict
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 BASE=ROOT/'build/performance/rc2-matched-20261213'
-SDK=pathlib.Path(os.environ['LOCALAPPDATA'])/'Android/Sdk'
+SDK=android_env.shared_sdk()
 ADB=SDK/'platform-tools/adb.exe'
 SERIAL='emulator-5570'
 PKG='com.ilkerakbal.punchfactory'

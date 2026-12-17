@@ -179,7 +179,7 @@ def execute(device, locale, family):
         else:
             raise TimeoutError(f"{family} {locale} not at {until}")
         sim('terminate',device,BUNDLE)
-    assert [r['step'] for r in records] == ['home','tutorial','result','guide','factory','factory_after','collection','shop','supporter','puzzle','pause','loss','hint','accessible','relaunch','restored','complete']
+    assert [r['step'] for r in records] == ['home','tutorial','result','guide','factory','factory_after','collection','shop_coins','shop_diamonds','level35','puzzle','pause','loss','hint','accessible','relaunch','restored','complete']
     assert records[-1]['diamonds']==7
 
 

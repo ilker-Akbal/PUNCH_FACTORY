@@ -1,5 +1,6 @@
 """Static package verification; runs SDK metadata tools, never Godot or ADB."""
 from __future__ import annotations
+import android_env
 
 import hashlib
 import json
@@ -12,8 +13,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 VERSION = "0.6.0"
-SDK = Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk/build-tools/36.1.0"
-JAVA = Path(r"C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot\bin\java.exe")
+SDK = android_env.shared_sdk() / "build-tools/36.1.0"
+JAVA = android_env.java()
 
 
 def digest(data: bytes) -> str:

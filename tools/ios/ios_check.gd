@@ -25,7 +25,8 @@ func status(step: String) -> void:
 	file.store_string(JSON.stringify({"step":step,"sequence":sequence,"language":language,
 		"checks":checks,"failed":failed,"screen":app.current_screen,
 		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
-		"store":app.mobile.store_status,"ads":app.mobile.ad_status,"events":service_events,
+		"store":app.mobile.store_status,"query":app.mobile.query_result,
+		"store_prices":app.mobile.prices,"store_callbacks":app.mobile.store_queries,"ads":app.mobile.ad_status,"events":service_events,
 		"hint_attempts":hint_attempts,
 		"renderer":RenderingServer.get_current_rendering_method(),
 		"audio_driver":AudioServer.get_driver_name(),"version":Engine.get_version_info().string}))
@@ -107,7 +108,8 @@ func run() -> void:
 	if OS.get_name() == "iOS":
 		check("native bridge", app.mobile.native != null and app.mobile.native.get_class() == "PunchFactoryMobile")
 		check("test unit", app.mobile.config.ios_rewarded_unit == "ca-app-pub-3940256099942544/1712485313")
-		check("iOS product", app.mobile.config.product_id == "com.ilkerakbal.punchfactory.supporter_pack")
+		check("six pack identifiers",app.mobile.config.pack_ids.size()==6 and FactoryPacks.catalog().size()==6)
+		check("legacy iOS product", app.mobile.config.product_id == "com.ilkerakbal.punchfactory.supporter_pack")
 		check("iOS bundle", app.mobile.config.ios_bundle == "com.ilkerakbal.punchfactory")
 		check("audio driver", AudioServer.get_driver_name() != "Dummy")
 	check("sound bank", app.sound.voices.size() == 6 and app.sound.music.playing)
@@ -155,9 +157,29 @@ func run() -> void:
 	check("collection",app.profile.economy.collection.has("robot") and app.page.find_children("*","ScrollContainer",true,false).is_empty())
 	await capture("collection")
 	app.show_shop()
-	await capture("shop")
-	app.page.get_child(0).show_pack(true)
-	await capture("supporter")
+	if OS.get_name()=="iOS":
+		var deadline=Time.get_ticks_msec()+45000
+		while app.mobile.store_queries==0 and Time.get_ticks_msec()<deadline:
+			await get_tree().create_timer(.2).timeout
+		check("StoreKit query completed",app.mobile.query_result in ["returned","failed"])
+	var shop=app.page.get_child(0)
+	for currency in ["coins","diamonds"]:
+		shop.select(currency)
+		check(currency+" card count",shop.buttons.size()==3)
+		for sku in shop.buttons:
+			check(sku+" price guard",FactoryPacks.catalog()[sku].currency==currency and shop.buttons[sku].disabled==(not app.mobile.can_buy(sku)))
+		await capture("shop_"+currency)
+	# Simulator-only fixture for the reported level. Restore the test profile
+	# before the separate earned-currency and cold-relaunch assertions.
+	var original=app.profile.duplicate(true)
+	var board_profile=original.duplicate(true)
+	for n in range(2,35): board_profile=FactoryEconomy.completion(board_profile,n,app.levels).profile
+	check("level 35 fixture",app._commit_profile(board_profile))
+	app.start_level(35)
+	check("press without auto targets",app.current_screen=="game" and app.session.level.id==35 and app.game.board_view.press_tier==1 and not "markers" in app.game.board_view and app.game.board_view.preview_cells.is_empty())
+	await capture("level35")
+	check("restore level 1 profile",app._commit_profile(original))
+	app.show_home()
 	if OS.get_name() == "iOS" and app.mobile.config.environment == "official_test_ads":
 		# Exercise the native load path with the official unit. Swift enforces UMP.
 		app.mobile.load_ad()

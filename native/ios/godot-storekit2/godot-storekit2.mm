@@ -7,7 +7,7 @@ void PunchFactoryMobile::_bind_methods() {
     ClassDB::bind_method(D_METHOD("start","configuration"),&PunchFactoryMobile::start);
     ClassDB::bind_method(D_METHOD("reconcile"),&PunchFactoryMobile::reconcile);
     ClassDB::bind_method(D_METHOD("restore"),&PunchFactoryMobile::restore);
-    ClassDB::bind_method(D_METHOD("purchase"),&PunchFactoryMobile::purchase);
+    ClassDB::bind_method(D_METHOD("purchase","sku"),&PunchFactoryMobile::purchase);
     ClassDB::bind_method(D_METHOD("finish","id"),&PunchFactoryMobile::finish);
     ClassDB::bind_method(D_METHOD("privacy_options"),&PunchFactoryMobile::privacy_options);
     ClassDB::bind_method(D_METHOD("load_rewarded"),&PunchFactoryMobile::load_rewarded);
@@ -28,6 +28,6 @@ void PunchFactoryMobile::finish(String id) { NSString *v=ns(id);PunchFactoryProx
 void PunchFactoryMobile::show_rewarded(String id) { NSString *v=ns(id);PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p showRewarded:v];}); }
 void PunchFactoryMobile::reconcile() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p reconcile];}); }
 void PunchFactoryMobile::restore() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p restore];}); }
-void PunchFactoryMobile::purchase() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p purchase];}); }
+void PunchFactoryMobile::purchase(String sku) { NSString *v=ns(sku); PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p purchase:v];}); }
 void PunchFactoryMobile::privacy_options() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p privacyOptions];}); }
 void PunchFactoryMobile::load_rewarded() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p loadRewarded];}); }

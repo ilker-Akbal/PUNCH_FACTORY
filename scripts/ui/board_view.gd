@@ -22,7 +22,7 @@ var press_progress: float = 0.0
 var show_press: bool = false
 var tutorial_target: bool = false
 var hint_mark: bool = false
-var markers: Array=[]
+var press_tier: int=0
 var pastel=false
 
 func _ready() -> void:
@@ -54,12 +54,6 @@ func _draw() -> void:
 	for cell in exposed:
 		var p=Vector2(cell[0],cell[1])*CELL+Vector2(3,3)
 		draw_style_box(FactoryPalette.box(Color.TRANSPARENT,10,Color(1,1,1,1-fall_progress),4),Rect2(p,Vector2(CELL-6,CELL-6)))
-	if preview_cells.is_empty() and not show_press:
-		for p in markers:
-			var center=Vector2(p)*CELL+Vector2(20,20)
-			draw_circle(center,15,FactoryPalette.INK,true,-1,true)
-			draw_circle(center,10,Color("ffe680"),false,4,true)
-			draw_circle(center,3,Color.WHITE)
 	for c in preview_cells:
 		var pos = Vector2(preview_anchor+Vector2i(int(c[0]),int(c[1])))*CELL
 		if not Rect2(Vector2.ZERO,size).has_point(pos): continue
@@ -81,6 +75,7 @@ func _draw() -> void:
 		for c in press_cells:
 			var pos = Vector2(press_anchor+Vector2i(int(c[0]),int(c[1])))*CELL
 			draw_style_box(FactoryPalette.box(Color(0.91,0.96,0.9,0.15),10,Color.WHITE,5),Rect2(pos+Vector2(2,2-12*(1-press_progress)),Vector2(CELL-4,CELL-4)))
+			if press_tier>0: _stamp(pos)
 			if pastel:
 				draw_style_box(FactoryPalette.box(Color("ffbfde66"),18,Color("ffda8c"),6),Rect2(pos+Vector2(8,8),Vector2(CELL-16,CELL-16)))
 				if not FactoryPalette.low_effects:
@@ -108,3 +103,16 @@ func clear_preview() -> void:
 	hint_mark=false
 	queue_redraw()
 
+
+# This layer is reachable only after a legal cut has been committed.
+func _stamp(pos: Vector2) -> void:
+	var ink=[Color("c17b50"),Color("238e88"),Color("6553a3")][press_tier-1]
+	var depth=0.0 if FactoryPalette.reduced_motion else (1.0-press_progress)*7.0
+	var stamp=Rect2(pos+Vector2(8,8-depth),Vector2(CELL-16,CELL-16))
+	draw_style_box(FactoryPalette.box(Color(ink,.18),12,ink,6),stamp)
+	if press_tier>=2:
+		draw_style_box(FactoryPalette.box(Color.TRANSPARENT,8,Color.WHITE,3),stamp.grow(-7))
+	if press_tier==3:
+		for i in 3:
+			var at=stamp.position+Vector2(17+20*i,8)
+			draw_line(at,at+Vector2(7,0),Color.WHITE,4,true)

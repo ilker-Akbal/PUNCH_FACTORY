@@ -9,7 +9,7 @@ public:
     void start(String config);
     void reconcile();
     void restore();
-    void purchase();
+    void purchase(String sku);
     void finish(String id);
     void privacy_options();
     void load_rewarded();

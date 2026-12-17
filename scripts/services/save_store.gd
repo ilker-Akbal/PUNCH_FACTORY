@@ -167,6 +167,16 @@ func save_profile(profile: Dictionary) -> bool:
 	last_saved_profile = document.duplicate(true)
 	return true
 
+# Before finish/consume, both recovery paths must know this delivery. A crash
+# between the first commit and the mirror leaves a recoverable unfinished item.
+func confirm_delivery(profile: Dictionary) -> bool:
+	var current=_read_usable_document(path)
+	if current.is_empty() or current!=profile: return false
+	if _read_usable_document(path+".bak")==current: return true
+	var tmp=path+".bak.tmp"
+	if DirAccess.copy_absolute(path,tmp)!=OK or _read_usable_document(tmp)!=current: return false
+	return DirAccess.rename_absolute(tmp,path+".bak")==OK and _read_usable_document(path+".bak")==current
+
 func _replace_primary(temporary: String) -> Error:
 	return DirAccess.rename_absolute(temporary,path)
 
@@ -218,7 +228,7 @@ func _is_schema5(raw: Dictionary) -> bool:
 	return int(raw.get("schema_version",0))==5 and str(raw.get("content_version",""))=="0.6.0"
 
 func _current_assists_valid(raw: Dictionary) -> bool:
-	var key=JSON.stringify([raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
+	var key=JSON.stringify([FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
 	if _validated_assists.has(key): return true
 	var valid=FactoryAssists.validate(raw)
 	if valid: _remember_valid(_validated_assists,key)
@@ -269,12 +279,13 @@ func _remember_valid(cache: Dictionary,key: String) -> void:
 
 func _current_economy_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return false
-	var key=JSON.stringify([raw.completed,raw.economy],"",true).sha256_text()
+	var purchased=FactoryPacks.total(raw,"coins")
+	var key=JSON.stringify([raw.completed,raw.economy,purchased],"",true).sha256_text()
 	if _validated_economy.has(key): return true
 	var completed := _valid_completed(raw.completed)
 	# New profiles are coherent snapshots, not separately repairable account fields.
 	if _normalize_numbers(raw.completed) != completed: return false
-	var valid=Economy.validate(raw.economy,completed,_levels)
+	var valid=Economy.validate(raw.economy,completed,_levels,purchased)
 	if valid: _remember_valid(_validated_economy,key)
 	return valid
 

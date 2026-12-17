@@ -11,6 +11,7 @@ static func create(parent: Node,gems: bool,value: int,rect: Rect2) -> FactoryBal
 	chip.position=rect.position
 	chip.size=rect.size
 	chip.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	chip.add_to_group("balances")
 	parent.add_child(chip)
 	chip.amount=FactoryPalette.label(chip,str(value),Rect2(62,0,rect.size.x-78,rect.size.y),30,Color.WHITE,true)
 	return chip

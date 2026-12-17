@@ -1,9 +1,10 @@
 """AAB/APK signatures, manifests, 16KB ELF/ZIP alignment, and reproducible bundletool output."""
+import android_env
 from pathlib import Path
 import subprocess,zipfile,json,struct,os,hashlib,re
 ROOT=Path(__file__).resolve().parents[1]
-SDK=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk/build-tools/36.1.0'
-JAVA=Path(r'C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot\bin\java.exe')
+SDK=android_env.shared_sdk() / 'build-tools/36.1.0'
+JAVA=android_env.java()
 JAR=next((ROOT/'.local/mobile-tools').glob('bundletool-all*.jar'))
 AAB=ROOT/'build/android/PunchFactory-1.0.0-rc2-development.aab'
 APK=ROOT/'build/android/PunchFactory-debug.apk'

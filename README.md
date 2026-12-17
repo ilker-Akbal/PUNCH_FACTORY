@@ -21,7 +21,7 @@ Windows paketini `build\windows\PunchFactory.exe` ile açın. **Yanındaki `Punc
 
 İlk geri bildirim bütün oyuncuların veya platformların doğrulaması değildir. Ek insan değerlendirmesi kapsamı: kesim/katman/pim okunurluğu, zorluk ve eğlence, fabrika/mağaza anlatımı, telefon dokunması, müzik/efekt dengesi ve gerçek cihazda uzun oturum. Headless ve AVD kontrolleri bu değerlendirmelerin yerine geçmez.
 
-Destekçi Paketi, Pastel Atölye/Vitray Galeri/Retro Sevkiyat adlı üç yeni kozmetik görünüm içerir. Fiyat yalnız mobil mağazadan gelir. Günlük seri temel 100 Jetonu reklamsız verir; tamamlanmış serinin sonuç ekranında isteğe bağlı +50 bonus reklamı bulunur. Bu adayda resmî test reklamları kullanılır; gerçek mağaza ürünü ve üretim bilgileri doğrulanmadığı için satın alma kullanılamaz. Windows'ta mobil hizmetler yoktur; önizleme ve çevrim dışı oyun çalışır.
+Mağazanın Jetonlar ve Elmaslar sekmelerinde üçer tüketilebilir paket bulunur. Fiyatı yalnız mobil mağaza sağlar. Yerel kayıt önce işlem kimliğinin özetini ve bakiyeyi birlikte doğrular. Yedek de doğrulanınca işlem tamamlanır. Hesap veya bulut kaydı olmadığı için cihaz değişiminde veya yeniden kurulumda bu bakiye garanti edilmez. Önceki Destekçi Paketi, Fabrika → Görünümler üzerinden geri yüklenir. Günlük seri 100 Jeton ve 1 Elmas verir. İsteğe bağlı reklamın ödülü 50 Jetondur. Test reklamları kullanılır. Windows’ta mobil ödeme yoktur.
 
 - **Dokunma:** Kalıp kartını alıp tablaya sürükleyin ve bırakın. Önizleme parmağın üstünde görünür; alt sıraya erişim için bu uzaklık tabla alt kenarında azalır. Tabla dışında bırakmak kesim yapmaz.
 - **Alternatif:** Bir kalıp kartına, ardından tabladaki hedef hücreye dokunun. Hedef, dönmüş kalıbın sol üst hücresidir.
@@ -171,7 +171,7 @@ Güncel araç/SDK envanteri `build/package-manifest.json` ve `build/test-results
 
 [PUNCH FACTORY iOS](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/workflows/ios.yml) iş akışı yeni bir macOS çalışma alanında `bash tools/ios/setup.sh`, `bash tools/build_ios_rc.sh simulator 1`, `python3 tools/ios/simulator.py` ve `bash tools/build_ios_rc.sh device 1` komutlarını uygular. Buradaki 1 yerel deneme numarasıdır. İmzalanmamış CI çalışmaları kendi sıra numarasını kullanır. Simülatör için Godot 4.7.2'nin x86_64 kitaplığı ve geçici test kaydı kullanılır. arm64 cihaz paketi test aracını içermez. Mağaza sürümü 1.0.0, cihaz aileleri iPhone ve iPad'dir. Alt sınır iOS 16 olarak seçildi çünkü makbuz doğrulamasında [StoreKit AppTransaction.shared](https://developer.apple.com/documentation/storekit/apptransaction/shared) kullanılır.
 
-`native/ios/application.json` yalnız bu oyunun kimliğini ve paket sürümlerini tutar. `tools/ios/attach.rb` Swift ve Objective-C++ köprüsünü ve Swift paketlerini doğrudan dışa aktarılan uygulama hedefine bağlar. `data/store_catalog.json` içindeki `com.ilkerakbal.punchfactory.supporter_pack` tüketilemeyen üründür. Pastel Atölye, Vitray Galeri ve Retro Sevkiyat görünümlerini açar. Fiyat StoreKit'ten gelir. Satın alma, iade ve geri yükleme gerçek Apple sandbox hesabıyla ayrıca doğrulanmalıdır.
+`native/ios/application.json` yalnız bu oyunun kimliğini ve paket sürümlerini tutar. `tools/ios/attach.rb` Swift ve Objective-C++ köprüsünü ve Swift paketlerini doğrudan dışa aktarılan uygulama hedefine bağlar. `data/store_catalog.json` içindeki `com.ilkerakbal.punchfactory.supporter_pack` tüketilemeyen üründür. Pastel Atölye, Vitray Galeri ve Retro Sevkiyat görünümlerini açar. StoreKit 2 yalnız altı tüketilebilir paket için fiyat ister. Otomatik sağlayıcı sonuçlarını Apple sandbox ödemesi olarak değerlendirmeyin.
 
 Bu adayda [Google test reklamı](https://developers.google.com/admob/ios/test-ads) kullanılır. `test_gad_app_id` alanı Info.plist içindeki `GADApplicationIdentifier` değerine, `ios_rewarded_unit` ödüllü birime karşılık gelir. Üretimde bu uygulamaya ait iki kimlik, hedef kitle, yaş ayarları ve [UMP mesajları](https://developers.google.com/admob/ios/privacy) doğrulanmalıdır. SDK yalnız UMP izin verdiğinde reklam ister. Gerçek destek ve gizlilik adresleri doğrulanana kadar alanlar boş kalır.
 
@@ -191,11 +191,11 @@ Teslim betiği mevcut 6846812876 kaydını, SKU'yu ve dili denetler. iOS build l
 
 ## İzole Android kontrolü
 
-RC için güncel sıralama: `python tools/run_rc2_native.py --group all`, ayrı API 36 AVD'de `python tools/validate_api36_rc.py --clean-debug`, ardından yalnız API 34 açıkken `python tools/run_rc_perf.py --apk build/android/PunchFactory-perf-rc-rc2-final-scroll.apk --tag <yeni-etiket> --heights 1920,2400`. Ölçüm APK'sı `python tools/prepare_rc_perf.py` ve `python tools/build_rc_perf.py --tag <yeni-etiket> --study final` ile üretilir. Export/derleme sırasında native veya performans testi çalıştırılmaz. Aşağıdaki Faz 6 komutları eski kanıtın yeniden üretimi içindir.
+Önce üst dizindeki DEV_ANDROID_RULES.md ve Git dışında kalan ANDROID_ENV.local.md kaydını okuyun. Ortak SDK, JDK ve Gradle yapılandırmasıyla çalışın. API 34 için mevcut tek kalıcı cihazı kullanın. Yeni AVD oluşturmayın. Ayrı bir API 36 doğrulaması için önce kullanıcı onayı gerekir.
 
-API 36 için `tools/android.ps1 -Action Start -Port 5572 -AvdName PunchFactory_RC_API36 -SystemImage 'system-images;android-36;google_apis_ps16k;x86_64'` çalıştırılır. Her ADB işlemi açık seri numarası kullanır. Üretim geçidi `python tools/validate_release_config.py` eksik bilgileri bulduğunda bilinçli olarak başarısız çıkar.
+Yerel IAP paketlerini üretmek için `python tools/build_rc.py --target debug --out build/iap/packages` ve aynı dizine `--target windows` kullanın. İçe aktarma sonrası `python tools/run_headless_rc.py` gerekli izole örnekleri hazırlar. AVD üzerinde yalnız QA kayıtları bulunduğunu doğruladıktan sonra `python tools/validate_workshop_android.py --large` ve `--shop-only --tablet --language en --large` ile kontrol edin.
 
-`android.ps1`, görev için ayrılan `PunchFactory_Phase1` AVD'sini penceresiz çalıştırır; varsayılan seri numarası `emulator-5570` olur. Her işlem hedef AVD adını doğrular. Kullanıcının aktif masaüstüne fare veya klavye girdisi göndermez.
+`android.ps1`, görev için ayrılan `PunchFactory_Phase1` AVD'sini penceresiz çalıştırır. Varsayılan seri numarası `emulator-5570` olur. Her işlem hedef AVD adını doğrular. Kullanıcının aktif masaüstüne fare veya klavye girdisi göndermez.
 
 ```powershell
 .\tools\android.ps1 -Action Start

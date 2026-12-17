@@ -181,11 +181,10 @@ func show_home() -> void:
 func show_modes() -> void:
 	mode_controller.hub()
 
-func show_shop(premium: bool=false) -> void:
+func show_shop() -> void:
 	_new_page("shop")
 	var screen=load("res://scripts/ui/shop_screen.gd").new()
 	screen.app=self
-	screen.premium=premium
 	page.add_child(screen)
 
 func show_factory(room_id: String="assembly") -> void:
@@ -277,7 +276,7 @@ func show_settings(source: String="home") -> void:
 	FactoryMenus.settings(self,source)
 
 func return_settings() -> void:
-	if settings_source=="shop": show_shop(true)
+	if settings_source=="shop": show_shop()
 	elif settings_source=="mode_pause":
 		# Rebuild a covered page without resuming or regenerating the saved order.
 		_new_page("mode_pause")

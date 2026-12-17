@@ -240,8 +240,7 @@ func economy() -> void:
 			if game.cards[i].recipe.id==move.recipe: game.select_card(i)
 		game.rotations[move.recipe]=int(move.rotation)
 		game.refresh()
-		expect((game.board_view.markers.is_empty())==(tier==0) and game.board_view.markers.size()<=tier,"Press marks legal origins")
-		for anchor in game.board_view.markers: expect(FactoryRules.can_cut(app.session.state,app.session.level,move.recipe,anchor,move.rotation),"No fake origin")
+		expect(game.board_view.press_tier==tier and not "markers" in game.board_view,"Press changes only cut art")
 		for i in 3: expect((game.cards[i].places>=0)==(i<tier),"Rack count on each unlocked card")
 		var turn_card=game.cards[1]
 		game.select_card(1)
@@ -317,15 +316,13 @@ func layout() -> void:
 				await audit()
 				f._tab("look")
 				await audit()
-			app.show_shop()
-			for room in E.catalog().rooms:
-				app.page.get_child(0).catalog.change_room(room.id)
+				f._tab("supporter")
 				await audit()
-			app.show_shop(true)
-			for id in ["assembly","showroom","shipping"]:
+			app.show_shop()
+			for currency in ["coins","diamonds"]:
 				var shop=app.page.get_child(0)
-				shop.selected=id
-				shop.refresh()
+				shop.select(currency)
+				expect(shop.buttons.size()==3,"Three separate packs per tab")
 				await audit()
 			app.completion_event={"coins":100,"diamonds":2}
 			app._new_page("result")

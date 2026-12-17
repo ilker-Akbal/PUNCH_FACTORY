@@ -153,7 +153,7 @@ def deliver(tmp, values):
     client = Connect(CONFIG,key_id,issuer,private)
     previous_id = client.prior_release()
     number = client.first_unused()
-    require(number > 1, 'Build number must exceed Build 1')
+    require(number > 2, 'Build number must exceed Build 2')
     save(build=number,existing_record_verified=True,processing='NOT_UPLOADED')
     payload, transfer_password = wrap_for_import(p12, password)
     stages = []

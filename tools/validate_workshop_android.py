@@ -13,10 +13,11 @@ class Workshop(Phase5Check):
                          320 if tablet else 240, language, 'B' if large else 'A')
         for name in ['phase6', 'store', 'rc2', 'workshop']:
             self.strings.update(json.loads((ROOT/f'data/{name}_translations.json').read_text('utf8')))
-        self.apk = ROOT/'build/android/PunchFactory-debug.apk'
+        self.apk = ROOT/'build/iap/packages/android/PunchFactory-debug.apk'
         self.sha = hashlib.sha256(self.apk.read_bytes()).hexdigest()
-        self.shots = ROOT/'build/revision/android'/self.sha[:10]/self.tag
-        self.shots.mkdir(parents=True, exist_ok=True)
+        self.shots = ROOT/'build/iap/android'/self.sha[:10]/self.tag
+        self.shots=self.shots/str(time.time_ns())
+        self.shots.mkdir(parents=True)
         self.sound_enabled = True
 
     def adb(self, *args, binary=False):
@@ -103,6 +104,33 @@ class Workshop(Phase5Check):
         self.stop()
         self.report()
 
+    def cards(self,balance):
+        for currency in ('coins', 'diamonds'):
+            if currency=='diamonds': self.button('diamonds_tab')
+            self.page('shop_'+currency,'shop')
+            controls=self.layout()['controls']
+            buy=[c for c in controls if c.get('caption')==self.tr('pack_buy')]
+            self.check('Three disabled offers without Play '+currency,len(buy)==3 and not any(c['enabled'] for c in buy))
+            self.tap_px(*self.center(buy[0]['rect']))
+            self.check('Disabled item keeps balance',self.read()['economy']['wallet']==balance)
+
+    def level35(self):
+        self.seed(ROOT/'build/test-fixtures/iap/level35.json')
+        self.button('continue',wait=.8)
+        self.page('level35','game')
+        board=self.read()
+        assert board['active']['level_id']==35 and board['economy']['equipped']['press']==3
+
+    def shop_only(self):
+        self.configure()
+        self.adb('install','-r',self.apk)
+        self.fixture('ready30')
+        self.button('shop')
+        self.cards(3000)
+        self.level35()
+        self.stop()
+        self.report()
+
     def smoke(self):
         self.configure()
         self.adb('install','-r',self.apk)
@@ -115,12 +143,15 @@ class Workshop(Phase5Check):
         assert self.read()['economy']['wallet']==2900
         self.button('back')
         self.button('shop')
-        self.page('shop')
-        self.button(self.tr('item_material_rack')+'\n100',True)
+        self.cards(2900)
+        self.button('back')
+        self.button('factory')
+        self.button('item_material_rack')
         self.button(self.tr('f_buy')%100,True)
         assert self.read()['economy']['owned']['material_rack']==1 and self.read()['economy']['wallet']==2800
+        self.button('looks')
         self.button('supporter')
-        self.page('pack','shop')
+        self.page('legacy','factory')
         self.button('back')
         self.button('product_collection')
         self.page('collection')
@@ -172,6 +203,7 @@ class Workshop(Phase5Check):
         for step in level['solution']:
             self.move(level,step,rotations)
         self.page('result')
+        self.level35()
         self.fixture('loss')
         self.button('continue',wait=.6)
         self.page('loss')
@@ -186,6 +218,7 @@ if __name__=='__main__':
     migration=parser.add_mutually_exclusive_group()
     migration.add_argument('--upgrade',action='store_true')
     migration.add_argument('--replay-migration',action='store_true')
+    migration.add_argument('--shop-only',action='store_true')
     parser.add_argument('--large',action='store_true')
     parser.add_argument('--tablet',action='store_true')
     parser.add_argument('--language',choices=['tr','en'],default='tr')
@@ -195,4 +228,5 @@ if __name__=='__main__':
     c.adb('wait-for-device')
     assert c.shell('getprop','sys.boot_completed').strip()=='1'
     if opts.upgrade or opts.replay_migration: c.upgrade(opts.replay_migration)
+    elif opts.shop_only: c.shop_only()
     else: c.smoke()

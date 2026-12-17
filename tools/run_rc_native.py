@@ -1,8 +1,9 @@
 """Ordered native checks on the named task AVD; do not run Godot export concurrently."""
+import android_env
 from pathlib import Path
 import os,subprocess,time,sys,json
 ROOT=Path(__file__).resolve().parents[1]
-adb=Path(os.environ['LOCALAPPDATA'])/'Android/Sdk/platform-tools/adb.exe'
+adb=android_env.shared_sdk() / 'platform-tools/adb.exe'
 for attempt in range(120):
  r=subprocess.run([str(adb),'-s','emulator-5570','shell','getprop','sys.boot_completed'],capture_output=True)
  if r.stdout.strip()==b'1':break

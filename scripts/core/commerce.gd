@@ -27,11 +27,12 @@ static func validate(profile: Dictionary) -> bool:
 	if not profile.get("economy") is Dictionary: return false
 	if not profile.economy.get("rooms") is Array or not profile.economy.get("daily_rewarded_ids") is Array: return false
 	var c=profile.get("commerce")
-	if not c is Dictionary or c.get("version")!=1: return false
+	if not c is Dictionary or c.get("version")!=1 or FactoryPacks.total(profile,"coins")<0: return false
 	if not c.get("receipts") is Dictionary or not c.get("premium_equipped") is Dictionary: return false
 	for key in c.receipts:
 		var r=c.receipts[key]
 		if not valid_receipt(r) or key!=r.platform+":"+r.id: return false
+		if c.get("purchases",{}).has(FactoryPacks.identity(r.platform,r.id)): return false
 	if c.premium_equipped.size()!=3: return false
 	for room in LOOKS:
 		var look=c.premium_equipped.get(room)
@@ -59,6 +60,7 @@ static func _valid_request(r: Variant) -> bool:
 
 static func receipt(profile: Dictionary,verified: Dictionary) -> Dictionary:
 	if not valid_receipt(verified): return _result(profile,false,"invalid_purchase")
+	if profile.commerce.get("purchases",{}).has(FactoryPacks.identity(verified.platform,verified.id)): return _result(profile,false,"invalid_purchase")
 	var next=profile.duplicate(true)
 	var key=verified.platform+":"+verified.id
 	var old: Dictionary=next.commerce.receipts.get(key,{})

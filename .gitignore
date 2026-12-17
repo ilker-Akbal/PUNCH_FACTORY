@@ -37,6 +37,7 @@ xcuserdata/
 DerivedData/
 .env
 .env.*
+/ANDROID_ENV.local.md
 *.local
 local.properties
 *.log

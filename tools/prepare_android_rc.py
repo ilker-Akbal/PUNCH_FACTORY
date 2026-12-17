@@ -1,4 +1,5 @@
 """Install the exact Godot template plus the project's native SDK bridge. No accounts/uploads."""
+import android_env
 from pathlib import Path
 import os, zipfile, shutil, json, re
 ROOT=Path(__file__).resolve().parents[1]
@@ -6,6 +7,11 @@ template=Path(os.environ['APPDATA'])/'Godot/export_templates/4.7.2.stable/androi
 dest=ROOT/'android/build'
 if not (dest/'build.gradle').exists():
     with zipfile.ZipFile(template) as z: z.extractall(dest)
+else:
+    for mode in ('debug','release'):
+        member=f'libs/{mode}/godot-lib.template_{mode}.aar'
+        if not (dest/member).is_file():
+            with zipfile.ZipFile(template) as z: z.extract(member,dest)
 (ROOT/'android/.build_version').write_text('4.7.2.stable',encoding='utf-8')
 (ROOT/'android/.gdignore').touch()
 source=dest/'src/main/java/com/ilkerakbal/punchfactory/mobile'
@@ -34,5 +40,5 @@ if 'org.godotengine.plugin.v2.PunchFactoryMobile' not in s:
     </application>''')
 s=re.sub(r'(<meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value=")[^"]+("\s*/>)',lambda m:m.group(1)+config['android_admob_app_id']+m.group(2),s)
 manifest.write_text(s,encoding='utf-8')
-(dest/'local.properties').write_text('sdk.dir='+str(Path(os.environ['LOCALAPPDATA'])/'Android/Sdk').replace('\\','/')+'\n',encoding='utf-8')
+(dest/'local.properties').write_text('sdk.dir='+str(android_env.shared_sdk()).replace('\\','/')+'\n',encoding='utf-8')
 print('Native SDK source and pinned dependencies prepared; no store configuration fabricated.')

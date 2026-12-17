@@ -1,6 +1,6 @@
 class_name FactoryFactoryScreen
 extends Control
-## A single, target-bound checkout for the workshop and the Coins catalog.
+## A single, target-bound checkout for the workshop.
 var app: Control
 var room_id="assembly"
 var selected_item=""
@@ -15,12 +15,12 @@ var appearance_buttons={}
 var room_look_purchase_button: FactoryButton
 var room_look_buttons={}
 var tab="upgrade"
-var shop=false
 var previous_tier=-1
 var delivery_button: FactoryButton
 
 func _ready() -> void:
 	size=Vector2(720,1280)
+	app.mobile.changed.connect(_mobile_changed)
 	var room=FactoryEconomy.room(room_id)
 	if room.is_empty(): room_id="assembly"
 	var ids=FactoryEconomy.room(room_id).items
@@ -39,11 +39,10 @@ func button(value: String,rect: Rect2,action: Callable,primary: bool=false) -> F
 	return FactoryButton.create(self,value,rect,action,primary)
 
 func change_room(id: String) -> void:
-	if not shop:
-		app.show_factory(id)
-		return
-	room_id=id
-	_select_item(FactoryEconomy.room(room_id).items[0])
+	app.show_factory(id)
+
+func _mobile_changed() -> void:
+	if is_inside_tree() and tab=="supporter": refresh()
 
 func refresh() -> void:
 	purchase_button=null
@@ -59,28 +58,24 @@ func refresh() -> void:
 	var economy: Dictionary=app.profile.economy
 	var room=FactoryEconomy.room(room_id)
 	var opened=economy.rooms.has(room_id)
-	var y=14 if not shop else 270
-	if not shop:
-		button(app.t("back"),Rect2(32,14,146,108),app.show_home)
-		var count=0
-		for id in room.items: count+=int(economy.owned[id])
-		label(app.t("factory")+"  "+str(count)+"/9",Rect2(188,14,274,108),29)
-		FactoryBalance.create(self,false,economy.wallet,Rect2(462,28,230,78))
-		y=144
+	button(app.t("back"),Rect2(32,14,146,108),app.show_home)
+	var count=0
+	for id in room.items: count+=int(economy.owned[id])
+	label(app.t("factory")+"  "+str(count)+"/9",Rect2(188,14,274,108),29)
+	FactoryBalance.create(self,false,economy.wallet,Rect2(462,28,230,78))
+	var y=144
 	for i in 3:
 		var id=str(FactoryEconomy.catalog().rooms[i].id)
 		button(app.t("f_tab_"+id),Rect2(32+222*i,y,212,108),func(): change_room(id),id==room_id).tab=true
-	if shop:
-		FactoryBalance.create(self,false,economy.wallet,Rect2(462,28,230,78))
-		label(app.t("tool_catalog_"+room_id),Rect2(40,390,640,118),24)
+	_room_view(economy,Vector2(32,270),.75)
+	button(app.t("looks"),Rect2(522,272,166,122),func(): _tab("look"),tab=="look").disabled=not opened
+	if room_id=="showroom":
+		button(app.t("exhibits"),Rect2(522,415,166,122),func(): app.show_collection())
 	else:
-		_room_view(economy,Vector2(32,270),.75)
-		button(app.t("looks"),Rect2(522,272,166,122),func(): _tab("look"),tab=="look").disabled=not opened
-		if room_id=="showroom":
-			button(app.t("exhibits"),Rect2(522,415,166,122),func(): app.show_collection())
-		else:
-			button(app.t("factory_guide"),Rect2(522,415,166,122),app.show_factory_guide)
-	if tab=="look" and opened:
+		button(app.t("factory_guide"),Rect2(522,415,166,122),app.show_factory_guide)
+	if tab=="supporter" and opened:
+		_supporter()
+	elif tab=="look" and opened:
 		_looks(economy)
 	else:
 		for i in 3:
@@ -88,10 +83,6 @@ func refresh() -> void:
 			var entry=FactoryEconomy.item(id)
 			var title=app.t(entry.name_key)
 			var rect=Rect2(32+222*i,572,212,108)
-			if shop:
-				var tier=int(economy.owned[id])
-				title+="\n"+(app.t("f_owned") if tier==3 else str(FactoryEconomy.price(id,tier+1)))
-				rect=Rect2(32+222*i,520,212,160)
 			var b=button(title,rect,func(): _select_item(id),id==selected_item and opened)
 			b.tab=true
 			b.disabled=not opened
@@ -221,7 +212,24 @@ func _looks(economy: Dictionary) -> void:
 	room_look_purchase_button=button(app.t("f_owned") if owned else app.t("f_buy",[look.price]),Rect2(32,932,656,118),func(): _command({"type":"purchase_room_look","look_id":look.id}),not owned)
 	room_look_purchase_button.disabled=owned or app.profile.completed.size()<look.required_completed or economy.wallet<look.price
 	button(app.t("back"),Rect2(32,1110,240,118),func(): _tab("upgrade"))
-	button(app.t("supporter"),Rect2(288,1110,400,118),func(): app.show_shop(true))
+	button(app.t("supporter"),Rect2(288,1110,400,118),func(): _tab("supporter"))
+
+func _supporter() -> void:
+	var owned=FactoryCommerce.owns(app.profile)
+	var equipped=app.profile.commerce.premium_equipped.get(room_id,"")==FactoryCommerce.LOOKS[room_id]
+	FactoryMenus.panel(self,Rect2(32,574,656,366))
+	label(app.t(FactoryCommerce.LOOKS[room_id]),Rect2(44,590,632,70),30)
+	label(app.t("pack_"+room_id),Rect2(48,662,624,86))
+	var status=app.mobile.note
+	if status not in ["restoring","restore_unavailable","complete","no_current_purchases","save_failed","revoked","unavailable"]:
+		status="owned" if owned else "legacy"
+	label(app.t("shop_"+status),Rect2(48,751,624,156))
+	if owned:
+		button(app.t("premium_remove" if equipped else "premium_apply"),Rect2(32,966,656,114),func(): app.mobile.equip(room_id,not equipped),true)
+	elif not app.mobile.receipt_retries.is_empty():
+		button(app.t("retry_save"),Rect2(32,966,656,114),app.mobile.retry_save)
+	button(app.t("back"),Rect2(32,1110,188,118),func(): _tab("look"))
+	button(app.t("restore_purchases"),Rect2(236,1110,452,118),app.mobile.restore)
 
 func _command(command: Dictionary) -> void:
 	var old=int(app.profile.economy.equipped[selected_item])

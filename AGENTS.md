@@ -7,6 +7,11 @@
 - Tek güncel teslim özeti `docs/GELISTIRME_RAPORU.md` dosyasıdır. Her teslimde bu dosyayı yeniden güncelle; uzun raporları sonuna ekleme. En fazla 500 kelime: sürüm/tarih, yedi fazın kısa durumu, tamamlanan işler, gerçek doğrulamalar, paket yolları, sınırlar ve sonraki aşama.
 - Ayrı faz/platform/test teslim raporları oluşturma. `docs/FAZ1_RAPORU.md` tarihsel kayıttır. Ham log, JSON, ekran görüntüsü ve manifestler ilgili klasörlerde tutulabilir. Son yanıtta da aynı tek sayfalık özeti kullan.
 
+## Android ortamı
+
+- Her görevde önce üst dizindeki DEV_ANDROID_RULES.md ve yerel ANDROID_ENV.local.md kaydını diskten oku, gerçek yolları doğrula. Tek kalıcı cihaz PunchFactory_Phase1 (API 34, emulator-5570). tools/android.ps1 mevcut cihazı kullanır. Fazlara özel cihaz oluşturma. Ek API testi ayrı kullanıcı onayı gerektirir. Ortak SDK/JDK/Gradle kullan. Korunan verileri sakla, temizlik öncesi sahiplik, etkin süreç, gerçek yol, boyut ve Windows önizlemesini kontrol et.
+- Pres kademeleri yalnız kabul edilmiş kesimin görünümünü değiştirir. Otomatik hedef gösterilmez. Mağaza üçer Jeton ve Elmas paketi içerir. Kalıcı Destekçi hakkı Fabrika üzerinden korunur. Yalnız doğrulanıp tekil olarak kalıcılaştırılan işlemleri bitir veya tüket. Satın alınan bakiyeleri ücretsiz ödüllerden ayrı hesapla.
+
 ## Proje ve doğrulama
 
 - Mevcut Godot 4.7.2, GDScript, Compatibility renderer, uygulama adı ve kayıt konumunu koru. Gerçek dosyaları incele ve değişiklik öncesi testleri çalıştır.

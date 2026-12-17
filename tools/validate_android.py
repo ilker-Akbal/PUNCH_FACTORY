@@ -3,6 +3,7 @@
 Run after exporting/installing the current APK and create_test_fixtures.gd.
 No host mouse/keyboard input is used. Only this AVD app's test save is replaced.
 """
+import android_env
 import argparse
 import hashlib
 import json
@@ -13,7 +14,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 PKG = "com.ilkerakbal.punchfactory"
-ADB = Path(os.environ["LOCALAPPDATA"]) / "Android/Sdk/platform-tools/adb.exe"
+ADB = android_env.shared_sdk() / "platform-tools/adb.exe"
 LEVELS = json.loads((ROOT / "data/levels.json").read_text(encoding="utf-8"))
 
 
@@ -27,7 +28,8 @@ class AndroidCheck:
         self.shots = ROOT / "build/screenshots" / str(height)
         self.shots.mkdir(parents=True, exist_ok=True)
         name = self.adb("emu", "avd", "name")
-        if expected_avd not in ["PunchFactory_Phase1","PunchFactory_RC_API36"] or expected_avd not in name or not serial.startswith("emulator-"):
+        authorized = (expected_avd == android_env.AVD and serial == "emulator-5570") or (expected_avd == "PunchFactory_RC_API36" and serial == os.getenv("PF_APPROVED_16K_SERIAL") and serial != "emulator-5570")
+        if not authorized or name.splitlines()[0].strip() != expected_avd or not serial.startswith("emulator-"):
             raise RuntimeError("Refusing to target anything except the dedicated PunchFactory_Phase1 AVD")
 
     def adb(self, *args, binary=False):

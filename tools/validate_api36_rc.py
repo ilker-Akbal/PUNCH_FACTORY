@@ -1,14 +1,19 @@
 """Dedicated API36/16KB validation, separate from the fixed API34 performance environment."""
+import android_env
 import time,json,subprocess,hashlib,re,os,sys
 from pathlib import Path
 from validate_android_rc2 import RC2Check as RCCheck
 from validate_android import ROOT,PKG,ADB
+# Historical 16K test. Only run on an explicitly authorized additional device.
+serial=os.environ.get('PF_APPROVED_16K_SERIAL','')
+if not re.fullmatch(r'emulator-\d+',serial) or serial=='emulator-5570':
+ raise SystemExit('Additional API 36 device requires explicit approval. No emulator was created.')
 for attempt in range(180):
- boot=subprocess.run([str(ADB),'-s','emulator-5572','shell','getprop','sys.boot_completed'],capture_output=True)
+ boot=subprocess.run([str(ADB),'-s',serial,'shell','getprop','sys.boot_completed'],capture_output=True)
  if boot.stdout.strip()==b'1':break
  time.sleep(1)
-else:raise SystemExit('Task emulator-5572 did not finish booting')
-c=RCCheck(1080,2400,360,'en','A',serial='emulator-5572',avd='PunchFactory_RC_API36',sound=True)
+else:raise SystemExit('Approved emulator did not finish booting')
+c=RCCheck(1080,2400,360,'en','A',serial=serial,avd='PunchFactory_RC_API36',sound=True)
 c.tag='api36-16kb';c.report_suffix='api36';c.shots=ROOT/'build/screenshots/1.0.0-rc2/api36-16kb';c.shots.mkdir(parents=True,exist_ok=True)
 page_size=c.shell('getconf','PAGE_SIZE').strip()
 assert page_size=='16384',page_size
@@ -39,9 +44,9 @@ if '--aab-only' not in sys.argv:
  # Only this named, task-owned AVD's test app data is removed.
  c.adb('uninstall',PKG)
 jar=next((ROOT/'.local/mobile-tools').glob('bundletool-all*.jar'))
-java=r'C:\Program Files\Eclipse Adoptium\jdk-17.0.21.10002-hotspot\bin\java.exe'
-spec=ROOT/'build/android/bundletool/emulator-5572.json'
-apks=ROOT/'build/android/bundletool/PunchFactory-emulator-5572.apks'
+java=str(android_env.java())
+spec=ROOT/f'build/android/bundletool/{serial}.json'
+apks=ROOT/f'build/android/bundletool/PunchFactory-{serial}.apks'
 settings=(Path(os.environ['APPDATA'])/'Godot/editor_settings-4.7.tres').read_text(encoding='utf-8')
 key=json.loads(re.search(r'^export/android/debug_keystore = (.+)$',settings,re.M).group(1))
 def bundle(*args):

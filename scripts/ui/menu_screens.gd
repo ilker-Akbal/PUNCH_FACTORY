@@ -71,7 +71,7 @@ static func settings(app: Control,source: String) -> void:
 static func more(app,source: String) -> void:
 	app.settings_source=source
 	app._new_page("settings")
-	app.button(app.t("back"),Rect2(36,16,174,108),func(): app.show_shop(true) if source=="shop" else app.show_settings(source))
+	app.button(app.t("back"),Rect2(36,16,174,108),func(): app.show_shop() if source=="shop" else app.show_settings(source))
 	title(app,app.t("more"))
 	app.text_at(app.t("settings_note"),Rect2(52,244,616,164),24,FactoryPalette.MUTED,true)
 	if source=="home":

@@ -1,9 +1,8 @@
 extends Control
-const Commerce=preload("res://scripts/core/commerce.gd")
+## Money amounts come exclusively from the signed-in platform storefront.
 var app
-var selected="assembly"
-var premium=false
-var catalog: FactoryFactoryScreen
+var selected="coins"
+var buttons: Dictionary={}
 
 func _ready() -> void:
 	size=Vector2(720,1280)
@@ -11,70 +10,94 @@ func _ready() -> void:
 	refresh()
 
 func _changed() -> void:
-	if not is_inside_tree(): return
-	if premium: refresh()
-	elif is_instance_valid(catalog): catalog.refresh()
+	if is_inside_tree(): refresh()
 
-func show_pack(value: bool) -> void:
-	premium=value
+func select(currency: String) -> void:
+	selected=currency
 	refresh()
 
 func refresh() -> void:
 	for child in get_children():
 		remove_child(child)
 		child.queue_free()
-	button(app.t("back"),Rect2(32,14,148,108),app.show_home)
-	label(app.t("shop"),Rect2(184,14,270,108),32)
-	if not premium:
-		catalog=FactoryFactoryScreen.new()
-		catalog.app=app
-		catalog.shop=true
-		catalog.mouse_filter=Control.MOUSE_FILTER_IGNORE
-		add_child(catalog)
+	buttons.clear()
+	FactoryBalance.create(self,false,app.profile.economy.wallet,Rect2(32,30,214,78))
+	FactoryBalance.create(self,true,app.profile.assists.wallet,Rect2(474,30,214,78))
+	label(app.t("shop"),Rect2(246,14,228,108),34)
+	for i in 2:
+		var key=["coins","diamonds"][i]
+		button(app.t(key+"_tab"),Rect2(32+336*i,142,320,110),func(): select(key),selected==key).tab=true
+	var index=0
+	for sku in FactoryPacks.catalog():
+		var pack=FactoryPacks.catalog()[sku]
+		if pack.currency!=selected: continue
+		_card(sku,pack.amount,index)
+		index+=1
+	var service=app.mobile
+	var status=service.note
+	if status in ["","owned","reward_saved","complete","no_current_purchases","revoked","restoring","restore_unavailable"]:
+		status=service.store_status
+	if not service.receipt_retries.is_empty(): status="save_failed"
+	label(app.t("shop_"+status),Rect2(32,956,656,95),24)
+	label(app.t("pack_device"),Rect2(30,1052,660,72),24)
+	button(app.t("back"),Rect2(32,1140,270,110),app.show_home)
+	if not service.receipt_retries.is_empty():
+		button(app.t("retry_save"),Rect2(318,1140,370,110),service.retry_save,true)
+	elif service.prices.size()!=6 and service.native!=null:
+		var retry=button(app.t("pack_refresh"),Rect2(318,1140,370,110),service.refresh_store)
+		retry.disabled=service.store_status=="loading" or service.purchase_busy
 	else:
-		FactoryBalance.create(self,false,app.profile.economy.wallet,Rect2(462,28,230,78))
-		_pack()
-	button(app.t("coins_tab"),Rect2(32,140,284,108),func(): show_pack(false),not premium).tab=true
-	button(app.t("supporter"),Rect2(330,140,358,108),func(): show_pack(true),premium).tab=true
+		button(app.t("more"),Rect2(318,1140,370,110),func(): FactoryMenus.more(app,"shop"))
 	app.call_deferred("dump_layout")
 
-func _pack() -> void:
-	var index=0
-	for room in Commerce.LOOKS:
-		var captured=str(room)
-		button(app.t("f_tab_"+room),Rect2(32+222*index,272,212,108),func(): selected=captured;refresh(),selected==room).tab=true
-		index+=1
-	var preview=FactoryRoomView.new()
-	preview.app=app
-	preview.room_id=selected
-	preview.look_override=Commerce.LOOKS[selected]
-	preview.economy=app.profile.economy.duplicate(true)
-	preview.economy.rooms=["assembly","showroom","shipping"]
-	for id in FactoryEconomy.room(selected).items: preview.economy.equipped[id]=3
-	preview.economy.exhibits=["robot","car","rocket"]
-	preview.preview_only=true
-	preview.position=Vector2(123,398)
-	preview.size=Vector2(632,380)
-	preview.scale=Vector2.ONE*.75
-	add_child(preview)
-	label(app.t(Commerce.LOOKS[selected]),Rect2(34,690,652,56),28)
-	label(app.t("pack_"+selected),Rect2(34,750,652,80),24)
-	label(app.t("supporter_terms"),Rect2(34,836,652,86),24)
-	var owned=Commerce.owns(app.profile)
-	var status="owned" if owned else app.mobile.store_status
-	if not app.mobile.note.is_empty(): status=app.mobile.note
-	label(app.t("shop_"+status),Rect2(34,924,652,88),24)
-	if owned:
-		var open=app.profile.economy.rooms.has(selected)
-		var equipped=app.profile.commerce.premium_equipped.get(selected,"")==Commerce.LOOKS[selected]
-		var b=button(app.t("premium_locked" if not open else ("premium_remove" if equipped else "premium_apply")),Rect2(32,1024,656,108),func(): app.mobile.equip(selected,not equipped),true)
-		b.disabled=not open
-	else:
-		var b=button(app.t("buy_supporter",[app.mobile.price]) if not app.mobile.price.is_empty() else app.t("no_price"),Rect2(32,1024,656,108),app.mobile.purchase,true)
-		b.disabled=app.mobile.store_status!="ready" or app.mobile.price.is_empty() or app.mobile.purchase_busy
-	button(app.t("restore_purchases"),Rect2(32,1148,426,108),app.mobile.restore)
-	if not app.mobile.receipt_retries.is_empty(): button(app.t("retry_save"),Rect2(470,1148,218,108),app.mobile.retry_save)
-	else: button(app.t("more"),Rect2(470,1148,218,108),func(): FactoryMenus.more(app,"shop"))
+func _card(sku: String,amount: int,index: int) -> void:
+	var service=app.mobile
+	var y=282+224*index
+	var panel=FactoryMenus.panel(self,Rect2(32,y,656,206))
+	var gems=selected=="diamonds"
+	panel.draw.connect(func(): _art(panel,gems,index))
+	var count=str(amount)
+	if amount>=1000: count=count.insert(count.length()-3,"." if app.locale.language=="tr" else ",")
+	label(count,Rect2(194,y+24,204,90),48)
+	label(app.t("pack_"+selected),Rect2(194,y+108,204,66),28)
+	var pending=service.pending.has(sku) or service.active_sku==sku
+	var display=service.prices.get(sku,app.t("pack_loading" if service.store_status=="loading" else "pack_missing"))
+	label(app.t("pack_pending") if pending else display,Rect2(399,y+1,281,86),24)
+	var buy=button(app.t("pack_buy"),Rect2(415,y+86,252,106),func(): service.purchase(sku),true)
+	buy.disabled=not service.can_buy(sku)
+	buttons[sku]=buy
+
+func _art(panel: Panel,gems: bool,tier: int) -> void:
+	var center=Vector2(88,103)
+	panel.draw_circle(center,72,Color("d6f5f1") if gems else Color("fff0c4"),true,-1,true)
+	for i in tier+1:
+		var p=center+Vector2(40*(i-tier*.5),(-16 if i%2==1 else 12) if tier else 0)
+		if gems:
+			var a=p+Vector2(-39,-10)
+			var b=p+Vector2(39,-10)
+			var tip=p+Vector2(0,38)
+			var left=p+Vector2(-21,-33)
+			var right=p+Vector2(21,-33)
+			var shape=PackedVector2Array([a,left,right,b,tip,a])
+			panel.draw_colored_polygon(PackedVector2Array([a,left,right,b,tip]),Color("6de9de"))
+			panel.draw_colored_polygon(PackedVector2Array([a,p+Vector2(-15,-10),tip,b]),Color("378eb9"))
+			panel.draw_colored_polygon(PackedVector2Array([p+Vector2(-15,-10),p+Vector2(15,-10),tip]),Color("58c8d8"))
+			panel.draw_polyline(PackedVector2Array([left,p+Vector2(-15,-10),p+Vector2(0,-33),p+Vector2(15,-10),right]),Color.WHITE,3,true)
+			panel.draw_line(a,b,Color.WHITE,3,true)
+			panel.draw_polyline(shape,FactoryPalette.INK,4,true)
+		else:
+			for h in tier+1:
+				var c=p+Vector2(0,12*(tier-h))
+				panel.draw_circle(c+Vector2(0,6),34,Color("b45625"),true,-1,true)
+				panel.draw_circle(c+Vector2(0,6),34,FactoryPalette.INK,false,4,true)
+				panel.draw_circle(c,33,Color("ffbf34"),true,-1,true)
+				panel.draw_circle(c,33,FactoryPalette.INK,false,4,true)
+				panel.draw_circle(c,25,Color("fff39b"),false,5,true)
+				panel.draw_line(c-Vector2(0,12),c+Vector2(0,12),Color("964523"),8,true)
+	for v in [Vector2(-36,-52),Vector2(47,42)]:
+		var c=center+v
+		panel.draw_line(c-Vector2(8,0),c+Vector2(8,0),FactoryPalette.INK,4,true)
+		panel.draw_line(c-Vector2(0,8),c+Vector2(0,8),FactoryPalette.INK,4,true)
 
 func label(value: String,rect: Rect2,font_size: int) -> void:
 	FactoryPalette.label(self,value,rect,font_size,FactoryPalette.INK,true)

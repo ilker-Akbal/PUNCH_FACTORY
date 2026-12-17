@@ -121,7 +121,8 @@ static func validate(profile: Dictionary) -> bool:
 		var cost=UNDO_COST if op.kind=="undo" else HINT_COST
 		if not natural(op.get("cost")) or int(op.cost)!=cost: return false
 		spent+=cost
-	if int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()-spent: return false
+	var paid=FactoryPacks.total(profile,"diamonds")
+	if paid<0 or int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()+paid-spent: return false
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false
 	for key in ["notice_seen","factory_intro_seen"]:
 		if not a.get(key) is bool: return false

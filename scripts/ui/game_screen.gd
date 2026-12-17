@@ -138,11 +138,11 @@ func advance_after_commit(recipe_id: String) -> void:
 		return
 
 func show_tools() -> void:
-	board_view.markers=[]
+	board_view.press_tier=clampi(int(equipment.get("press",0)),0,3)
 	for card in cards:
 		card.places=-1
 		card.turns=[]
-	if not session.busy and selected_index>=0 and (equipment.get("press",0)>0 or equipment.get("work_light",0)>0 or equipment.get("material_rack",0)>0):
+	if not session.busy and selected_index>=0 and (equipment.get("work_light",0)>0 or equipment.get("material_rack",0)>0):
 		var moves=FactoryRules.valid_moves(session.state,session.level)
 		var die=cards[selected_index]
 		for i in cards.size():
@@ -152,8 +152,6 @@ func show_tools() -> void:
 				if move.recipe!=card.recipe.id: continue
 				var point=Vector2i(move.x,move.y)
 				points[point]=true
-				if card==die and move.rotation==card.orientation and board_view.markers.size()<equipment.get("press",0):
-					board_view.markers.append(point)
 			if i<equipment.get("material_rack",0) and card.remaining>0: card.places=points.size()
 		var turns=die.recipe.rotations
 		for step in range(1,mini(turns.size(),1+int(equipment.get("work_light",0)))):

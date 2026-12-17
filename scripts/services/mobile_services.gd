@@ -5,7 +5,11 @@ const Commerce=preload("res://scripts/core/commerce.gd")
 var app
 var native
 var config: Dictionary
-var price=""
+var prices: Dictionary={}
+var pending: Dictionary={}
+var active_sku=""
+var store_queries=0
+var query_result=""
 var store_status="unavailable"
 var note=""
 var ad_status="unavailable"
@@ -20,6 +24,7 @@ var shield: ColorRect
 
 func _ready() -> void:
 	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/mobile_services.json"))
+	config.pack_ids=FactoryPacks.catalog().keys()
 	config.product_id=Commerce.product_id("ios" if OS.get_name()=="iOS" else "android")
 	if OS.get_name()=="Android" and Engine.has_singleton("PunchFactoryMobile"):
 		native=Engine.get_singleton("PunchFactoryMobile")
@@ -33,13 +38,26 @@ func _ready() -> void:
 func resume() -> void:
 	if native!=null: native.reconcile()
 
-func purchase() -> void:
-	if native==null or store_status!="ready" or price.is_empty() or purchase_busy or Commerce.owns(app.profile): return
+func can_buy(sku: String) -> bool:
+	return native!=null and store_status=="ready" and prices.has(sku) and FactoryPacks.catalog().has(sku) \
+		and not pending.has(sku) and not purchase_busy and receipt_retries.is_empty()
+
+func purchase(sku: String) -> void:
+	if not can_buy(sku): return
 	purchase_busy=true
+	active_sku=sku
 	_set_overlay(true)
 	note="purchase_starting"
 	changed.emit()
-	native.purchase()
+	native.purchase(sku)
+
+func refresh_store() -> void:
+	if native==null or purchase_busy: return
+	store_status="loading"
+	prices.clear()
+	note=""
+	changed.emit()
+	resume()
 
 func restore() -> void:
 	if native==null: note="unavailable"; changed.emit(); return
@@ -92,17 +110,40 @@ func _commit(result: Dictionary) -> bool:
 	return true
 
 func _save_receipt(receipt: Dictionary) -> void:
-	var bundle=str(config.android_package if receipt.get("platform")=="android" else config.ios_bundle)
-	if bundle.is_empty() or receipt.get("bundle")!=bundle or not Commerce.valid_receipt(receipt):
+	var platform=receipt.get("platform")
+	var bundle=str(config.android_package if platform=="android" else config.ios_bundle)
+	if (OS.get_name() in ["Android","iOS"] and platform!=OS.get_name().to_lower()) or bundle!=FactoryPacks.BUNDLE or receipt.get("bundle")!=bundle:
 		note="invalid_purchase"
 		return
-	if not _commit(Commerce.receipt(app.profile,receipt)):
-		receipt_retries[receipt.id]=receipt
+	var pack=FactoryPacks.valid(receipt)
+	if not pack and (receipt.get("kind","legacy")!="legacy" or not Commerce.valid_receipt(receipt)):
+		note="invalid_purchase"
 		return
-	receipt_retries.erase(receipt.id)
-	note="owned" if Commerce.owns(app.profile) else "revoked"
-	# This is the only acknowledgement/finish call: the full profile is durable.
+	var key=FactoryPacks.identity(platform,receipt.id)
+	var result=FactoryPacks.deliver(app.profile,receipt) if pack else Commerce.receipt(app.profile,receipt)
+	if not result.ok:
+		note="invalid_purchase"
+		return
+	if not _commit(result) or not app.store.confirm_delivery(app.profile):
+		receipt_retries[key]=receipt
+		note="save_failed"
+		return
+	receipt_retries.erase(key)
+	if pack:
+		pending.erase(receipt.product)
+		note=result.event.status
+		for chip in get_tree().get_nodes_in_group("balances"):
+			chip.amount.text=str(app.profile.assists.wallet if chip.diamond else app.profile.economy.wallet)
+	else:
+		note="owned" if Commerce.owns(app.profile) else "revoked"
+	# Acknowledge only after the primary and recovery copy both verify.
 	if native!=null: native.finish(str(receipt.id))
+
+func _close_purchase(sku: String) -> void:
+	if purchase_busy and (sku.is_empty() or sku==active_sku):
+		purchase_busy=false
+		active_sku=""
+		_set_overlay(false)
 
 func _native_event(encoded: String) -> void:
 	var event=JSON.parse_string(encoded)
@@ -111,19 +152,37 @@ func _native_event(encoded: String) -> void:
 	if OS.is_debug_build(): print("PF_MOBILE:",JSON.stringify({"kind":event.get("kind",""),"status":status,"code":event.get("code"),"can_request_ads":event.get("can_request_ads"),"privacy_required":event.get("privacy_required")}))
 	match str(event.get("kind","")):
 		"store":
-			store_status=status
-			price=str(event.get("price",""))
+			store_queries+=1
+			query_result=str(event.get("query",""))
+			prices.clear()
+			if status=="ready" and event.get("prices") is Dictionary:
+				for sku in FactoryPacks.catalog():
+					var value=event.prices.get(sku)
+					if value is String and not value.strip_edges().is_empty(): prices[sku]=value
+			store_status="unavailable" if status=="ready" and prices.is_empty() else status
 		"receipt":
-			purchase_busy=false
-			_set_overlay(false)
-			if status=="verified" and event.get("receipt") is Dictionary: _save_receipt(event.receipt)
+			var receipt=event.get("receipt")
+			var expected=str(event.get("requested",""))
+			_close_purchase(expected if not expected.is_empty() else str(receipt.get("product","") if receipt is Dictionary else ""))
+			if status!="verified" or not receipt is Dictionary:
+				note="unverified"
+			elif not expected.is_empty() and receipt.get("product")!=expected:
+				note="invalid_purchase"
+			else: _save_receipt(receipt)
 		"purchase":
-			purchase_busy=status=="pending"
-			_set_overlay(false)
+			var sku=str(event.get("product",active_sku))
+			if status=="pending" and FactoryPacks.catalog().has(sku): pending[sku]=true
+			elif status=="cancelled": pending.erase(sku)
+			_close_purchase(sku)
 			note=status
 		"restore":
+			if event.get("pending") is Array:
+				pending.clear()
+				for sku in event.pending:
+					if FactoryPacks.catalog().has(sku): pending[sku]=true
+				if pending.is_empty() and note=="pending": note=""
 			if not receipt_retries.is_empty(): note="save_failed"
-			elif note=="restoring" or status!="complete": note="restore_unavailable" if status=="unavailable" else status
+			elif note=="restoring": note="restore_unavailable" if status=="unavailable" else status
 		"finish":
 			if status=="retry": note="finish_retry"
 		"consent": privacy_required=bool(event.get("privacy_required",false))

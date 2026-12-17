@@ -89,6 +89,7 @@ class DeliveryChecks(unittest.TestCase):
 
     def test_number(self):
         self.assertEqual(next_number([]), 1)
+        self.assertEqual(next_number(['1','2']), 3)
         self.assertEqual(next_number(['7', '16.1.2', '11']), 17)
         with self.assertRaises(ValueError):
             next_number(['2a'])
@@ -377,6 +378,8 @@ class InternalBetaChecks(unittest.TestCase):
     def test_protect_build_one(self):
         with self.assertRaises(ValueError):
             beta_api.configure(self.client,1,'old','old','sku',self.events.update)
+        with self.assertRaises(ValueError):
+            beta_api.configure(self.client,2,'other','old','sku',self.events.update)
         self.assertFalse(self.writes)
 
     def test_ambiguous_internal_does_not_post(self):

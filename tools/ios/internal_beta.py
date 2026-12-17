@@ -9,25 +9,18 @@ from connect import API
 
 NOTES = {
     'tr': (
-        "Kalıp bitince sağdaki kalıba geçişi ve dönüş açılarının korunmasını deneyin. "
-        "Menüde iki bakiyeyi, oyunda Elmas sayacını kontrol edin.\n"
-        "Fabrikada presi geliştirin ve önceki görünümle karşılaştırın. "
-        "Mağazada Jeton araçları ile Destekçi stillerine bakın. "
-        "Koleksiyondan oyuncağı sergileyin ve salona geçin.\n"
-        "Büyük yazıda ana işlemlere kaydırmadan ulaşabiliyor musunuz? "
-        "Genişleyen alt kontrolleri ve sade mola menüsünü deneyin. Yeniden başlatma artık molada.\n"
-        "200 bölümün yeni sıralı zorluğunu deneyin. İlk iki renkli kalıp 41. bölümde. "
-        "Güncellemede ilerlemeniz ve satın aldıklarınız korunmalı. Tarifi değişen yarım tahta yenilenir."
+        "35. bölümde Pres yükseltmesiyle boş tahtayı kontrol edin. Kesimden önce hedef halkası "
+        "görünmemeli. Yerleştirme önizlemesi, İpucu ve geri almayı deneyin.\n"
+        "Mağazanın Jeton ve Elmas sekmelerini inceleyin. Her sekmede üç paket var. "
+        "Mağaza fiyatı gelmezse satın alma kapalı kalmalı. TestFlight deneme alımlarında "
+        "bakiyeyi ve yeniden açılışı kontrol edin. Önceki kozmetikler Fabrika görünümlerinde."
     ),
     'en-US': (
-        "Finish a die and check that the next one is selected with its rotation intact. "
-        "Check both balances on Home and the Diamond counter during play.\n"
-        "Upgrade the press and compare the before and after views. Browse Coin tools and Supporter styles "
-        "in the shop. Display a toy from the collection and go to the gallery.\n"
-        "Can you reach the main actions without scrolling at large text size? Try the wider controls "
-        "and the simpler pause menu. Restart has moved to Pause.\n"
-        "Try the revised difficulty across 200 levels. The first two-color die appears in level 41. "
-        "Progress and purchases should carry over. An unfinished board resets if its recipe changed."
+        "Check level 35 with the upgraded press. No automatic target should appear before a cut. "
+        "Try placement previews, Hint and Undo.\n"
+        "Check the three packs on each of the Coins and Diamonds tabs. Buying should be disabled "
+        "without a store price. If sandbox purchases are available, check the balance after "
+        "relaunch. Previous cosmetics are under Factory looks."
     ),
 }
 
@@ -131,8 +124,8 @@ def assign_group(client, build_id, previous_id, save):
 
 
 def configure(client, number, build_id, previous_id, product, save):
-    if number<=1 or resource(build_id)==resource(previous_id):
-        raise ValueError('Refusing to modify Build 1')
+    if number<=2 or resource(build_id)==resource(previous_id):
+        raise ValueError('Refusing to modify Builds 1 or 2')
     save(internal_access_verified=False, beta_stage='product')
     check_product(client, product, save)
     # Keep the two independent post-upload operations observable even if

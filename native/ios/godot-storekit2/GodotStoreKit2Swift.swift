@@ -8,7 +8,9 @@ import StoreKit
 @MainActor @objc(PunchFactoryProxy) final class PunchFactoryProxy: NSObject, FullScreenContentDelegate {
     private var productID = ""
     @objc var callback: ((String) -> Void)?
-    private var product: Product?
+    private var packIDs: Set<String> = []
+    private var products: [String: Product] = [:]
+    private var querying = false
     private var transactions: [String: Transaction] = [:]
     private var updates: Task<Void, Never>?
     private var expectedBundle = ""
@@ -36,6 +38,7 @@ import StoreKit
         let data = configuration.data(using: .utf8) ?? Data()
         let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
         productID = config["product_id"] as? String ?? ""
+        packIDs = Set(config["pack_ids"] as? [String] ?? [])
         expectedBundle = config["ios_bundle"] as? String ?? ""
         adUnit = config["ios_rewarded_unit"] as? String ?? ""
         updates = Task { [weak self] in
@@ -81,18 +84,35 @@ import StoreKit
         }
     }
     @objc func reconcile() {
+        // Inventory reconciliation must work even when the price service is down.
         Task {
+            for await result in Transaction.unfinished { await accept(result) }
+            // Only the legacy non-consumable may be restored from finished history.
+            for await result in Transaction.all {
+                if case .verified(let transaction) = result,
+                   transaction.productID == productID, transaction.productType == .nonConsumable {
+                    await accept(result)
+                }
+            }
+            event("restore", "complete")
+        }
+        guard !querying else { return }
+        querying = true
+        Task {
+            defer { querying = false }
+            products.removeAll()
+            guard !expectedBundle.isEmpty, Bundle.main.bundleIdentifier == expectedBundle,
+                  packIDs.count == 6, !packIDs.contains(productID) else {
+                event("store", "verification_unavailable"); return
+            }
             do {
-                let matches = try await Product.products(for: [productID])
-                product = matches.first { $0.id == self.productID && $0.type == .nonConsumable && $0.price > 0 }
-                if let product {
-                    event("store", expectedBundle.isEmpty ? "verification_unavailable" : "ready", ["price": product.displayPrice])
-                } else { event("store", "unavailable") }
-                for await result in Transaction.unfinished { await accept(result) }
-                // Verified history includes revoked transactions; absence alone never revokes.
-                for await result in Transaction.all { await accept(result) }
-                event("restore", "complete")
-            } catch { event("store", "unavailable"); event("restore", "unavailable") }
+                for item in try await Product.products(for: Array(packIDs)) {
+                    if packIDs.contains(item.id), item.type == .consumable, item.price > 0,
+                       !item.displayPrice.isEmpty { products[item.id] = item }
+                }
+                event("store", products.isEmpty ? "unavailable" : "ready",
+                      ["prices": products.mapValues { $0.displayPrice }, "query": "returned"])
+            } catch { event("store", "unavailable", ["query": "failed"]) }
         }
     }
     @objc func restore() {
@@ -101,39 +121,52 @@ import StoreKit
             catch { event("restore", "unavailable") }
         }
     }
-    @objc func purchase() {
-        guard let product, !expectedBundle.isEmpty else { event("purchase", "unavailable"); return }
+    @objc func purchase(_ sku: String) {
+        let context = ["product": sku]
+        guard let product = products[sku], product.id == sku, packIDs.contains(sku) else {
+            event("purchase", "unavailable", context); return
+        }
         Task {
             do {
                 switch try await product.purchase() {
-                case .success(let result): await accept(result)
-                case .pending: event("purchase", "pending")
-                case .userCancelled: event("purchase", "cancelled")
-                @unknown default: event("purchase", "unavailable")
+                case .success(let result): await accept(result, requested: sku)
+                case .pending: event("purchase", "pending", context)
+                case .userCancelled: event("purchase", "cancelled", context)
+                @unknown default: event("purchase", "interrupted", context)
                 }
-            } catch { event("purchase", "unavailable") }
+            } catch is CancellationError { event("purchase", "interrupted", context) }
+              catch { event("purchase", "failed", context) }
         }
     }
-    private func accept(_ result: VerificationResult<Transaction>) async {
-        guard case .verified(let transaction) = result else { event("purchase", "invalid_purchase"); return }
-        guard transaction.productID == productID, transaction.productType == .nonConsumable else { return }
+    private func accept(_ result: VerificationResult<Transaction>, requested: String = "") async {
+        let context = ["product": requested]
+        guard case .verified(let transaction) = result else { event("purchase", "unverified", context); return }
+        let sku = transaction.productID
+        let pack = packIDs.contains(sku) && transaction.productType == .consumable
+        let legacy = sku == productID && transaction.productType == .nonConsumable
+        guard (pack || legacy), requested.isEmpty || (pack && requested == sku),
+              transaction.appBundleID == expectedBundle, transaction.purchasedQuantity == 1,
+              !pack || transaction.revocationDate == nil else {
+            event("purchase", "invalid_purchase", context); return
+        }
         do {
             guard case .verified(let app) = try await AppTransaction.shared,
                   !expectedBundle.isEmpty, app.bundleID == expectedBundle,
                   Bundle.main.bundleIdentifier == expectedBundle else {
-                event("purchase", "invalid_purchase"); return
+                event("purchase", "invalid_purchase", context); return
             }
             let id = String(transaction.id)
             transactions[id] = transaction
-            event("receipt", "verified", ["receipt": ["platform": "ios", "id": id,
-                "product": productID, "bundle": expectedBundle, "proof": result.jwsRepresentation,
-                "revoked": transaction.revocationDate != nil]])
-        } catch { event("purchase", "verification_unavailable") }
-        // Deliberately unfinished until GDScript has committed the entire profile.
+            let receipt: [String: Any] = ["platform": "ios", "id": id, "product": sku,
+                "bundle": expectedBundle, "proof": result.jwsRepresentation,
+                "kind": pack ? "consumable" : "legacy", "quantity": transaction.purchasedQuantity,
+                "revoked": transaction.revocationDate != nil]
+            event("receipt", "verified", ["receipt": receipt, "requested": requested])
+        } catch { event("purchase", "verification_unavailable", context) }
     }
     @objc func finish(_ id: String) {
-        guard let transaction = transactions[id] else { return }
-        Task { await transaction.finish(); transactions.removeValue(forKey: id); event("finish", "complete") }
+        guard let transaction = transactions.removeValue(forKey: id) else { return }
+        Task { await transaction.finish(); event("finish", "complete") }
     }
     @objc func loadRewarded() {
         guard !loading, !showing, rewarded == nil else { return }

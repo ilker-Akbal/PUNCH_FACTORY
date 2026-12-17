@@ -80,10 +80,10 @@ class Connect:
 
     def prior_release(self):
         self.verify_existing()
-        rows = list(self.list("builds", {"filter[app]":self.config["app_id"], "filter[version]":"1",
+        rows = list(self.list("builds", {"filter[app]":self.config["app_id"], "filter[version]":"2",
             "filter[preReleaseVersion.version]":self.config["version"], "filter[preReleaseVersion.platform]":"IOS"}))
-        if len(rows)!=1 or rows[0]["attributes"]["version"]!="1" or rows[0]["attributes"]["processingState"]!="VALID":
-            raise RuntimeError("Existing VALID build 1 was not confirmed")
+        if len(rows)!=1 or rows[0]["attributes"]["version"]!="2" or rows[0]["attributes"]["processingState"]!="VALID":
+            raise RuntimeError("Existing VALID build 2 was not confirmed")
         return rows[0]["id"]
 
     def first_unused(self):

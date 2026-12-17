@@ -12,7 +12,7 @@ class Provider extends RefCounted:
 		assert(C.owns(SaveStore.new(app.store.path).load_profile(app.levels)))
 		finishes.append(id)
 	func show_rewarded(id: String) -> void: shows.append(id)
-	func purchase() -> void: purchases+=1
+	func purchase(_sku: String) -> void: purchases+=1
 	func reconcile() -> void: pass
 	func restore() -> void: pass
 	func load_rewarded() -> void: pass
@@ -40,8 +40,10 @@ func run() -> void:
 	for status in ["pending","cancelled","invalid_purchase","verification_unavailable","unavailable"]:
 		mobile._native_event(JSON.stringify({"kind":"purchase","status":status}))
 		expect(app.profile==before and provider.finishes.is_empty(),"No grant/finish for "+status)
-	mobile.store_status="ready";mobile.price="STORE FIXTURE PRICE";mobile.purchase_busy=false
-	mobile.purchase();mobile.purchase()
+	var sku=FactoryPacks.catalog().keys()[0]
+	mobile.store_status="ready";mobile.prices[sku]="STORE FIXTURE PRICE";mobile.purchase_busy=false
+	mobile.purchase(sku);mobile.purchase(sku)
+	mobile._native_event(JSON.stringify({"kind":"purchase","status":"cancelled"}))
 	expect(provider.purchases==1,"Double-tap purchase starts one provider flow")
 	var receipt={"platform":"android","id":"verified-ui-provider-01","product":C.product_id(),"bundle":"com.ilkerakbal.punchfactory","proof":"AUTOMATIC_PROVIDER_NOT_REAL_SANDBOX","revoked":false}
 	app.store.fail=true
@@ -92,14 +94,15 @@ func run() -> void:
 	mobile._native_event(JSON.stringify({"kind":"ad","status":"earned","id":id}))
 	expect(app.profile.economy.wallet==wallet+50,"Late earned/duplicate callbacks grant exactly once")
 	# These provider fixtures live only in tools/, excluded from every player export.
-	mobile.native=null;mobile.price="";mobile.store_status="unavailable";mobile.note=""
+	mobile.native=null;mobile.prices.clear();mobile.store_status="unavailable";mobile.note=""
 	for language in ["tr","en"]:
 		for large in [false,true]:
 			app.profile.settings.merge({"language":language,"text_size":"large" if large else "normal","high_contrast":large,"sound":false,"haptics":false},true)
 			app._apply_settings()
 			for owned in [false,true]:
 				app.profile.commerce.receipts={"android:"+receipt.id:receipt} if owned else {}
-				app.show_shop(true)
+				app.show_factory()
+				app.page.get_child(0)._tab("supporter")
 				await process_frame;await process_frame
 				var controls=[];FactoryLayout.collect(app.page,controls)
 				for c in controls:

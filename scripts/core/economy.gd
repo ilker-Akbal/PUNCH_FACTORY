@@ -103,7 +103,8 @@ static func migrate(completed: Array, levels: Array) -> Dictionary:
 	result.seen.migration_notice = false
 	return result
 
-static func validate(economy: Dictionary, completed: Array, levels: Array) -> bool:
+static func validate(economy: Dictionary, completed: Array, levels: Array, purchased: int=0) -> bool:
+	if purchased<0: return false
 	# A wallet, collection or entitlement is never repaired from another save.
 	# Reject an incoherent snapshot as a whole so SaveStore can use its backup.
 	var valid_ids := completed_ids(completed, levels)
@@ -174,7 +175,7 @@ static func validate(economy: Dictionary, completed: Array, levels: Array) -> bo
 		if not key is String or not eligible.has(key): return false
 		earned+=int(eligible[key])
 		eligible.erase(key)
-	if not _integer(economy.get("wallet")) or int(economy.wallet) < 0 or int(economy.wallet) != earned - spent: return false
+	if not _integer(economy.get("wallet")) or int(economy.wallet) < 0 or int(economy.wallet) != earned + purchased - spent: return false
 	if not _integer(economy.get("migration_version")) or int(economy.migration_version) != 1: return false
 	var legacy = economy.get("legacy_grant")
 	if not _integer(legacy) or int(legacy) < 0 or int(legacy) > campaign_earned or int(legacy) % int(catalog().first_completion_reward) != 0: return false
@@ -355,7 +356,7 @@ static func command(profile: Dictionary, action: Dictionary, levels: Array) -> D
 	return _success(profile, result, event)
 
 static func _valid_profile(profile: Dictionary, levels: Array) -> bool:
-	return profile.get("economy") is Dictionary and profile.get("completed") is Array and validate(profile.economy, profile.completed, levels)
+	return profile.get("economy") is Dictionary and profile.get("completed") is Array and validate(profile.economy, profile.completed, levels,FactoryPacks.total(profile,"coins"))
 
 static func _success(before: Dictionary, after: Dictionary, event: Dictionary) -> Dictionary:
 	return {"ok":true,"changed":before != after,"profile":after,"event":event,"error":""}

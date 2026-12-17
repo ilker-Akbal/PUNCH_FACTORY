@@ -64,8 +64,8 @@
     "en": "Earn 100 Coins per new clear or daily set. Buy each tier once. Choose 0 to switch off or reuse any owned tier for free. Marks do not guarantee a solution."
   },
   "tool_catalog_assembly": {
-    "tr": "Kampanya · Halka konumu, sayı seçenekleri, ışık dönüşü gösterir.",
-    "en": "Campaign · Rings mark spots, numbers count them, lights check turns."
+    "tr": "Pres izi, konum sayısı ve dönüş ışıkları.",
+    "en": "Press finishes, position counts and rotation lights."
   },
   "tool_catalog_showroom": {
     "tr": "Vitrin, kaide ve ışıklar salonda ve koleksiyonda görünür.",
@@ -136,8 +136,8 @@
     "en": "Active · %d"
   },
   "benefit_press": {
-    "tr": "Kampanyada bu açıya uyan en fazla %d konumu halkayla işaretler.",
-    "en": "Marks up to %d valid spots at this angle in campaign."
+    "tr": "Kesimde %d. kademe pres izi bırakır.",
+    "en": "Adds a tier %d stamp when cutting."
   },
   "benefit_material_rack": {
     "tr": "Kampanyada ilk %d kartta uygun konum sayısını gösterir.",
@@ -248,8 +248,8 @@
     "en": "Price unavailable"
   },
   "shop_unavailable": {
-    "tr": "Mağazaya ulaşılamıyor.",
-    "en": "Store unavailable."
+    "tr": "Ürünler yüklenemedi.",
+    "en": "Products could not be loaded."
   },
   "shop_restore_unavailable": {
     "tr": "Geri yüklenemedi. Hakların korunuyor.",
@@ -354,5 +354,77 @@
   "shop_invalid_purchase": {
     "tr": "Alım doğrulanamadı. Hak verilmedi.",
     "en": "Unverified purchase. No items granted."
+  },
+  "diamonds_tab": {
+    "tr": "Elmaslar",
+    "en": "Diamonds"
+  },
+  "pack_coins": {
+    "tr": "Jeton",
+    "en": "Coins"
+  },
+  "pack_diamonds": {
+    "tr": "Elmas",
+    "en": "Diamonds"
+  },
+  "pack_buy": {
+    "tr": "Satın al",
+    "en": "Buy"
+  },
+  "pack_loading": {
+    "tr": "Yükleniyor…",
+    "en": "Loading…"
+  },
+  "pack_missing": {
+    "tr": "Ürün yüklenemedi.",
+    "en": "Product unavailable."
+  },
+  "pack_pending": {
+    "tr": "Bekliyor",
+    "en": "Pending"
+  },
+  "pack_refresh": {
+    "tr": "Yenile",
+    "en": "Refresh"
+  },
+  "pack_device": {
+    "tr": "Paketler bu cihazın kaydına eklenir.",
+    "en": "Packs are added to this device’s save."
+  },
+  "shop_legacy": {
+    "tr": "Eski Destekçi Paketini geri yükleyebilirsin.",
+    "en": "You can restore your previous Supporter Pack."
+  },
+  "shop_credited": {
+    "tr": "Paket bakiyene eklendi.",
+    "en": "Pack added to your balance."
+  },
+  "shop_ready": {
+    "tr": "Fiyatları cihazın mağazası belirler.",
+    "en": "Prices are supplied by your store."
+  },
+  "shop_pending": {
+    "tr": "Mağaza onayı bekleniyor.",
+    "en": "Awaiting store approval."
+  },
+  "shop_purchase_starting": {
+    "tr": "Ödeme ekranı açılıyor…",
+    "en": "Opening checkout…"
+  },
+  "shop_interrupted": {
+    "tr": "İşlem kesildi. Mağazayı yenile.",
+    "en": "Purchase interrupted. Refresh the store."
+  },
+  "shop_already_processed": {
+    "tr": "Bu işlem daha önce kaydedildi.",
+    "en": "Already added to your balance."
+  },
+  "shop_unverified": {
+    "tr": "İşlem doğrulanamadı.",
+    "en": "Could not verify the purchase."
+  },
+  "shop_loading": {
+    "tr": "Paketler yükleniyor…",
+    "en": "Loading packs…"
   }
 }

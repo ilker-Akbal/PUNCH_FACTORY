@@ -17,11 +17,14 @@ import java.security.*;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.*;
 
-/** Real SDK boundary. No fake grants, auto-finish, consumables, or ad timers. */
+/** Real SDK boundary. GDScript authorizes settlement only after verified durable delivery. */
 public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUpdatedListener {
     private String PRODUCT="";
     private BillingClient billing;
-    private ProductDetails product;
+    private final Set<String> packs=new LinkedHashSet<>();
+    private final Map<String,ProductDetails> offers=new HashMap<>();
+    private final Set<String> settling=new HashSet<>();
+    private String requested="";
     private final Map<String,Purchase> verified=new HashMap<>();
     private String publicKey="", adUnit="";
     private ConsentInformation consent;
@@ -45,6 +48,8 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         try {
             JSONObject c=new JSONObject(configuration);
             PRODUCT=c.getString("product_id");
+            JSONArray ids=c.getJSONArray("pack_ids");
+            for(int i=0;i<ids.length();i++) packs.add(ids.getString(i));
             publicKey=c.optString("play_public_key"); adUnit=c.optString("rewarded_unit");
             billing=BillingClient.newBuilder(getActivity()).setListener(this)
                 .enablePendingPurchases(PendingPurchasesParams.newBuilder().enableOneTimeProducts().build())
@@ -90,62 +95,106 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         UserMessagingPlatform.showPrivacyOptionsForm(getActivity(),error->{ event("overlay","closed"); consentResult(error); });
     }); }
     @UsedByGodot public void reconcile() { ui(()-> {
-        if(billing==null || !billing.isReady()) { event("store","unavailable"); return; }
-        QueryProductDetailsParams.Product p=QueryProductDetailsParams.Product.newBuilder().setProductId(PRODUCT).setProductType(BillingClient.ProductType.INAPP).build();
-        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(Collections.singletonList(p)).build(),(result,details)-> {
-            product=null;
+        if(billing==null || packs.size()!=6 || packs.contains(PRODUCT)) { event("store","unavailable"); return; }
+        List<QueryProductDetailsParams.Product> query=new ArrayList<>();
+        for(String id:packs) query.add(QueryProductDetailsParams.Product.newBuilder()
+            .setProductId(id).setProductType(BillingClient.ProductType.INAPP).build());
+        billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(query).build(),(result,details)->ui(()-> {
+            offers.clear();
+            Map<String,String> prices=new HashMap<>();
             if(result.getResponseCode()==BillingClient.BillingResponseCode.OK) {
-                for(ProductDetails d:details.getProductDetailsList()) if(PRODUCT.equals(d.getProductId())) product=d;
+                for(ProductDetails d:details.getProductDetailsList()) {
+                    if(!packs.contains(d.getProductId()) || !BillingClient.ProductType.INAPP.equals(d.getProductType())) continue;
+                    List<ProductDetails.OneTimePurchaseOfferDetails> list=d.getOneTimePurchaseOfferDetailsList();
+                    if(list==null || list.isEmpty() || list.get(0).getPriceAmountMicros()<=0 || list.get(0).getFormattedPrice().isEmpty()) continue;
+                    offers.put(d.getProductId(),d);
+                    prices.put(d.getProductId(),list.get(0).getFormattedPrice());
+                }
             }
-            if(product==null || product.getOneTimePurchaseOfferDetailsList()==null || product.getOneTimePurchaseOfferDetailsList().isEmpty()) {
-                event("store","unavailable","code",result.getResponseCode()); return;
-            }
-            event("store",publicKey.isEmpty()?"verification_unavailable":"ready",
-                "price",product.getOneTimePurchaseOfferDetailsList().get(0).getFormattedPrice());
-        });
-        billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(r,purchases)-> {
+            event("store",offers.isEmpty()?"unavailable":publicKey.isEmpty()?"verification_unavailable":"ready",
+                "prices",new JSONObject(prices),"code",result.getResponseCode());
+        }));
+        billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(r,purchases)->ui(()-> {
             if(r.getResponseCode()!=BillingClient.BillingResponseCode.OK) { event("restore","unavailable","code",r.getResponseCode()); return; }
-            for(Purchase owned:purchases) accept(owned);
-            // Empty inventory is not a signed refund or permission to erase cached rights.
-            event("restore",purchases.isEmpty()?"no_current_purchases":"complete");
-        });
+            JSONArray waiting=new JSONArray();
+            for(Purchase owned:purchases) {
+                if(owned.getPurchaseState()==Purchase.PurchaseState.PENDING && owned.getProducts().size()==1)
+                    waiting.put(owned.getProducts().get(0));
+                accept(owned,"");
+            }
+            event("restore",purchases.isEmpty()?"no_current_purchases":"complete","pending",waiting);
+        }));
     }); }
     @UsedByGodot public void restore() { reconcile(); }
-    @UsedByGodot public void purchase() { ui(()-> {
-        if(billing==null || !billing.isReady() || product==null || publicKey.isEmpty()) { event("purchase","unavailable"); return; }
+    @UsedByGodot public void purchase(String sku) { ui(()-> {
+        ProductDetails product=offers.get(sku);
+        if(billing==null || !billing.isReady() || product==null || publicKey.isEmpty() || !requested.isEmpty()) {
+            event("purchase","unavailable","product",sku); return;
+        }
         ProductDetails.OneTimePurchaseOfferDetails offer=product.getOneTimePurchaseOfferDetailsList().get(0);
-        BillingFlowParams.ProductDetailsParams p=BillingFlowParams.ProductDetailsParams.newBuilder().setProductDetails(product).setOfferToken(offer.getOfferToken()).build();
+        BillingFlowParams.ProductDetailsParams p=BillingFlowParams.ProductDetailsParams.newBuilder()
+            .setProductDetails(product).setOfferToken(offer.getOfferToken()).build();
+        requested=sku;
         BillingResult r=billing.launchBillingFlow(getActivity(),BillingFlowParams.newBuilder().setProductDetailsParamsList(Collections.singletonList(p)).build());
-        if(r.getResponseCode()!=BillingClient.BillingResponseCode.OK) event("purchase","unavailable","code",r.getResponseCode());
+        if(r.getResponseCode()!=BillingClient.BillingResponseCode.OK) {
+            requested="";
+            event("purchase","failed","product",sku,"code",r.getResponseCode());
+            if(r.getResponseCode()==BillingClient.BillingResponseCode.ITEM_ALREADY_OWNED) reconcile();
+        }
     }); }
     @Override public void onPurchasesUpdated(@NonNull BillingResult r,List<Purchase> purchases) {
-        if(r.getResponseCode()==BillingClient.BillingResponseCode.OK && purchases!=null) { for(Purchase p:purchases) accept(p); }
-        else event("purchase",r.getResponseCode()==BillingClient.BillingResponseCode.USER_CANCELED?"cancelled":"unavailable","code",r.getResponseCode());
+        ui(()-> {
+            String sku=requested; requested="";
+            int code=r.getResponseCode();
+            if(code==BillingClient.BillingResponseCode.OK && purchases!=null && !purchases.isEmpty()) {
+                for(Purchase p:purchases) accept(p,sku);
+            } else event("purchase",code==BillingClient.BillingResponseCode.USER_CANCELED?"cancelled":
+                code==BillingClient.BillingResponseCode.SERVICE_DISCONNECTED?"interrupted":"failed","product",sku,"code",code);
+        });
     }
-    private void accept(Purchase p) {
-        if(!p.getProducts().contains(PRODUCT)) return;
-        if(p.getPurchaseState()==Purchase.PurchaseState.PENDING) { event("purchase","pending"); return; }
-        if(p.getPurchaseState()!=Purchase.PurchaseState.PURCHASED) return;
+    private void accept(Purchase p,String expected) {
+        String sku=p.getProducts().size()==1?p.getProducts().get(0):"";
+        boolean pack=packs.contains(sku);
+        if((!pack && !PRODUCT.equals(sku)) || (!expected.isEmpty() && !sku.equals(expected)) ||
+            !getActivity().getPackageName().equals(p.getPackageName()) || p.getQuantity()!=1) {
+            event("purchase","invalid_purchase","product",expected); return;
+        }
+        if(p.getPurchaseState()==Purchase.PurchaseState.PENDING) { event("purchase","pending","product",sku); return; }
+        if(p.getPurchaseState()!=Purchase.PurchaseState.PURCHASED) { event("purchase","interrupted","product",sku); return; }
         try {
-            if(publicKey.isEmpty()) { event("purchase","verification_unavailable"); return; }
+            if(publicKey.isEmpty()) { event("purchase","verification_unavailable","product",sku); return; }
             PublicKey key=KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.decode(publicKey,Base64.DEFAULT)));
             Signature check=Signature.getInstance("SHA1withRSA"); check.initVerify(key);
             check.update(p.getOriginalJson().getBytes(StandardCharsets.UTF_8));
-            if(!check.verify(Base64.decode(p.getSignature(),Base64.DEFAULT)) || !getActivity().getPackageName().equals(p.getPackageName()) || p.getQuantity()!=1 || p.getProducts().size()!=1 || p.getPurchaseToken().isEmpty()) {
-                event("purchase","invalid_purchase"); return;
+            if(!check.verify(Base64.decode(p.getSignature(),Base64.DEFAULT)) || p.getPurchaseToken().isEmpty()) {
+                event("purchase","unverified","product",sku); return;
             }
             verified.put(p.getPurchaseToken(),p);
             JSONObject proof=new JSONObject().put("data",p.getOriginalJson()).put("signature",p.getSignature());
-            JSONObject receipt=new JSONObject().put("platform","android").put("id",p.getPurchaseToken()).put("product",PRODUCT)
+            JSONObject receipt=new JSONObject().put("platform","android").put("id",p.getPurchaseToken()).put("product",sku)
+                .put("kind",pack?"consumable":"legacy").put("quantity",1)
                 .put("bundle",p.getPackageName()).put("proof",proof.toString()).put("revoked",false);
-            event("receipt","verified","receipt",receipt);
-        } catch(Exception e) { event("purchase","invalid_purchase"); }
+            event("receipt","verified","receipt",receipt,"requested",expected);
+        } catch(Exception e) { event("purchase","unverified","product",sku); }
+    }
+    private void settled(String id,BillingResult result) {
+        ui(()-> {
+            settling.remove(id);
+            boolean success=result.getResponseCode()==BillingClient.BillingResponseCode.OK;
+            if(success) verified.remove(id);
+            event("finish",success?"complete":"retry","code",result.getResponseCode());
+        });
     }
     @UsedByGodot public void finish(String id) { ui(()-> {
-        Purchase p=verified.get(id); if(p==null || billing==null) return;
-        if(p.isAcknowledged()) { event("finish","complete"); return; }
-        billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(id).build(),r->
-            event("finish",r.getResponseCode()==BillingClient.BillingResponseCode.OK?"complete":"retry","code",r.getResponseCode()));
+        Purchase p=verified.get(id);
+        if(p==null || billing==null || !settling.add(id)) return;
+        if(packs.contains(p.getProducts().get(0))) {
+            billing.consumeAsync(ConsumeParams.newBuilder().setPurchaseToken(id).build(),(r,token)->settled(id,r));
+        } else if(!p.isAcknowledged()) {
+            billing.acknowledgePurchase(AcknowledgePurchaseParams.newBuilder().setPurchaseToken(id).build(),r->settled(id,r));
+        } else {
+            verified.remove(id); settling.remove(id); event("finish","complete");
+        }
     }); }
     @UsedByGodot public void load_rewarded() { ui(()-> {
         if(adLoading || adShowing || rewarded!=null) return;
