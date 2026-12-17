@@ -312,7 +312,7 @@ class InternalBetaChecks(unittest.TestCase):
         self.assigned = [{'id':'old'}]
         self.testers = [{'id':'fixture'}]
         self.writes = []
-        self.locales = {'tr-TR':{'id':'tr','attributes':{'locale':'tr-TR','whatsNew':'old text'}}}
+        self.locales = {'tr':{'id':'tr','attributes':{'locale':'tr','whatsNew':'old text'}}}
         self.client.list = self.rows
 
     def rows(self, route, params):
@@ -329,10 +329,11 @@ class InternalBetaChecks(unittest.TestCase):
             self.assigned.extend(data)
         elif method=='POST':
             self.assertEqual(data['relationships']['build']['data']['id'],'new')
+            self.assertIn(data['attributes']['locale'], ('tr', 'en-US'))
             self.locales[data['attributes']['locale']]=data
         else:
             self.assertEqual(route,'betaBuildLocalizations/tr')
-            self.locales['tr-TR']['attributes'].update(data['attributes'])
+            self.locales['tr']['attributes'].update(data['attributes'])
 
     def run_beta(self):
         with patch.object(beta_api,'write',side_effect=self.write), patch('internal_beta.time.sleep'):
@@ -342,10 +343,20 @@ class InternalBetaChecks(unittest.TestCase):
         self.run_beta()
         self.assertTrue(self.events['internal_access_verified'])
         self.assertEqual(self.events['supporter_product'],'MISSING')
-        self.assertEqual(self.events['what_to_test'],['tr-TR','en-US'])
+        self.assertEqual(self.events['what_to_test'],['tr','en-US'])
         self.assertEqual(len(self.writes),3)
         self.run_beta()
         self.assertEqual(len(self.writes),3)
+
+    def test_empty_build_uses_apple_beta_locales(self):
+        # App Store Connect BetaBuildLocalization uses tr, unlike an OS locale.
+        self.locales.clear()
+        with patch.object(beta_api, 'write', side_effect=self.write):
+            beta_api.what_to_test(self.client, 'new', self.events.update)
+            self.assertEqual(set(self.locales), {'tr', 'en-US'})
+            self.assertEqual(len(self.writes), 2)
+            beta_api.what_to_test(self.client, 'new', self.events.update)
+            self.assertEqual(len(self.writes), 2)
 
     def test_auto_does_not_change_group(self):
         self.groups[1]['attributes']['hasAccessToAllBuilds']=True

@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 from connect import API
 
 NOTES = {
-    'tr-TR': (
+    'tr': (
         "Kalıp bitince sağdaki kalıba geçişi ve dönüş açılarının korunmasını deneyin. "
         "Menüde iki bakiyeyi, oyunda Elmas sayacını kontrol edin.\n"
         "Fabrikada presi geliştirin ve önceki görünümle karşılaştırın. "
