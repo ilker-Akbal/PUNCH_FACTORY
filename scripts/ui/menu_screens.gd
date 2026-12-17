@@ -58,7 +58,6 @@ static func levels(app: Control) -> void:
 static func settings(app: Control,source: String) -> void:
 	app.button(app.t("back"),Rect2(36,16,160,108),app.return_settings)
 	app.text_at(app.t("settings"),Rect2(218,16,280,108),32,FactoryPalette.INK,true)
-	app.button(app.t("more"),Rect2(514,16,170,108),func(): more(app,source))
 	var rows=["language","text_size","high_contrast","reduced_motion","effects","sound","music_volume","sfx_volume","haptics"]
 	for i in rows.size():
 		var key: String=rows[i]
@@ -68,22 +67,38 @@ static func settings(app: Control,source: String) -> void:
 		elif key in ["music_volume","sfx_volume"]: value="%d %%"%roundi(float(app.profile.settings[key])*100)
 		app.button(value,Rect2(380,155+i*123,304,108),func(): app.toggle_setting(key,source))
 
-static func more(app,source: String) -> void:
-	app.settings_source=source
-	app._new_page("settings")
-	app.button(app.t("back"),Rect2(36,16,174,108),func(): app.show_shop() if source=="shop" else app.show_settings(source))
-	title(app,app.t("more"))
-	app.text_at(app.t("settings_note"),Rect2(52,244,616,164),24,FactoryPalette.MUTED,true)
+	var y=1284
 	if source=="home":
-		app.button(app.t("tutorial_replay"),Rect2(48,434,624,108),func(): app.start_level(1),true)
-		app.text_at(app.t("tutorial_note"),Rect2(48,566,624,134),24,FactoryPalette.MUTED,true)
+		app.button(app.t("tutorial_replay"),Rect2(44,y,632,110),func(): app.start_level(1))
+		app.text_at(app.t("tutorial_note"),Rect2(44,y+120,632,136),23,FactoryPalette.MUTED,true)
+		y+=270
 	if app.mobile.privacy_required:
-		app.button(app.t("privacy_options"),Rect2(48,758,624,108),app.mobile.privacy_options)
+		app.button(app.t("privacy_options"),Rect2(44,y,632,110),app.mobile.privacy_options)
+		y+=128
 	var policy=str(app.mobile.config.get("privacy_url",""))
 	if policy.begins_with("https://"):
-		app.button(app.t("privacy_policy"),Rect2(48,892,624,108),func(): OS.shell_open(policy))
-	else: app.text_at(app.t("privacy_pending"),Rect2(48,892,624,140),24,FactoryPalette.MUTED,true)
-	app.text_at(str(ProjectSettings.get_setting("application/config/version")),Rect2(44,1150,632,64),24,FactoryPalette.MUTED,true)
+		app.button(app.t("privacy_policy"),Rect2(44,y,632,110),func(): OS.shell_open(policy))
+		y+=128
+	var email=str(app.mobile.config.get("support_email",""))
+	if "@" in email and not "\n" in email:
+		app.button(app.t("contact_b4"),Rect2(44,y,632,110),func(): OS.shell_open("mailto:"+email))
+		y+=128
+	app.button(app.t("license_b4"),Rect2(44,y,632,110),func(): licenses(app,source))
+	app.text_at("PUNCH FACTORY   "+str(ProjectSettings.get_setting("application/config/version")),Rect2(40,y+132,640,74),24,FactoryPalette.MUTED,true)
+
+static func licenses(app,source: String) -> void:
+	app._new_page("licenses")
+	app.button(app.t("back"),Rect2(36,16,162,110),func(): app.show_settings(source))
+	app.text_at(app.t("license_b4"),Rect2(218,16,448,108),32,FactoryPalette.INK,true)
+	var notices=RichTextLabel.new()
+	notices.position=Vector2(42,154)
+	notices.size=Vector2(636,1080)
+	notices.add_theme_color_override("default_color",FactoryPalette.INK)
+	notices.add_theme_font_size_override("normal_font_size",roundi(22*FactoryPalette.text_scale))
+	notices.text=Engine.get_license_text()
+	for path in ["res://assets/THIRD_PARTY_NOTICES.txt","res://assets/MOBILE_NOTICES.txt"]:
+		notices.text+="\n\n"+FileAccess.get_file_as_string(path)
+	app.page.add_child(notices)
 
 static func pause(app: Control) -> void:
 	title(app,app.t("paused"),app.t("level",[app.session.level.id]))
@@ -109,13 +124,63 @@ static func result(app: Control) -> void:
 	if gems>0: reward+="   ·   "+app.t("reward_diamonds",[gems])
 	app.text_at(reward,Rect2(36,598,648,82),27,FactoryPalette.INK,true)
 	var last=int(app.session.level.id)==app.levels.size()
-	var note=app.t(str(app.find_product(str(app.session.level.product)).name_key))
-	if FactoryEconomy.campaign_complete(app.profile.completed,app.levels): note=app.t("campaign_complete",[app.levels.size()])
-	elif event.get("first_reward",false): note=app.t("first_tool")
-	elif not str(event.get("new_product","")).is_empty(): note=app.t("new_collection_product")
-	app.text_at(note,Rect2(42,686,636,90),24,FactoryPalette.MUTED,true)
-	app.button(app.t("levels" if last else "next"),Rect2(36,798,648,134),app.show_levels if last else func(): app.start_level(int(app.session.level.id)+1),true)
-	app.button(app.t("go_factory"),Rect2(36,958,316,116),func(): app.show_factory())
-	app.button(app.t("modes" if last else "product_collection"),Rect2(368,958,316,116),app.show_modes if last else app.view_new_product)
-	app.button(app.t("replay"),Rect2(36,1100,316,116),app.restart_level)
-	app.button(app.t("home"),Rect2(368,1100,316,116),app.show_home)
+	var full=FactoryEconomy.campaign_complete(app.profile.completed,app.levels)
+	var note=app.t("campaign_complete",[app.levels.size()]) if full else app.t(str(app.find_product(str(app.session.level.product)).name_key))
+	var shipment=event.get("shipment","")
+	if event.get("first_completion",false):
+		note=app.t("box_earned",[event.boxes-1,event.boxes])
+		if not shipment.is_empty(): note+="   ·   +1 "+app.t(shipment)
+		if full: note+="\n"+app.t("boxes_done")
+	elif full: note+="\n"+app.t("boxes_done")
+	app.text_at(note,Rect2(32,676,656,110),26,FactoryPalette.INK,true)
+	if not shipment.is_empty(): conveyor(app,app.page,Vector2(36,794),5,str(app.session.level.product),true)
+	if event.get("machine_bonus",0)>0:
+		app.text_at(app.t("bonus_b4",[event.machine_bonus]),Rect2(40,920,640,54),22,FactoryPalette.INK,true)
+	app.button(app.t("levels" if last else "next"),Rect2(36,984,648,124),app.show_levels if last else func(): app.start_level(int(app.session.level.id)+1),true)
+	app.button(app.t("replay"),Rect2(36,1128,316,112),app.restart_level)
+	app.button(app.t("home"),Rect2(368,1128,316,112),app.show_home)
+
+static func conveyor(app,parent,origin: Vector2,boxes: int,product: String,departing: bool) -> void:
+	var line=Control.new()
+	line.position=origin
+	line.size=Vector2(648,130)
+	line.clip_contents=true
+	line.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	parent.add_child(line)
+	var ink=FactoryPalette.INK
+	var honey=Color("ffcc69")
+	line.draw.connect(func():
+		line.draw_style_box(FactoryPalette.box(ink,16),Rect2(6,94,422,30))
+		for i in 15:
+			line.draw_circle(Vector2(22+27*i,109),8,Color("80b8b3"))
+		for i in 5:
+			var x=22+79*i
+			line.draw_style_box(FactoryPalette.box(honey if i<boxes else Color("fff4d9"),7,ink,3),Rect2(x,42,64,52))
+			if i<boxes:
+				line.draw_rect(Rect2(x+24,44,16,23),Color("e78648"))
+				line.draw_rect(Rect2(x+7,69,21,13),Color.WHITE)
+			else: line.draw_circle(Vector2(x+32,68),6,Color("bcaa87")))
+	if boxes<5:
+		var toy=app.make_product(product,Vector2(22+79*boxes,3),.245,true)
+		line.add_child(toy)
+		if not FactoryPalette.reduced_motion:
+			var tween=line.create_tween().set_loops()
+			tween.tween_property(toy,"position:y",17.0,.9).set_trans(Tween.TRANS_SINE)
+			tween.tween_property(toy,"position:y",3.0,.9).set_trans(Tween.TRANS_SINE)
+	var truck=Node2D.new()
+	truck.position=Vector2(444,0)
+	line.add_child(truck)
+	truck.draw.connect(func():
+		truck.draw_style_box(FactoryPalette.box(Color("ef8269"),14,ink,4),Rect2(105,32,80,66))
+		truck.draw_style_box(FactoryPalette.box(Color("def8f9"),6,ink,3),Rect2(135,40,40,29))
+		truck.draw_style_box(FactoryPalette.box(Color("36aa98"),12,ink,4),Rect2(2,6,118,90))
+		truck.draw_style_box(FactoryPalette.box(honey,5,ink,3),Rect2(36,28,50,46))
+		truck.draw_rect(Rect2(54,30,14,21),Color.WHITE)
+		truck.draw_rect(Rect2(178,74,11,14),honey)
+		for x in [39,149]:
+			truck.draw_circle(Vector2(x,98),24,ink,true,-1,true)
+			truck.draw_circle(Vector2(x,98),11,Color.WHITE,true,-1,true))
+	if departing and not FactoryPalette.reduced_motion:
+		var exit=line.create_tween()
+		exit.tween_interval(.48)
+		exit.tween_property(truck,"position:x",660.0,1.05).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)

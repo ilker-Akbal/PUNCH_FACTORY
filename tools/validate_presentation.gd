@@ -133,9 +133,8 @@ func run() -> void:
 	root.size=Vector2i(720,1280)
 	app.size=Vector2(720,1280)
 	app._layout()
-	FactoryGuide.acknowledge(app,{"room":"assembly"})
 	for origin in ["blank","button","room"]:
-		app.show_factory("assembly")
+		app.show_customize("assembly")
 		await process_frame
 		await process_frame
 		var factory: FactoryFactoryScreen=app.page.get_child(0)
@@ -143,7 +142,8 @@ func run() -> void:
 		var start=Vector2(680,900)
 		var activations=[0]
 		if origin=="button":
-			var child=factory.purchase_button
+			factory._tab("skins")
+			var child=factory.appearance_buttons[0]
 			child.activated.connect(func(): activations[0]+=1)
 			start=child.get_global_transform_with_canvas()*(child.size*.5)
 		elif origin=="room":

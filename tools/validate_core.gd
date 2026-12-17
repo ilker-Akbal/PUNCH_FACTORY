@@ -17,12 +17,12 @@ func _initialize() -> void:
 	validate_legacy(levels)
 	validate_solutions(levels)
 	var report := {"result":"PASS" if failures.is_empty() else "FAIL","levels_completed":completed_levels,
-		"levels_expected":200,"legacy_levels_preserved":legacy_levels,"trap_paths_and_recoveries":verified_traps,
+		"levels_expected":300,"legacy_levels_preserved":legacy_levels,"trap_paths_and_recoveries":verified_traps,
 		"checks":checks,"failures":failures,"engine":Engine.get_version_info().string,
 		"scope":"Production rules, all recorded solutions and pre-change v0.1.0 state/legal-move oracles"}
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/test-results"))
 	FileAccess.open("res://build/test-results/core.json",FileAccess.WRITE).store_string(JSON.stringify(report,"\t"))
-	print("CORE RESULT: ",report.result," | solutions=",completed_levels,"/200 | legacy=",legacy_levels,"/30 | traps=",verified_traps," | errors=",failures.size())
+	print("CORE RESULT: ",report.result," | solutions=",completed_levels,"/300 | legacy=",legacy_levels,"/30 | traps=",verified_traps," | errors=",failures.size())
 	for failure in failures: printerr("FAIL: ",failure)
 	quit(0 if failures.is_empty() else 1)
 
@@ -139,7 +139,7 @@ func validate_legacy(levels: Array) -> void:
 		if failures.size()==before: legacy_levels+=1
 
 func validate_solutions(levels: Array) -> void:
-	check(levels.size()==200,"Campaign contains exactly 200 levels")
+	check(levels.size()==300,"Campaign contains exactly 300 levels")
 	for level: Dictionary in levels:
 		var initial:=Rules.new_state(level)
 		var final:=replay(initial,level,level.solution)

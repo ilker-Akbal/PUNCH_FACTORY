@@ -61,6 +61,11 @@ func _captured_migration() -> void:
 		var old := store._read_document(target)
 		var profile := store.load_profile(levels)
 		var old_economy: Dictionary = profile.economy.duplicate(true)
+		var recovered=int(old_economy.production.room_refund)+int(old_economy.production.migration_bonus)
+		old_economy.wallet-=recovered
+		old_economy.rooms=old.economy.rooms.duplicate()
+		old_economy.erase("deliveries")
+		old_economy.erase("production")
 		old_economy.erase("daily_rewarded_ids")
 		old_economy.erase("rewarded_daily_bonus_ids")
 		old_economy.erase("room_looks_owned")
@@ -70,7 +75,7 @@ func _captured_migration() -> void:
 		_expect(profile.modes == Modes.fresh() and profile.economy.daily_rewarded_ids.is_empty() and Modes.unlocked(profile) == (profile.completed.size() >= 30), "Migration creates empty modes and derives real 29/30 access: " + str(capture.file))
 		_expect(store.save_profile(profile) and Store.new(target).load_profile(levels) == profile, "Migrated profile commits and reopens without another campaign grant: " + str(capture.file))
 		if str(capture.file) == "spent-midway116.json":
-			_expect(profile.economy.wallet == 4300 and profile.active.history.is_empty() and profile.assists.restarted_id==116 and profile.economy.exhibits.size() == 3 and not profile.economy.exhibits.has("") and profile.economy.owned.press == 2 and profile.economy.equipped.press == 1, "Real spent layered campaign fixture preserves old appearance, three exhibits and restarts updated board")
+			_expect(profile.economy.wallet == 4300+recovered and profile.active.history.is_empty() and profile.assists.restarted_id==116 and profile.economy.exhibits.size() == 3 and not profile.economy.exhibits.has("") and profile.economy.owned.press == 2 and profile.economy.equipped.press == 1, "Real spent layered campaign fixture preserves old appearance, three exhibits and restarts updated board")
 	# Original 0.1 and 0.2 artifacts still enter the one-time historical grant path.
 	for version in ["0.1.0", "0.2.0"]:
 		var target := _path("legacy-" + version)
@@ -86,24 +91,23 @@ func _daily_economy() -> void:
 	for id in range(1, 151): profile = Economy.completion(profile, id, levels).profile
 	_expect(profile.economy.wallet == 15000 and profile.completed.size() == 150, "Production campaign rewards total exactly 15000")
 	for room: Dictionary in Economy.catalog().rooms:
-		profile = Economy.command(profile, {"type":"unlock_room", "room_id":str(room.id)}, levels).profile
 		for item: Dictionary in Economy.catalog().items:
 			if str(item.room) != str(room.id): continue
 			for tier in range(1, 4): profile = Economy.command(profile, {"type":"purchase", "item_id":str(item.id), "target_tier":tier}, levels).profile
 	var completed: Array = profile.completed.duplicate(true)
 	var products: Array = profile.economy.collection.duplicate(true)
 	var rewarded: Array = profile.economy.rewarded_ids.duplicate(true)
-	_expect(profile.economy.wallet == 1500, "Actual unchanged full catalog spends 13500 leaving 1500")
+	_expect(profile.economy.wallet == 3600, "Permanent tiers spend 12600 plus 1200 in bonuses leaving 3600")
 	for day in range(1, 31):
 		profile = Economy.daily_completion(profile, "2026-11-%02d" % day, levels).profile
-		if day == 7: _expect(profile.economy.wallet == 2200, "Seven unique daily rewards leave 2200 after catalog")
-	_expect(profile.economy.wallet == 4500 and profile.economy.daily_rewarded_ids.size() == 30 and profile.completed == completed and profile.economy.collection == products and profile.economy.rewarded_ids == rewarded, "Thirty daily rewards leave 4500 without campaign/product progress")
+		if day == 7: _expect(profile.economy.wallet == 4300, "Seven unique daily rewards leave 4300 after catalog")
+	_expect(profile.economy.wallet == 6600 and profile.economy.daily_rewarded_ids.size() == 30 and profile.completed == completed and profile.economy.collection == products and profile.economy.rewarded_ids == rewarded, "Thirty daily rewards leave 6600 without campaign/product progress")
 	var duplicate := Economy.daily_completion(profile, "2026-11-01", levels)
 	_expect(duplicate.ok and not duplicate.changed and duplicate.event.coins == 0 and duplicate.profile == profile, "Returning to a rewarded date gives zero and preserves immutable ledger")
 	var other_version := profile.duplicate(true)
 	other_version.content_version = "future-content-fixture"
 	var repeated_version := Economy.daily_completion(other_version, "2026-11-01", levels)
-	_expect(repeated_version.ok and not repeated_version.changed and repeated_version.profile.economy.wallet == 4500, "Content version does not form a second daily reward identity")
+	_expect(repeated_version.ok and not repeated_version.changed and repeated_version.profile.economy.wallet == 6600, "Content version does not form a second daily reward identity")
 	var invalid_dates := true
 	for day in ["2026-02-29", "2026-11-31", "2026-00-01", "2026-1-01", "abcd-11-01", "0000-01-01"]:
 		invalid_dates = invalid_dates and not Economy.daily_completion(profile, day, levels).ok
@@ -113,13 +117,13 @@ func _daily_economy() -> void:
 	var tx := Transactions.new(store, levels)
 	var next := Economy.daily_completion(before, "2026-12-01", levels)
 	var committed := tx.commit(before, next.profile)
-	_expect(committed.ok and committed.profile.economy.wallet == 4600, "Next daily snapshot durably adds one ledger entry and one reward")
+	_expect(committed.ok and committed.profile.economy.wallet == 6700, "Next daily snapshot durably adds one ledger entry and one reward")
 	var damaged := store._read_document(store.path)
 	damaged.economy.daily_rewarded_ids.erase("daily:2026-12-01")
 	store._write_document(store.path, damaged)
 	var recovery := Store.new(store.path)
 	var restored := recovery.load_profile(levels)
-	_expect(recovery.last_load_source == "backup" and restored == before and restored.economy.wallet == 4500 and restored.economy.daily_rewarded_ids.size() == 30, "Corrupt daily ledger recovers one whole backup without mixing a newer wallet")
+	_expect(recovery.last_load_source == "backup" and restored == before and restored.economy.wallet == 6600 and restored.economy.daily_rewarded_ids.size() == 30, "Corrupt daily ledger recovers one whole backup without mixing a newer wallet")
 	var duplicate_ledger := before.duplicate(true)
 	duplicate_ledger.economy.daily_rewarded_ids.append("daily:2026-11-01")
 	duplicate_ledger.economy.wallet += 100

@@ -134,6 +134,55 @@ def ready_device(family, selection, retry_available):
                 evidence.write_text(json.dumps(report, indent=2))
 
 
+# The 21 checkpoints span two actual launches. Supplemental screenshots
+# exercise the new controls and late levels without replacing any checkpoint.
+CORE = ('home','tutorial','result','factory','customize','factory_after','collection',
+        'shop_coins','shop_diamonds','level35','trial','rescue','shipment','puzzle',
+        'pause','loss','hint','accessible','relaunch','restored','complete')
+EXTRA = ('rescued','line_quote','line_upgraded','level201','level300')
+STEPS = CORE[:12] + EXTRA + CORE[12:]
+
+
+def verify_records(records):
+    if tuple(r['step'] for r in records) != STEPS:
+        raise SimError("Unexpected simulator sequence")
+    press = ['press', 100, 0, 0]
+    trial = ['trial', 0, 0, 1]
+    rescue = ['rescue', 0, 0, 1]
+    # Separate fixtures for level 35, the partial belt purchase and late campaign.
+    for i, row in enumerate(records):
+        step = row['step']
+        seq = i+1 if i <= STEPS.index('relaunch') else i-STEPS.index('relaunch')
+        if (row['sequence'] != seq or row['schema'] != 7 or row['failed'] or row['obsolete']
+                or not row['checks'] or not all(c['passed'] for c in row['checks'])):
+            raise SimError(f'Failed check or obsolete UI at {step}')
+        large = step in EXTRA[1:] + ('accessible','relaunch','restored','complete')
+        completed = 0 if i < 2 else 1 if i < 9 else 34 if i < 15 else 5
+        completed = {'level201':200, 'level300':299}.get(step, completed)
+        ops = [press] if i >= 5 else []
+        if step in ('trial', 'rescue', 'rescued'):
+            ops.append(trial)
+        if step == 'rescued':
+            ops.append(rescue)
+        if step == 'line_upgraded':
+            ops.append(['upgrade', 200, 0, 0])
+        coins = completed*100 - sum(op[1] for op in ops)
+        diamonds = 8 + (completed//5)*2
+        if step in ('hint','accessible','relaunch','restored','complete'):
+            diamonds -= 1 + 2  # One undo, free restart, one delivered hint, free reopening.
+        earned_trial = (completed+5)//10 - int(trial in ops)
+        earned_rescue = completed//10 - int(rescue in ops)
+        if (row['journal'] != ops or row['belt'] != int(step == 'line_upgraded')
+                or row['completed'] != completed or row['coins'] != coins
+                or row['diamonds'] != diamonds or row['trial'] != earned_trial
+                or row['rescue'] != earned_rescue or row['large'] != large):
+            raise SimError(f'Balance, journal or settings mismatch at {step}')
+        if step in ('level201','level300') and (row['level'] != int(step[5:]) or row['screen'] != 'game'):
+            raise SimError(f'Wrong puzzle at {step}')
+    if records[-1]['diamonds'] != 7:
+        raise SimError('Unexpected final wallet')
+
+
 def execute(device, locale, family):
     dest = OUT / 'simulator' / family / locale
     dest.mkdir(parents=True)
@@ -165,6 +214,8 @@ def execute(device, locale, family):
             print(f"{family} {locale} {row['step']} ({row['language']})",flush=True)
             if row['failed'] or row['language'] != locale:
                 raise RuntimeError(f"Validation failed: {row['checks'][-2:]} / {row['language']}")
+            if len(records)>len(STEPS) or row['step']!=STEPS[len(records)-1]:
+                raise SimError('Unexpected checkpoint before capture')
             if row['step'] == until:
                 status.unlink()
                 break
@@ -179,8 +230,7 @@ def execute(device, locale, family):
         else:
             raise TimeoutError(f"{family} {locale} not at {until}")
         sim('terminate',device,BUNDLE)
-    assert [r['step'] for r in records] == ['home','tutorial','result','guide','factory','factory_after','collection','shop_coins','shop_diamonds','level35','puzzle','pause','loss','hint','accessible','relaunch','restored','complete']
-    assert records[-1]['diamonds']==7
+    verify_records(records)
 
 
 def run():

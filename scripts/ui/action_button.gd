@@ -43,6 +43,14 @@ func apply_theme() -> void:
 		caption_label.size=size-Vector2(24,0)
 
 func _draw() -> void:
+	if icon=="pause":
+		var center=size*.5
+		draw_circle(center+Vector2(0,4),41,FactoryPalette.LINE,true,-1,true)
+		draw_circle(center,41,FactoryPalette.INK,true,-1,true)
+		draw_circle(center,38,Color("bae5da") if held else Color.WHITE,true,-1,true)
+		for dx in [-10,10]:
+			draw_style_box(FactoryPalette.box(FactoryPalette.INK,4),Rect2(center+Vector2(dx-5,-20),Vector2(10,40)))
+		return
 	var color = (Color("21645e") if tab else FactoryPalette.ACCENT) if primary else Color.WHITE
 	if held: color = color.darkened(0.12)
 	if disabled: color = Color("e0e5de")

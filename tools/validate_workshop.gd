@@ -51,7 +51,7 @@ func run() -> void:
 	quit(0 if errors.is_empty() else 1)
 
 func curve() -> void:
-	for i in 200:
+	for i in 300:
 		var d=app.levels[i]
 		var cap=1 if i<40 else (2 if i<100 else (3 if i<140 else 4))
 		expect(int(d.id)==i+1 and FactorySolver.verify_path(FactoryRules.new_state(d),d,d.solution),"Witness "+str(i+1))
@@ -173,15 +173,19 @@ func economy() -> void:
 	var spent=0
 	var bonus=0
 	var bought=0
-	for id in range(1,201):
-		p=E.completion(p,id,app.levels).profile
+	for id in range(1,301):
+		var completion=E.completion(p,id,app.levels)
+		if bonus==0 and completion.event.machine_bonus>0:
+			expect(app._commit_profile(p),"Prepare automatic bonus")
+			app.store.fail=true
+			var failed=app.transactions.complete(p,id)
+			expect(not failed.ok and failed.profile==p and failed.event.is_empty(),"Failed save cannot grant bonus")
+			app.store.fail=false
+			expect(app.transactions.complete(p,id).profile==completion.profile,"Retry pays once")
+		bonus+=completion.event.machine_bonus
+		p=completion.profile
 		for room in E.catalog().rooms:
-			if id<room.required_completed: continue
-			if not p.economy.rooms.has(room.id):
-				var unlock=E.command(p,{"type":"unlock_room","room_id":room.id},app.levels)
-				if not unlock.ok: continue
-				p=unlock.profile
-				spent+=int(room.unlock_cost)
+			expect(p.economy.rooms.has(room.id),"Free "+room.id)
 			for item in room.items:
 				var tier=p.economy.owned[item]+1
 				if tier<=3:
@@ -193,22 +197,12 @@ func economy() -> void:
 						p=purchase.profile
 						expect(E.command(p,cmd,app.levels).profile==p,"Duplicate "+item+str(tier))
 						expect(p.economy.equipped[item]==tier,"Installed "+item)
-				var job=E.pending(p.economy,item)
-				if not job.is_empty():
-					var cmd={"type":"deliver","item_id":item,"key":job.key}
-					var result=E.command(p,cmd,app.levels)
-					if id<job.goal: expect(not result.ok,"No early delivery")
-					else:
-						if bonus==0:
-							expect(app._commit_profile(p),"Prepare shipping")
-							app.store.fail=true
-							var snapshot=app.profile.duplicate(true)
-							expect(not app.economy_command(cmd).ok and app.profile==snapshot,"No uncommitted shipping reward")
-							app.store.fail=false
-							expect(app.economy_command(cmd).ok,"Retry after recovery")
-						p=result.profile
-						bonus+=job.coins
-						expect(result.ok and not E.command(p,cmd,app.levels).ok,"One reward "+job.key)
+						bonus+=purchase.event.machine_bonus
+				for t in range(1,int(p.economy.owned[item])+1):
+					var contract=E.contract(item,t)
+					if contract.is_empty(): continue
+					expect(p.economy.deliveries.has(contract.key)==(id>=contract.goal),"Automatic "+contract.key)
+					expect(not E.command(p,{"type":"deliver","item_id":item,"key":contract.key},app.levels).ok,"Manual duplicate blocked")
 			var look=E.look_for_room(room.id)
 			if id>=look.required_completed and not p.economy.room_looks_owned.has(look.id):
 				var buy=E.command(p,{"type":"purchase_room_look","look_id":look.id},app.levels)
@@ -216,10 +210,10 @@ func economy() -> void:
 					p=buy.profile
 					spent+=int(look.price)
 		expect(E.validate(p.economy,p.completed,app.levels) and p.economy.wallet==id*100+bonus-spent,"Balanced "+str(id))
-		if id in [1,3,10,20,30,60,100,150,180,200]:
+		if id in [1,3,10,20,30,60,100,150,180,200,300]:
 			snapshots.append({"level":id,"tiers":bought,"earned":id*100,"bonus":bonus,"spent":spent,"balance":p.economy.wallet})
 			if id in [10,20]: expect(bought>=3,"Early choices")
-	expect(bought==27 and spent==18000 and bonus==1800 and p.economy.wallet==3800,"No-ad completion")
+	expect(bought==27 and spent==17100 and bonus==1800 and p.economy.wallet==14700,"No-ad completion")
 	expect(app._commit_profile(p) and app._save(),"Save all tiers and bonuses")
 	var bad=p.duplicate(true)
 	bad.economy.deliveries.append(bad.economy.deliveries[0])
@@ -256,16 +250,16 @@ func inspect(node: Node,scope: String) -> void:
 			var row=[scope,node.text,needed,planned.size.y]
 			if not geometry.has(row): geometry.append(row)
 	elif node is FactoryButton:
-		if node.caption_label.get_minimum_size().y>node.size.y+1: geometry.append([scope,node.caption,"caption"])
+		if node.caption_label.visible and node.caption_label.get_minimum_size().y>node.size.y+1: geometry.append([scope,node.caption,"caption"])
 		expect(node.size.x*node.get_global_transform().get_scale().x>=95 and (node.size.y+node.hit_extension)*node.get_global_transform().get_scale().y>=95,scope+" touch size "+node.caption)
 		var rect=node.get_global_rect()
-		expect(Rect2(-1,-1,722,1282).encloses(rect),scope+" viewport "+node.caption)
+		expect((scope=="settings" and rect.position.x>=0 and rect.end.x<=720 and rect.end.y<=app.page.get_node("AdaptiveScroll").get_child(0).size.y) or Rect2(-1,-1,722,1282).encloses(rect),scope+" viewport "+node.caption)
 	for child in node.get_children(): inspect(child,scope)
 
 func audit() -> void:
 	await process_frame
 	await process_frame
-	expect(app.page.find_children("*","ScrollContainer",true,false).is_empty(),"Fixed "+app.current_screen)
+	expect(app.page.find_children("*","ScrollContainer",true,false).size()==(1 if app.current_screen=="settings" else 0),"Scroll only in settings "+app.current_screen)
 	inspect(app.page,app.current_screen)
 
 func layout() -> void:
@@ -287,11 +281,11 @@ func layout() -> void:
 			app._layout()
 			app.show_settings("home")
 			await audit()
-			FactoryMenus.more(app,"home")
+			FactoryMenus.licenses(app,"home")
 			await audit()
 			app.show_game()
 			await audit()
-			expect(app.game.diamond_label.get_parent().position.x>490 and app.game.find_children("*","FactoryButton",true,false).size()==4,"Play controls")
+			expect(app.game.diamond_label.get_parent().position.x>360 and app.game.pause_button.icon=="pause" and not app.game.pause_button.caption_label.visible and app.game.find_children("*","FactoryButton",true,false).size()==5,"Play controls")
 			app.show_pause()
 			await audit()
 			expect(app.page.find_children("*","FactoryButton",true,false).size()==4,"Pause controls")
@@ -299,7 +293,7 @@ func layout() -> void:
 			await audit()
 			app.show_collection(1)
 			await audit()
-			app.show_factory_guide()
+			app.show_factory()
 			await audit()
 			app.show_modes()
 			await audit()
@@ -307,7 +301,7 @@ func layout() -> void:
 				app.mode_controller.open(mode)
 				await audit()
 			for room in E.catalog().rooms:
-				app.show_factory(room.id)
+				app.show_customize(room.id)
 				var f=app.page.get_child(0)
 				for id in room.items:
 					f._select_item(id)
@@ -328,9 +322,8 @@ func layout() -> void:
 			app._new_page("result")
 			FactoryMenus.result(app)
 			await audit()
-			app.completion_event.new_product=""
-			app.view_new_product()
-			expect(app.collection_selected==app.session.level.product,"Repeat completion shows its own product")
+			expect(app.page.find_children("*","FactoryButton",true,false).size()==3,"Only next, replay and home")
+			app.show_collection()
 			await audit()
 			app.assists.show_loss()
 			await audit()

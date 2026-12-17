@@ -33,6 +33,7 @@ func run() -> void:
 	var old=store._read_document(path)
 	var p=store.load_profile(levels)
 	var expected=old.economy.duplicate(true);expected.rewarded_daily_bonus_ids=[]
+	E.migrate_factory(expected)
 	expect(p.schema_version==Store.SCHEMA_VERSION and p.economy==expected and p.commerce==C.fresh(),"0.6 economy intact; no premium or bonus backfill")
 	expect(p.active==FactoryRules.new_state(levels[115]) and p.assists.get("restarted_id")==116 and p.settings==old.settings and p.modes==old.modes and p.completed==old.completed,"0.6 refreshed board 116, all looks, modes/settings retained")
 	expect(store.save_profile(p),"Migrated profile commits")
@@ -58,7 +59,7 @@ func run() -> void:
 	expect(not C.owns(tx.commerce(p,C.receipt(p,r)).profile),"Revocation tombstone rejects stale receipt")
 	var locked=store.fresh_profile()
 	locked=C.receipt(locked,r).profile
-	expect(not C.equip(locked,"showroom",true).ok,"Paid pack cannot unlock a room")
+	expect(C.equip(locked,"showroom",true).ok and locked.economy.wallet==0,"Legacy style works in free showroom")
 	var day="2030-01-02"
 	p=daily(p,day)
 	var base=p.duplicate(true)
@@ -97,14 +98,12 @@ func daily(p: Dictionary,day: String) -> Dictionary:
 func economy_simulation() -> void:
 	var store=Store.new(test_dir.path_join("economy.json"));store.load_profile(levels)
 	var p=store.fresh_profile()
-	for id in range(1,201): p=E.completion(p,id,levels).profile
-	for room in E.catalog().rooms:
-		if room.id!="assembly": p=E.command(p,{"type":"unlock_room","room_id":room.id},levels).profile
+	for id in range(1,301): p=E.completion(p,id,levels).profile
 	for item in E.catalog().items:
 		for tier in range(1,4): p=E.command(p,{"type":"purchase","item_id":item.id,"target_tier":tier},levels).profile
 	for look in E.catalog().room_looks: p=E.command(p,{"type":"purchase_room_look","look_id":look.id},levels).profile
-	expect(p.economy.wallet==2000,"Full200 income20000, catalog18000")
-	metrics.campaign={"income":20000,"spent":18000,"balance":p.economy.wallet}
+	expect(p.economy.wallet==14700,"Full300 income30000, catalog17100")
+	metrics.campaign={"income":30000,"spent":17100,"balance":p.economy.wallet}
 	var ads=p.duplicate(true)
 	for number in range(1,31):
 		var day="2026-11-%02d"%number
@@ -113,6 +112,6 @@ func economy_simulation() -> void:
 		ads=C.request_ad(ads,day,"simulation-reward-%02d"%number).profile
 		ads=C.earned_ad(ads,"simulation-reward-%02d"%number).profile
 		if number in [7,30]:
-			metrics[str(number)]={"base_income":p.economy.wallet+18000,"base_balance":p.economy.wallet,"bonus_income":ads.economy.wallet+18000,"bonus_balance":ads.economy.wallet}
-			expect(p.economy.wallet==2000+number*100 and ads.economy.wallet==2000+number*150,"Daily economy %d"%number)
+			metrics[str(number)]={"base_income":p.economy.wallet+17100-1800,"base_balance":p.economy.wallet,"bonus_income":ads.economy.wallet+17100-1800,"bonus_balance":ads.economy.wallet}
+			expect(p.economy.wallet==14700+number*100 and ads.economy.wallet==14700+number*150,"Daily economy %d"%number)
 	expect(E.validate(ads.economy,ads.completed,levels) and C.validate(ads) and store.save_profile(ads),"Thirty real daily series and bonuses validate and persist")

@@ -288,21 +288,19 @@ func _economy_simulation() -> void:
 	_expect(profile.economy.wallet == 15700,"Seven distinct fully played daily series bring earned coins to15700")
 	for room: Dictionary in Economy.catalog().rooms:
 		if room.id == "assembly": continue
-		var unlock := Economy.command(profile,{"type":"unlock_room","room_id":room.id},levels)
-		_expect(unlock.ok,"Simulation unlocks actual paid room " + str(room.id))
-		profile = unlock.profile
+		_expect(profile.economy.rooms.has(room.id),"Open "+str(room.id))
 	for item: Dictionary in Economy.catalog().items:
 		for tier in range(1,item.prices.size()+1):
 			var purchase := Economy.command(profile,{"type":"purchase","item_id":item.id,"target_tier":tier},levels)
 			if not purchase.ok: _expect(false,"Simulation catalog purchase failed " + str(item.id))
 			profile = purchase.profile
-	economic_results["catalog_spent"] = 15700 - int(profile.economy.wallet)
+	economic_results["catalog_spent"] = 15700 + 1200 - int(profile.economy.wallet)
 	economic_results["after_catalog_7_days"] = profile.economy.wallet
-	_expect(profile.economy.wallet == 2200,"Actual13500 catalog purchases after7 daily days leave2200 coins")
+	_expect(profile.economy.wallet == 4300,"Actual12600 catalog purchases after7 daily days leave4300 coins")
 	for date in range(8,31): profile = _daily_series(profile,"2026-11-%02d"%date)
-	economic_results["campaign_plus_30_days"] = int(profile.economy.wallet) + 13500
+	economic_results["campaign_plus_30_days"] = int(profile.economy.wallet) + 12600 - 1200
 	economic_results["after_catalog_30_days"] = profile.economy.wallet
-	_expect(profile.economy.wallet == 4500 and profile.economy.daily_rewarded_ids.size() == 30,"Thirty distinct daily completions earn18000 and leave4500 after same catalog")
+	_expect(profile.economy.wallet == 6600 and profile.economy.daily_rewarded_ids.size() == 30,"Thirty distinct daily completions earn18000 and leave6600 after same catalog")
 	profile = _daily_series(profile,"2026-11-01")
 	profile = _start(profile,"endless")
 	profile = _order(profile,"endless")
@@ -310,7 +308,7 @@ func _economy_simulation() -> void:
 	profile = _start(profile,"rush")
 	profile = _order(profile,"rush")
 	profile = _action(profile,"rush","finish",{"remaining_ms":79000})
-	_expect(profile.economy.wallet == 4500 and profile.economy.collection == campaign_collection and profile.completed.size() == 150 and _valid(profile),"Repeated daily date, Endless and Rush add no extra coins or campaign/collection entitlements")
+	_expect(profile.economy.wallet == 6600 and profile.economy.collection == campaign_collection and profile.completed.size() == 150 and _valid(profile),"Repeated daily date, Endless and Rush add no extra coins or campaign/collection entitlements")
 
 func _now() -> int:
 	return tick

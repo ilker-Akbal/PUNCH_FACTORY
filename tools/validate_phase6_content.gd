@@ -20,7 +20,7 @@ func _initialize() -> void:
 	var old: Array=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.5.0/source/data/levels.json"))
 	var validator=load("res://tools/validate_content.gd")
 	expect("First 150 level and product identities unchanged",validator.identities(levels,150)==validator.identities(old,150))
-	expect("Exact campaign count",levels.size()==200)
+	expect("Exact campaign count",levels.size()==300)
 	var selected: Dictionary={}
 	for level in levels:
 		var state=Rules.new_state(level)
@@ -40,7 +40,7 @@ func _initialize() -> void:
 			row.design_target=level.design_target
 			row.design_evidence=level.design_evidence
 		records.append(row)
-	for group in range(5): expect("Two distinct-state hint/recovery examples in group %d"%group,int(selected.get(group,0))==2)
+	for group in range(15): expect("Two distinct-state hint/recovery examples in group %d"%group,int(selected.get(group,0))==2)
 	expect("Legal-move but proven-unsolvable examples found",not legal_unsolvable.is_empty())
 	var unknown=Solver.solve(Rules.new_state(levels[150]),levels[150],{"node_budget":0,"time_budget_ms":1500})
 	expect("Budget exhaustion stays UNKNOWN",unknown.status=="UNKNOWN" and unknown.reason=="node_budget")
@@ -50,7 +50,7 @@ func _initialize() -> void:
 		"scope":"Production-rule technical indicators and bounded search; not human difficulty, completion time or success rate."}
 	var file=FileAccess.open("res://build/test-results/phase6-content-analysis.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify(report,"\t"))
-	print("PHASE6 CONTENT: ",report.result," | 200 records, 50 initial hints, ",examples.size()," alternate/recovery examples, ",legal_unsolvable.size()," legal UNSOLVABLE examples")
+	print("PHASE6 CONTENT: ",report.result," | 300 records, 150 initial hints, ",examples.size()," alternate/recovery examples, ",legal_unsolvable.size()," legal UNSOLVABLE examples")
 	quit(0 if failures.is_empty() else 1)
 
 func alternate_example(level: Dictionary) -> Dictionary:

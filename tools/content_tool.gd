@@ -9,7 +9,7 @@ const Store=preload("res://scripts/services/save_store.gd")
 func _initialize() -> void:
 	var args=OS.get_cmdline_user_args()
 	if args.is_empty() or args[0] in ["help","--help","-h"]:
-		print("PUNCH FACTORY content tools\n  list [--level N]\n  validate\n  replay --level N [--steps N] [--output result.json]\n  solve --level N [--state raw-state-or-save.json] [--nodes 50000] [--time-ms 1500] [--output result.json]\nAll operations are read-only except explicit --output.\nAuthoring: --script res://tools/author_levels.gd -- --write")
+		print("PUNCH FACTORY content tools\n  list [--level N]\n  validate\n  replay --level N [--steps N] [--output result.json]\n  solve --level N [--state raw-state-or-save.json] [--nodes 50000] [--time-ms 1500] [--output result.json]\nAll operations are read-only except explicit --output.\nAuthoring: --script res://tools/author_build4.gd")
 		quit(0); return
 	var command=str(args[0])
 	var options: Dictionary={}
@@ -38,7 +38,7 @@ func _initialize() -> void:
 	var selected: Dictionary={}
 	for level: Dictionary in levels:
 		if int(level.id)==id: selected=level; break
-	if selected.is_empty(): fail("Unknown --level; choose1..200"); return
+	if selected.is_empty(): fail("Unknown --level; choose 1..300"); return
 	var product_map: Dictionary={}
 	for product: Dictionary in products: product_map[product.id]=product
 	var errors=Validator.schema_errors(selected,product_map)

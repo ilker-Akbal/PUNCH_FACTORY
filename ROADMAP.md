@@ -1,10 +1,12 @@
 # PUNCH FACTORY yol haritası
 
-## 1.0.0 · Build 1 sonrası oyuncu revizyonu
+## 1.0.0 · Build 4 yerel aday
 
-Eski bölüm tariflerini ve çözümlerini sabitleyen karar kaldırıldı. Kimlikler, sıra, ürünler ve FactoryRules korunur. Tek renkli kalıplardan iki, üç ve dört renkli desenlere geçilir. Yeni çözümler, zor seçimler ve geri dönüşler gerçek kurallarla denetlenir. Değişen aktif bölüm bildirimle yeniden hazırlanır. Tamamlamalar, eski bedeller, iki bakiye, oda ve mağaza hakları saklanır.
-
-Kayıt sonrası ücretsiz kalıp seçimi, ortak bakiye göstergeleri ve sabit ana eylemler önceliklidir. Yeniden başlatma duraklatma menüsündedir. Jeton kataloğu üretim araçlarını, sergi düzenini ve tekil sevkiyat hedeflerini birleştirir. Mevcut Destekçi Paketi yalnız görseldir. Gerçek mağaza ve TestFlight kanıtları [tek güncel özette](docs/GELISTIRME_RAPORU.md) yer alır.
+- 300 bölüm, ilk 200 için Build 3 parmak izleri, son 100 için üretim kurallarıyla çözüm, çıkmaz, geri dönüş ve ipucu kanıtı.
+- 60 otomatik sevkiyat, Prova, Kurtar ve üç dereceli indirim. Tüm kampanya fabrika ve harcamalar olmadan oynanabilir.
+- Tek fabrika ekranı, isteğe bağlı Özelleştir, Koleksiyon içinde üç yuva, doğrudan Ayarlar ve erişilebilir duraklatma.
+- Şema 7, ödenen oda bedellerinin tek iadesi, makine bonusları ve ücretli hakların tek işlemde kaydı. Mağazanın altı tüketilebilir ürünü ve eski Destekçi hakları korunur.
+- Sonraki değerlendirme insanlarla yeni zorluk eğrisini, Prova ve Kurtar anlatımını, gerçek cihazda akıcılığı ve iOS arayüzünü kapsar. Build 3 kullanıcısının iPhone satın alma, tekrar satın alma ve harcama deneyimi o sürüme aittir.
 
 ## Geçmiş sürümler
 

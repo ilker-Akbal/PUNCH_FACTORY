@@ -18,12 +18,9 @@ var level_page: int = 0
 var transactions
 var completion_event: Dictionary = {}
 var factory_room: String = "assembly"
-var factory_focus=""
 var collection_selected: String = "robot"
 var mode_controller
 var settings_source="home"
-var factory_pages: Dictionary = {}
-var factory_page_keys: Dictionary = {}
 var mobile
 var assists
 var last_back_request_ms: int = -1000
@@ -97,6 +94,7 @@ func _fit_canvas(safe: Rect2) -> void:
 func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_PAUSED or what==NOTIFICATION_WM_CLOSE_REQUEST:
 		if is_instance_valid(sound): sound.suspend(true)
+		if is_instance_valid(page): dismiss_cost()
 		if is_instance_valid(game): game.cancel_interaction(); game.finish_presentation()
 		if mode_controller!=null and mode_controller.in_game(): mode_controller.pause()
 		elif not profile.is_empty(): _save()
@@ -111,7 +109,11 @@ func _notification(what: int) -> void:
 		if OS.is_debug_build(): print("PF_BACK:",JSON.stringify({"screen":current_screen,"gap_ms":now-last_back_request_ms}))
 		if now-last_back_request_ms<250: return
 		last_back_request_ms=now
-		if mode_controller!=null and current_screen=="mode_pause": mode_controller.leave()
+		if page.has_node("Checkout"): dismiss_cost()
+		elif current_screen=="customize": show_factory()
+		elif current_screen=="licenses": show_settings(settings_source)
+		elif current_screen=="game" and game.trial_active(): game.end_trial()
+		elif mode_controller!=null and current_screen=="mode_pause": mode_controller.leave()
 		elif current_screen=="game" and (not session.busy or session.mode=="rush"): show_pause()
 		elif current_screen=="loss": assists.leave()
 		elif current_screen=="settings": return_settings()
@@ -124,18 +126,17 @@ func _apply_settings() -> void:
 	if is_instance_valid(sound):
 		sound.configure(profile.settings)
 
-func _new_page(name: String,existing: Control=null) -> void:
+func _new_page(name: String) -> void:
+	if name!="loss" and assists!=null: assists.cancel_search()
 	current_screen=name
 	if is_instance_valid(game):
 		game.cancel_hint()
 		game.input_enabled=false
 		game.router.cancel()
 	if is_instance_valid(page):
-		if factory_pages.values().has(page): page.hide()
-		else:
-			canvas.remove_child(page)
-			page.queue_free()
-	page=existing if is_instance_valid(existing) else Control.new()
+		canvas.remove_child(page)
+		page.queue_free()
+	page=Control.new()
 	page.size=Vector2(720,1280)
 	if page.get_parent()!=canvas: canvas.add_child(page)
 	page.show()
@@ -144,7 +145,7 @@ func _new_page(name: String,existing: Control=null) -> void:
 
 func finish_page(target) -> void:
 	if not is_instance_valid(target) or target!=page: return
-	if current_screen in ["helper_notice"]:
+	if current_screen in ["helper_notice","settings"]:
 		FactoryLayout.adapt(target)
 	dump_layout()
 
@@ -187,31 +188,57 @@ func show_shop() -> void:
 	screen.app=self
 	page.add_child(screen)
 
-func show_factory(room_id: String="assembly") -> void:
+func show_factory() -> void:
+	_new_page("factory")
+	var hub=load("res://scripts/ui/factory_hub.gd").new()
+	hub.app=self
+	page.add_child(hub)
+
+func show_customize(room_id: String="assembly") -> void:
 	factory_room=room_id
-	# At most three retained pages. Reusing unchanged draw lists avoids repeated
-	# room tessellation on navigation; state/settings changes invalidate the page.
-	var key=JSON.stringify([profile.economy,profile.completed.size(),profile.settings,profile.commerce,factory_focus],"",true)
-	var cached=factory_pages.get(room_id)
-	if is_instance_valid(cached) and factory_page_keys.get(room_id)==key:
-		_new_page("factory",cached)
-		return
-	if is_instance_valid(cached):
-		if page==cached: page=null
-		canvas.remove_child(cached)
-		cached.queue_free()
-	var retained=Control.new()
-	factory_pages[room_id]=retained
-	factory_page_keys[room_id]=key
-	_new_page("factory",retained)
+	_new_page("customize")
 	var screen=load("res://scripts/ui/factory_screen.gd").new()
 	screen.app=self
 	screen.room_id=room_id
 	page.add_child(screen)
-	factory_focus=""
 
-func show_factory_guide() -> void:
-	FactoryGuide.show(self)
+func confirm_cost(title: String,description: String,payment: String,cost: int,action: Callable) -> void:
+	if page.has_node("Checkout"): return
+	if current_screen=="game":
+		game.router.cancel()
+		game.input_enabled=false
+	var shade=ColorRect.new()
+	shade.name="Checkout"
+	shade.color=Color("102635cd")
+	shade.size=canvas.size
+	shade.z_index=25
+	page.add_child(shade)
+	var base=FactoryMenus.panel(shade,Rect2(30,314,660,632),Color("fffaf0"))
+	FactoryPalette.label(base,title,Rect2(20,28,620,90),34,FactoryPalette.INK,true)
+	FactoryPalette.label(base,description,Rect2(32,130,596,180),26,FactoryPalette.MUTED,true)
+	var missing=cost-int(profile.economy.wallet)
+	if missing>0: payment+=" · "+t("short_b4",[missing])
+	FactoryPalette.label(base,payment,Rect2(22,326,616,118),28,FactoryPalette.INK,true)
+	FactoryButton.create(base,t("drop_trial"),Rect2(24,480,292,116),dismiss_cost)
+	var accept=FactoryButton.create(base,t("confirm_b4"),Rect2(338,480,298,116),func():
+		if not is_instance_valid(shade) or shade.get_parent()!=page or not shade.visible: return
+		dismiss_cost()
+		action.call(),true)
+	accept.disabled=missing>0
+	call_deferred("dump_layout")
+
+func dismiss_cost() -> void:
+	var overlay=page.get_node_or_null("Checkout")
+	if overlay==null: return
+	overlay.hide()
+	page.remove_child(overlay)
+	overlay.queue_free()
+	if current_screen=="game" and is_instance_valid(game): game.input_enabled=true
+	call_deferred("dump_layout")
+
+func boost_cost(kind: String,offer: Dictionary) -> String:
+	if offer.cost>0: return t("pay_now",[offer.cost])
+	return t("use_stock",[FactoryProduction.stock(profile.economy,kind)])
 
 func show_helper_notice() -> void:
 	_new_page("helper_notice")
@@ -222,12 +249,6 @@ func show_helper_notice() -> void:
 		var candidate=profile.duplicate(true)
 		candidate.assists.notice_seen=true
 		if _commit_profile(candidate): show_home(),true)
-
-func view_new_product(display: bool=false) -> void:
-	collection_selected=str(completion_event.get("new_product",""))
-	if collection_selected.is_empty(): collection_selected=str(session.level.product)
-	if display: show_factory("showroom")
-	else: show_collection()
 
 func show_collection(slot: int=-1) -> void:
 	_new_page("collection")
@@ -241,7 +262,7 @@ func economy_command(command: Dictionary) -> Dictionary:
 	var result: Dictionary=transactions.command(profile,command)
 	if result.ok:
 		profile=result.profile
-		if is_instance_valid(sound) and command.get("type","") in ["purchase","unlock_room","purchase_room_look","deliver"]: sound.play("upgrade")
+		if is_instance_valid(sound) and command.get("type","") in ["purchase","purchase_room_look"]: sound.play("upgrade")
 		_set_save_status(false)
 	else:
 		if str(result.error)=="save_failed": _set_save_status(true)
@@ -301,6 +322,7 @@ func show_game() -> void:
 		return
 	_new_page("game")
 	game=FactoryGameScreen.new()
+	game.app=self
 	game.session=session
 	game.locale=locale
 	game.sound=sound

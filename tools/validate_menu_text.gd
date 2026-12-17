@@ -22,7 +22,7 @@ func run() -> void:
 				app._apply_settings()
 				app.session.setup(app.levels[115])
 				var screens=[app.show_home,app.show_levels,func():app.show_settings("home"),app.show_pause,
-					func():app.show_factory("assembly"),func():app.show_factory("showroom"),func():app.show_factory("shipping"),
+					app.show_factory,func():app.show_customize("assembly"),func():app.show_customize("showroom"),func():app.show_customize("shipping"),
 					func():app.show_collection(),app.show_modes,func():app.mode_controller.open("daily"),
 					func():app.mode_controller.open("endless"),func():app.mode_controller.open("rush")]
 				for screen in screens:

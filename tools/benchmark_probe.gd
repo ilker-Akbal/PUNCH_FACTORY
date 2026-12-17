@@ -57,7 +57,7 @@ func start_case() -> void:
 	process_monitor=[]
 	var scenario: String=names[case_index]
 	if scenario=="puzzle": app.start_level(116)
-	elif scenario=="factory": app.show_factory("assembly")
+	elif scenario=="factory": app.show_customize("assembly")
 	else:
 		app.mode_controller.selected="rush"
 		var outcome=app.transactions.mode(app.profile,{"type":"start","mode":"rush","run_id":"bench-"+str(Time.get_ticks_usec()),"seed":"phase5-fixed-sequence","replace":true})
@@ -96,7 +96,7 @@ func _process(_delta: float) -> void:
 	var scenario: String=names[case_index]
 	if scenario=="factory":
 		var start_action=Time.get_ticks_usec()
-		app.show_factory(["assembly","showroom","shipping"][action_index%3])
+		app.show_customize(["assembly","showroom","shipping"][action_index%3])
 		action_costs.append((Time.get_ticks_usec()-start_action)/1000.0)
 		action_index+=1
 		return

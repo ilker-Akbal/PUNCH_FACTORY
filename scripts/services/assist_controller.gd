@@ -6,6 +6,10 @@ var last_undo_ms=-1000
 var now_provider: Callable
 var loss_timer: Label
 var loss_key=""
+var search: FactoryRescueSearch
+var offer: Dictionary={}
+var rescue_button: FactoryButton
+var rescue_note: Label
 
 func _init(owner) -> void:
 	app=owner
@@ -90,29 +94,72 @@ func deliver_hint(answer: Dictionary,revision: int,key: String) -> Dictionary:
 func show_loss(error: String="") -> void:
 	var key=JSON.stringify([context(),app.profile.assists.wallet],"",true)
 	if app.current_screen=="loss" and error.is_empty() and key==loss_key: return
+	cancel_search()
 	loss_key=key
 	app._new_page("loss")
-	app.text_at(app.t("loss_title"),Rect2(44,42,632,144),46,FactoryPalette.INK,true)
-	app.text_at(app.t("loss_reason"),Rect2(60,192,600,138),27,FactoryPalette.MUTED,true)
+	app.text_at(app.t("loss_title"),Rect2(44,16,632,104),40,FactoryPalette.INK,true)
+	app.text_at(app.t("loss_reason"),Rect2(60,128,600,120),25,FactoryPalette.MUTED,true)
 	var total=0
 	for recipe in app.session.level.recipes: total+=int(recipe.quantity)
-	app.text_at(app.t("loss_target",[app.t(str(app.product_data_key())),app.session.state.produced.size(),total]),Rect2(60,340,600,112),28,FactoryPalette.INK,true)
-	app.text_at(balance(),Rect2(44,470,632,64),32,FactoryPalette.INK,true)
-	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,544,632,76),26,FactoryPalette.INK,true)
+	app.text_at(app.t("loss_target",[app.t(str(app.product_data_key())),app.session.state.produced.size(),total]),Rect2(60,250,600,110),26,FactoryPalette.INK,true)
+	app.text_at(balance(),Rect2(44,368,632,64),30,FactoryPalette.INK,true)
+	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,438,632,76),26,FactoryPalette.INK,true)
 	var reason=error
 	if reason.is_empty():
 		if app.session.state.history.is_empty(): reason="nothing_to_undo"
 		elif int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
-	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,632,616,125),24,FactoryPalette.MUTED,true)
-	var undo_button=app.button(app.t("loss_undo"),Rect2(60,771,600,108),undo,true)
+	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,520,616,110),23,FactoryPalette.MUTED,true)
+	var undo_button=app.button(app.t("loss_undo"),Rect2(60,640,600,108),undo,true)
 	undo_button.disabled=app.session.state.history.is_empty() or int(app.profile.assists.wallet)<1
-	app.button(app.t("restart_free"),Rect2(60,896,600,108),app.restart_level)
-	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1021,600,108),leave)
+	app.button(app.t("restart_free"),Rect2(60,1010 if app.session.mode=="campaign" else 786,600,108),app.restart_level)
+	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1138 if app.session.mode=="campaign" else 922,600,108),leave)
 	if app.session.mode=="rush": app.button(app.t("pause"),Rect2(60,1146,600,108),app.show_pause)
+
+	if app.session.mode=="campaign":
+		rescue_note=app.text_at("",Rect2(40,756,640,112),23,FactoryPalette.INK,true)
+		search=FactoryRescueSearch.new(app.profile,app.session.level)
+
+func cancel_search() -> void:
+	if search: search.cancel()
+	search=null
+	offer={}
+
+func _rescue_ready() -> void:
+	offer=FactoryProduction.quote(app.profile,"rescue",true)
+	if offer.is_empty(): return
+	rescue_note.text=app.t("rescue_result",[search.steps,search.cursor.produced.size()])
+	var price=app.boost_cost("rescue",offer)
+	var shortfall=offer.cost-app.profile.economy.wallet
+	if shortfall>0: price+=" · "+app.t("short_b4",[shortfall])
+	rescue_button=app.button(app.t("rescue")+" · "+price,Rect2(60,876,600,112),_ask_rescue,true)
+	rescue_button.disabled=shortfall>0
+	app.call_deferred("dump_layout")
+
+func _ask_rescue() -> void:
+	if search and search.status=="READY" and allowed("rescue"):
+		app.confirm_cost(app.t("rescue"),rescue_note.text,app.boost_cost("rescue",offer),offer.cost,_apply_rescue.bind(offer))
+
+func _apply_rescue(intent: Dictionary) -> void:
+	if not allowed("rescue") or app.current_screen!="loss" or app.profile.active!=app.session.state: return
+	busy=true
+	var result=app.transactions.rescue(app.profile,intent,search)
+	busy=false
+	if not result.ok:
+		error_message(result.error)
+		return
+	app.profile=result.profile
+	app._set_save_status(false)
+	cancel_search()
+	app.continue_game()
 
 func leave() -> void:
 	if app.session.mode=="campaign": app.show_levels()
 	else: app.mode_controller.leave()
 
 func tick_loss() -> void:
+	if search:
+		if app.current_screen!="loss" or search.source!=FactoryProduction.access(app.profile):
+			cancel_search()
+		elif search.status=="SEARCHING" and search.step()=="READY":
+			_rescue_ready()
 	if app.current_screen=="loss" and app.session.mode=="rush" and is_instance_valid(loss_timer): loss_timer.text=app.mode_controller.hud()

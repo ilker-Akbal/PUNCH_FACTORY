@@ -98,7 +98,7 @@ class DeliveryChecks(unittest.TestCase):
         client = Connect.__new__(Connect)
         client.config = CONFIG
         client.app = 'apps/'+CONFIG['app_id']
-        attrs = dict(bundleId=BUNDLE, sku=CONFIG['sku'], primaryLocale='tr-TR')
+        attrs = dict(bundleId=BUNDLE, sku=CONFIG['sku'], primaryLocale='tr-TR', name='PUNCH FACTORY')
         app = dict(data=dict(id=CONFIG['app_id'], attributes=attrs))
         with patch.object(client,'get',side_effect=[app,
                 dict(data=[dict(attributes=dict(version='5'))], links=dict(next=API+'builds?page=2')),
@@ -109,6 +109,30 @@ class DeliveryChecks(unittest.TestCase):
         attrs['sku'] = 'unrelated'
         with patch.object(client,'get',return_value=app), self.assertRaises(ValueError):
             client.first_unused()
+
+    def test_build_inventory_and_previous_version(self):
+        client = Connect.__new__(Connect)
+        client.config = CONFIG
+        client.app = 'apps/'+CONFIG['app_id']
+        old = dict(id='prior',attributes=dict(version='3',processingState='VALID',expired=False))
+        with patch.object(client,'verify_existing'), patch.object(client,'list',return_value=iter([old])) as listing:
+            self.assertEqual(client.prior_release(),'prior')
+            self.assertEqual(listing.call_args.args[1]['filter[version]'],'3')
+        for bad in [dict(expired=True),dict(processingState='PROCESSING'),dict(version='2')]:
+            with patch.object(client,'verify_existing'), patch.object(client,'list',return_value=[
+                    dict(old,attributes={**old['attributes'],**bad})]), self.assertRaises(RuntimeError):
+                client.prior_release()
+        state = {}
+        with patch.object(client,'inventory',return_value=([old],[])):
+            self.assertEqual(client.inspect_target(state.update),4)
+        for status in ('FAILED','PROCESSING','COMPLETE'):
+            upload = dict(attributes=dict(cfBundleVersion='4', state=dict(state=status)))
+            with patch.object(client,'inventory',return_value=([old],[upload])):
+                self.assertEqual(client.inspect_target(state.update),5)
+                self.assertEqual(state['target_upload_states'],[status])
+        with patch.object(client,'inventory',return_value=([old],[dict(attributes=dict(cfBundleVersion=None))])):
+            with self.assertRaises(ValueError):
+                client.inspect_target(state.update)
 
     def test_processing(self):
         client = Connect.__new__(Connect)
@@ -307,6 +331,8 @@ class InternalBetaChecks(unittest.TestCase):
         self.client.config = CONFIG
         self.client.app = 'apps/'+CONFIG['app_id']
         self.events = {}
+        self.client.prior_release = lambda: 'old'
+        self.client.release = lambda number: 'new' if number==4 else 'old'
         self.client.get = lambda url: {'data':{'attributes':{'internalBuildState':'IN_BETA_TESTING'}}}
         self.groups = [{'id':'ext','attributes':{'isInternalGroup':False}},
                        {'id':'int','attributes':{'isInternalGroup':True,'hasAccessToAllBuilds':False}}]
@@ -338,7 +364,7 @@ class InternalBetaChecks(unittest.TestCase):
 
     def run_beta(self):
         with patch.object(beta_api,'write',side_effect=self.write), patch('internal_beta.time.sleep'):
-            beta_api.configure(self.client,8,'new','old','fixture.product',self.events.update)
+            beta_api.configure(self.client,4,'new','old','fixture.product',self.events.update)
 
     def test_manual_internal_and_bilingual_update(self):
         self.run_beta()
@@ -359,7 +385,42 @@ class InternalBetaChecks(unittest.TestCase):
             beta_api.what_to_test(self.client, 'new', self.events.update)
             self.assertEqual(len(self.writes), 2)
 
+    def test_target_and_group_before_upload(self):
+        from preflight import inspect
+        from verify import ROOT
+        items = json.loads((ROOT/'data/store_catalog.json').read_text())['consumables']
+        catalog = [dict(attributes=dict(productId=i['id'],inAppPurchaseType='CONSUMABLE')) for i in items]
+        self.client.list = lambda route, params: iter(catalog) if route.endswith('inAppPurchasesV2') else self.rows(route,params)
+        for candidate in (3,4,5):
+            with patch.object(self.client,'inspect_target',return_value=candidate):
+                if candidate==4:
+                    self.assertEqual(inspect(self.client,self.events.update),('old','betaGroups/int/relationships/'))
+                    self.assertTrue(self.events['eligible'])
+                else:
+                    with self.assertRaises(RuntimeError):
+                        inspect(self.client,self.events.update)
+                    self.assertFalse(self.events['eligible'])
+        self.assigned.clear()
+        with patch.object(self.client,'inspect_target',return_value=4), self.assertRaises(RuntimeError):
+            inspect(self.client,self.events.update)
+        self.assertFalse(self.writes)
+
+    def test_exclude_previous_and_unexpected_builds(self):
+        for number in (1,2,3,5):
+            with self.assertRaises(ValueError):
+                beta_api.configure(self.client,number,'new','old','sku',self.events.update)
+        with patch.object(self.client,'release',return_value='other'), self.assertRaises(RuntimeError):
+            self.run_beta()
+        self.assertFalse(self.writes)
+
+    def test_auto_without_explicit_access_is_not_success(self):
+        self.groups[1]['attributes']['hasAccessToAllBuilds']=True
+        with self.assertRaises(RuntimeError):
+            self.run_beta()
+        self.assertFalse(self.events['internal_access_verified'])
+
     def test_auto_does_not_change_group(self):
+        self.assigned.append({'id':'new'})
         self.groups[1]['attributes']['hasAccessToAllBuilds']=True
         self.run_beta()
         self.assertEqual(len(self.writes),2)

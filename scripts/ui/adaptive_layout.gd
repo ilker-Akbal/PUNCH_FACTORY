@@ -87,7 +87,7 @@ static func dump(app) -> void:
 	if not OS.is_debug_build() or not is_instance_valid(app.page): return
 	var items: Array=[]
 	var active=app.mode_controller.cover if app.current_screen=="mode_pause" else app.page
-	if is_instance_valid(active): collect(active,items)
+	if is_instance_valid(active): collect(active.get_node("Checkout") if active.has_node("Checkout") else active,items)
 	var physical=DisplayServer.screen_get_size()
 	var output={"screen":app.current_screen,"pixels":[physical.x,physical.y],"dpi":DisplayServer.screen_get_dpi(),
 		"settings":app.profile.settings,"controls":items,"canvas_scale":[app.canvas.scale.x,app.canvas.scale.y]}
@@ -113,7 +113,7 @@ static func collect(node: Node, result: Array) -> void:
 			rect[1]-=extra
 			rect[3]+=extra
 		var density=maxf(1,DisplayServer.screen_get_dpi()/160.0)
-		result.append({"caption":node.caption,"rect":rect,"enabled":not node.disabled,"level_id":node.get_meta("level_id",0),"dp":[rect[2]/density,rect[3]/density],"caption_fits":node.caption_label.get_minimum_size().y<=node.size.y+1})
+		result.append({"caption":node.caption,"rect":rect,"enabled":not node.disabled,"level_id":node.get_meta("level_id",0),"dp":[rect[2]/density,rect[3]/density],"caption_fits":node.icon=="pause" or node.caption_label.get_minimum_size().y<=node.size.y+1})
 	elif node is Label:
 		var f=node.get_theme_font("font")
 		var font_size=node.get_theme_font_size("font_size")

@@ -15,7 +15,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
-from connect import Connect
+from connect import Connect, TARGET
+from preflight import inspect
 from internal_beta import configure
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
@@ -151,9 +152,8 @@ def deliver(tmp, values):
     private = decode('ASC_PRIVATE_KEY_BASE64')
     (tmp/('AuthKey_'+key_id+'.p8')).write_bytes(private)
     client = Connect(CONFIG,key_id,issuer,private)
-    previous_id = client.prior_release()
-    number = client.first_unused()
-    require(number > 2, 'Build number must exceed Build 2')
+    previous_id, group = inspect(client, save)
+    number = TARGET
     save(build=number,existing_record_verified=True,processing='NOT_UPLOADED')
     payload, transfer_password = wrap_for_import(p12, password)
     stages = []
@@ -162,13 +162,24 @@ def deliver(tmp, values):
             ipa = archive_export(tmp,number,profile['UUID'],certificate)
     finally:
         save(keychain=stages)
-    require(client.first_unused() == number, 'Another upload has used this number. Start a fresh delivery.')
-    run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,
-        '--output-format','json',env={**os.environ,'API_PRIVATE_KEYS_DIR':str(tmp)},label='App Store Connect upload')
-    save(uploaded=True,processing='AWAITING_APPLE')
-    build_id = client.check_processing(number, save)
-    product = json.loads((ROOT/'data/store_catalog.json').read_text())['platform_products']['ios']
-    configure(client, number, build_id, previous_id, product, save)
+    require(client.inspect_target(save) == number, 'Apple build inventory changed. Do not upload.')
+    save(upload_attempted=True, processing='UPLOAD_UNCONFIRMED')
+    try:
+        run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,
+            '--output-format','json',env={**os.environ,'API_PRIVATE_KEYS_DIR':str(tmp)},label='App Store Connect upload')
+        save(uploaded=True,processing='AWAITING_APPLE')
+        build_id = client.check_processing(number, save)
+        product = json.loads((ROOT/'data/store_catalog.json').read_text())['platform_products']['ios']
+        configure(client, number, build_id, previous_id, product, save, expected_group=group)
+        require(client.prior_release()==previous_id, 'Previous build changed')
+        save(previous_preserved=True)
+    except Exception:
+        # Do not replay altool or metadata writes after an uncertain response.
+        try:
+            client.inspect_target(save)
+        except Exception as exc:
+            save(reconciliation_error=type(exc).__name__)
+        raise
 
 
 def main():
@@ -184,6 +195,7 @@ def main():
     require(os.environ.get('GITHUB_REF') == 'refs/heads/main' and
             os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and
             os.environ.get('GITHUB_REPOSITORY') == 'ilker-Akbal/PUNCH_FACTORY', 'Manual delivery from main only')
+    require(os.environ.get('GITHUB_RUN_ATTEMPT') == '1', 'A rerun cannot submit a build')
     os.umask(0o077)
     with tempfile.TemporaryDirectory(dir=os.environ['RUNNER_TEMP']) as path:
         deliver(Path(path),values)

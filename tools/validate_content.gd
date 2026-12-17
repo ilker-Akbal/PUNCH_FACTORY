@@ -20,10 +20,10 @@ func _initialize() -> void:
 	var file=FileAccess.open("res://build/test-results/content.json",FileAccess.WRITE)
 	file.store_string(JSON.stringify(report,"\t"))
 	for failure in report.failures: printerr("CONTENT FAIL: ",failure)
-	print("CONTENT RESULT: ",report.result," | solutions=",report.solutions_verified,"/200 | products=",report.products," | legacy=",report.legacy_preserved," | trap recoveries=",report.traps_verified)
+	print("CONTENT RESULT: ",report.result," | solutions=",report.solutions_verified,"/300 | products=",report.products," | legacy=",report.legacy_preserved," | trap recoveries=",report.traps_verified)
 	quit(0 if report.failures.is_empty() else 1)
 
-static func validate(levels: Variant,products: Variant,expected_count: int=200) -> Dictionary:
+static func validate(levels: Variant,products: Variant,expected_count: int=300) -> Dictionary:
 	var report={"result":"FAIL","solutions_verified":0,"products":0,"legacy_preserved":false,"traps_verified":0,"failures":[],"levels":[],"scope":"Production-rule content validation; not measured human difficulty"}
 	if not levels is Array or not products is Array:
 		report.failures.append("Level and product roots must be arrays")
@@ -47,7 +47,7 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 		if not integer(product.get("cell_size")) or int(product.get("cell_size",0))<1: report.failures.append("Invalid product cell_size "+product.id)
 		if report.failures.size()==previous_errors: product_map[product.id]=product
 	report.products=product_map.size()
-	if expected_count in [150,200] and product_map.size()!=9: report.failures.append("Expected nine distinct product IDs")
+	if expected_count in [150,200,300] and product_map.size()!=9: report.failures.append("Expected nine distinct product IDs")
 	var ids: Dictionary={}
 	var recipes: Dictionary={}
 	var structures: Dictionary={}
@@ -59,7 +59,7 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 			continue
 		var id=int(level.get("id",-1))
 		if ids.has(id): errors.append("duplicate level ID")
-		if expected_count in [150,200] and id!=index+1: errors.append("level IDs/order must be1..%d"%expected_count)
+		if expected_count in [150,200,300] and id!=index+1: errors.append("level IDs/order must be1..%d"%expected_count)
 		ids[id]=true
 		if not errors.is_empty():
 			for error in errors: report.failures.append("Level%d: %s"%[id,error])
@@ -100,6 +100,11 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 				Rules.apply_gravity(no_pins,[])
 				if no_pins==state.board: errors.append("pins are decorative: none supports an otherwise falling material")
 			if int(level.id)>=96 and replay.ok and not has_mixed_cut(level): errors.append("advanced layered order must include a mixed single/double cut")
+		if id>=201 and id<=300:
+			if level.recipes.size()!=3 or level.solution.size()<5 or level.solution.size()>8: errors.append("Expected three dies and 5..8 cuts")
+			if not level.has("trap_path") or level.trap_path.is_empty() or not level.has("design_evidence"): errors.append("Missing replay evidence")
+			for lang in ["tr","en"]:
+				if level.get("title_"+lang,"").is_empty(): errors.append("Missing localized title")
 		if id>=151 and id<=200:
 			if level.solution.size()<5 or level.solution.size()>8: errors.append("advanced orders require 5..8 cuts")
 			if level.get("content_version") not in ["0.6.0","1.0.0"] or level.get("design_evidence",{}).is_empty(): errors.append("missing Phase 6 design evidence/version")
@@ -111,7 +116,7 @@ static func validate(levels: Variant,products: Variant,expected_count: int=200) 
 				if anchors.size()<2: errors.append("choice group needs distinct legal starting positions")
 		for error in errors: report.failures.append("Level%d: %s"%[id,error])
 		report.levels.append({"id":id,"product":level.product,"mechanic":level.get("mechanic",""),"cuts":level.solution.size(),"result":"PASS" if errors.is_empty() else "FAIL"})
-	if expected_count in [150,200]:
+	if expected_count in [150,200,300]:
 		var legacy=JSON.parse_string(FileAccess.get_file_as_string("res://tests/fixtures/v0.1.0/levels.json"))
 		report.legacy_preserved=levels.size()>=30 and levels.slice(0,20)==legacy.slice(0,20) and identities(levels,30)==identities(legacy,30)
 		if not report.legacy_preserved: report.failures.append("Tutorial or product mapping changed from the frozen0.1.0 data")

@@ -20,10 +20,22 @@ func service_event(encoded: String) -> void:
 		service_events.append([data.kind, data.get("status", "unknown")])
 
 func status(step: String) -> void:
+	var e=app.profile.economy
+	var journal=[]
+	for op in e.production.operations:
+		journal.append([op.kind,op.cost,op.made,op.used])
+	var obsolete=[]
+	for button in app.page.find_children("*","FactoryButton",true,false):
+		if button.visible and button.caption.strip_edges().to_lower() in ["bilgi","info","more","i","rehber","guide"]:
+			obsolete.append(button.caption)
 	sequence += 1
 	var file = FileAccess.open(STATUS, FileAccess.WRITE)
 	file.store_string(JSON.stringify({"step":step,"sequence":sequence,"language":language,
 		"checks":checks,"failed":failed,"screen":app.current_screen,
+		"coins":e.wallet,"schema":app.profile.schema_version,"completed":app.profile.completed.size(),
+		"trial":FactoryProduction.stock(e,"trial"),"rescue":FactoryProduction.stock(e,"rescue"),
+		"journal":journal,"belt":FactoryProduction.belt(e.owned),"obsolete":obsolete,
+		"large":app.profile.settings.text_size=="large","level":app.profile.active.get("level_id",0),
 		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
 		"store":app.mobile.store_status,"query":app.mobile.query_result,
 		"store_prices":app.mobile.prices,"store_callbacks":app.mobile.store_queries,"ads":app.mobile.ad_status,"events":service_events,
@@ -95,6 +107,37 @@ func check_paid_hint() -> void:
 	check("verified hint solution", hint_attempts.back().status == "SOLVED" and hint_attempts.back().reason == "verified")
 	check("delivered hint costs two", not app.game.hinted_move.is_empty() and app.profile.assists.wallet == 7)
 
+func extra_screens(original: Dictionary) -> void:
+	# Isolate the belt purchase and late levels from the first five real wins.
+	# The earned balances and stock below go through production transactions.
+	var p=original.duplicate(true)
+	for n in range(2,300):
+		p=FactoryEconomy.completion(p,n,app.levels).profile
+		if n not in [34,200,299]: continue
+		var snapshot=p.duplicate(true)
+		snapshot.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true},true)
+		check("late fixture "+str(n),app._commit_profile(snapshot))
+		if failed: return
+		app._apply_settings()
+		if n==34:
+			app.show_factory()
+			var buttons=app.page.find_children("*","FactoryButton",true,false).filter(func(item):return item.caption.begins_with(app.t("line_up")))
+			check("one line upgrade",buttons.size()==1 and not buttons[0].disabled)
+			if failed: return
+			buttons[0].activated.emit()
+			check("upgrade quote without charge",app.profile.economy.wallet==3300 and app.page.has_node("Checkout"))
+			await capture("line_quote")
+			app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
+			var e=app.profile.economy
+			check("only missing parts",e.wallet==3100 and FactoryProduction.belt(e.owned)==1 and
+				e.production.operations.back().parts==["material_rack","work_light"])
+			await capture("line_upgraded")
+		else:
+			app.start_level(n+1)
+			check("play "+str(n+1),app.current_screen=="game" and app.session.level.id==n+1 and app.profile.unlocked==n+1)
+			await capture("level"+str(n+1))
+		app.show_home()
+
 func run() -> void:
 	while get_tree().current_scene == null:
 		await get_tree().process_frame
@@ -125,7 +168,7 @@ func run() -> void:
 		await capture("restored")
 		status("complete")
 		return
-	check("fresh schema 6", app.profile.schema_version == 6 and app.profile.assists.wallet == 8)
+	check("fresh schema 7", app.profile.schema_version == 7 and app.profile.assists.wallet == 8)
 	check("two corner balances",app.page.get_node("Coins").amount.text=="0" and app.page.get_node("Diamonds").amount.text=="8")
 	await capture("home")
 	app.start_level(1)
@@ -137,20 +180,17 @@ func run() -> void:
 	check("sound played", int(app.sound.emitted.get("press",0)) > 0)
 	await capture("result")
 	app.show_factory()
-	check("direct upgrade preview",app.current_screen=="factory" and not app.page.get_child(0).purchase_button.disabled)
-	app.show_factory_guide()
-	check("guide", app.current_screen == "factory_guide")
-	await capture("guide")
-	var candidate = app.profile.duplicate(true)
-	candidate.assists.factory_intro_seen = true
-	check("save guide", app._commit_profile(candidate))
-	app.show_factory()
-	check("factory", app.current_screen == "factory")
+	check("factory",app.current_screen=="factory" and app.profile.economy.wallet==100)
 	await capture("factory")
+	app.show_customize()
+	check("customize",app.current_screen=="customize")
+	await capture("customize")
 	var workshop=app.page.get_child(0)
 	var purchase=workshop.purchase_button
 	purchase.activated.emit()
 	purchase.activated.emit()
+	check("awaiting confirmation",app.profile.economy.wallet==100)
+	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
 	check("single committed upgrade",app.profile.economy.wallet==0 and app.profile.economy.owned.press==1)
 	await capture("factory_after")
 	app.show_collection()
@@ -178,7 +218,31 @@ func run() -> void:
 	app.start_level(35)
 	check("press without auto targets",app.current_screen=="game" and app.session.level.id==35 and app.game.board_view.press_tier==1 and not "markers" in app.game.board_view and app.game.board_view.preview_cells.is_empty())
 	await capture("level35")
+	var practice=app.levels[34].solution[0]
+	var before=app.profile.active.duplicate(true)
+	app.game.request_trial()
+	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
+	app.game._preview_trial(practice)
+	check("tryout",app.profile.active==before and FactoryProduction.trial_paid(app.profile))
+	await capture("trial")
+	app.game.end_trial()
+	for move in app.levels[34].trap_path: await cut(move)
+	for i in 300:
+		if app.assists.search and app.assists.search.status=="READY": break
+		await get_tree().process_frame
+	check("rescue proof",app.current_screen=="loss" and app.assists.search and app.assists.search.status=="READY" and app.assists.search.steps==2 and app.assists.search.cursor.produced.size()==1)
+	if failed: return
+	await capture("rescue")
+	app.assists.rescue_button.activated.emit()
+	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
+	check("rescue",app.current_screen=="game" and app.session.state.produced.size()==1)
+	check("stock rescue only",FactoryProduction.stock(app.profile.economy,"rescue")==2 and app.profile.economy.wallet==3300)
+	await capture("rescued")
+	app.show_home()
+	await extra_screens(original)
+	if failed: return
 	check("restore level 1 profile",app._commit_profile(original))
+	app._apply_settings()
 	app.show_home()
 	if OS.get_name() == "iOS" and app.mobile.config.environment == "official_test_ads":
 		# Exercise the native load path with the official unit. Swift enforces UMP.
@@ -189,10 +253,11 @@ func run() -> void:
 		for move in app.levels[id-1].solution:
 			await cut(move)
 		check("completed " + str(id), app.current_screen == "result")
-	check("milestone", app.profile.assists.wallet == 10)
+	check("milestone", app.profile.assists.wallet == 10 and FactoryProduction.stock(app.profile.economy,"trial")==1)
+	await capture("shipment")
 	app.start_level(6)
 	check("game diamond balance", app.game.diamond_label.text=="10")
-	check("game controls",app.game.find_children("*","FactoryButton",true,false).size()==4)
+	check("game controls",app.game.find_children("*","FactoryButton",true,false).size()==5 and app.game.pause_button.accessibility_name==app.t("pause") and app.game.pause_button.icon=="pause" and not app.game.pause_button.caption_label.visible)
 	await capture("puzzle")
 	app.show_pause()
 	check("compact pause",app.page.find_children("*","FactoryButton",true,false).size()==4)

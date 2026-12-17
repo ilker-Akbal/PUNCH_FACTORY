@@ -31,14 +31,6 @@
     "tr": "Dört rengi eşleştir ve alt katmanı koru.",
     "en": "Match four colors. Protect the layer below."
   },
-  "first_tool": {
-    "tr": "İlk presi artık alabilirsin.",
-    "en": "You can now buy your first press."
-  },
-  "more": {
-    "tr": "Bilgi",
-    "en": "Info"
-  },
   "next_tier": {
     "tr": "Sonraki",
     "en": "Next tier"
@@ -50,30 +42,6 @@
   "exhibits": {
     "tr": "Sergile",
     "en": "Display"
-  },
-  "factory_guide": {
-    "tr": "Rehber",
-    "en": "Guide"
-  },
-  "guide_title": {
-    "tr": "Fabrika rehberi",
-    "en": "Factory guide"
-  },
-  "earning_note": {
-    "tr": "İlk bitiriş ve günlük seri 100 Jeton verir. Her kademe bir kez alınır. 0 ile kapatabilir, eski kademeleri ücretsiz seçebilirsin. İşaretler çözümü garanti etmez.",
-    "en": "Earn 100 Coins per new clear or daily set. Buy each tier once. Choose 0 to switch off or reuse any owned tier for free. Marks do not guarantee a solution."
-  },
-  "tool_catalog_assembly": {
-    "tr": "Pres izi, konum sayısı ve dönüş ışıkları.",
-    "en": "Press finishes, position counts and rotation lights."
-  },
-  "tool_catalog_showroom": {
-    "tr": "Vitrin, kaide ve ışıklar salonda ve koleksiyonda görünür.",
-    "en": "Cases, stands and lights appear in the gallery and collection."
-  },
-  "tool_catalog_shipping": {
-    "tr": "Her kademe için bir bölüm hedefi ve tek ödül.",
-    "en": "Each tier has a level goal and a one-time reward."
   },
   "item_press": {
     "tr": "Pres",
@@ -116,24 +84,24 @@
     "en": "Before · %d"
   },
   "tier_active": {
-    "tr": "Takılı · %d",
-    "en": "Active · %d"
+    "tr": "Kullanım %d",
+    "en": "In use %d"
   },
   "tier_next": {
     "tr": "Yeni · %d",
     "en": "Next · %d"
   },
   "tier_bought": {
-    "tr": "Alındı · %d",
-    "en": "Owned · %d"
+    "tr": "Sahiplik %d/3",
+    "en": "Owned %d/3"
   },
   "f_owned_tier": {
-    "tr": "Sende · %d",
-    "en": "Owned · %d"
+    "tr": "Sahiplik %d/3",
+    "en": "Owned %d/3"
   },
   "f_tier_installed": {
-    "tr": "Etkin · %d",
-    "en": "Active · %d"
+    "tr": "Kullanım %d",
+    "en": "In use %d"
   },
   "benefit_press": {
     "tr": "Kesimde %d. kademe pres izi bırakır.",
@@ -160,16 +128,8 @@
     "en": "Lights the selected toy with %d spot beams."
   },
   "benefit_shipping": {
-    "tr": "%d bölümde bir kez +%d Jeton kazan.",
-    "en": "At %d levels, claim a one-time bonus of %d Coins."
-  },
-  "contract_action": {
-    "tr": "Teslim",
-    "en": "Ship"
-  },
-  "claim_contract": {
-    "tr": "+%d Jeton al",
-    "en": "Claim %d Coins"
+    "tr": "%d bölüm tamamlanınca otomatik +%d Jeton",
+    "en": "Clear %d levels for an automatic +%d coins"
   },
   "contract_paid": {
     "tr": "Teslim edildi · +%d Jeton",
@@ -199,14 +159,6 @@
     "tr": "Seç",
     "en": "Edit"
   },
-  "f_owned": {
-    "tr": "Alındı",
-    "en": "Owned"
-  },
-  "f_unlock_room": {
-    "tr": "Aç · %d Jeton",
-    "en": "Unlock · %d Coins"
-  },
   "f_save_retry": {
     "tr": "Kayıt başarısız. Tekrar dene.",
     "en": "Save failed. Try again."
@@ -214,10 +166,6 @@
   "f_action_failed": {
     "tr": "İşlem yapılamadı.",
     "en": "Action unavailable."
-  },
-  "factory_base_complete": {
-    "tr": "Fabrikaya dön",
-    "en": "Back to factory"
   },
   "f_tab_showroom": {
     "tr": "Sergi",
@@ -324,7 +272,7 @@
     "en": "90 s · 100 pts per toy. Hints, undo and restart mark a run assisted."
   },
   "pause": {
-    "tr": "Mola",
+    "tr": "Duraklat",
     "en": "Pause"
   },
   "restart": {
@@ -426,5 +374,145 @@
   "shop_loading": {
     "tr": "Paketler yükleniyor…",
     "en": "Loading packs…"
+  },
+  "trial": {
+    "tr": "Prova",
+    "en": "Tryout"
+  },
+  "rescue": {
+    "tr": "Kurtar",
+    "en": "Rescue"
+  },
+  "trial_short": {
+    "tr": "Kesmeden önce taşların nasıl düşeceğini gör.",
+    "en": "See how tiles fall before you cut."
+  },
+  "rescue_short": {
+    "tr": "Çıkmazda en yakın çözülebilir konuma dön.",
+    "en": "Return to the nearest solvable board if stuck."
+  },
+  "trial_explain": {
+    "tr": "İlk geçerli sonucu görünce ödersin. Aynı tahtada tekrar denemek ücretsiz.",
+    "en": "Pay when you see the first valid result. Try other cuts on this board for free."
+  },
+  "trial_pick": {
+    "tr": "Prova · Bir kesim seç. Tahtan değişmez.",
+    "en": "Tryout · Pick a cut. Your board stays intact."
+  },
+  "trial_result": {
+    "tr": "Prova · Kesersen bu konuma geçersin.",
+    "en": "Tryout · Cut to keep this result."
+  },
+  "try_again": {
+    "tr": "Başka dene",
+    "en": "Try again"
+  },
+  "drop_trial": {
+    "tr": "Vazgeç",
+    "en": "Cancel"
+  },
+  "cut_now": {
+    "tr": "Kes",
+    "en": "Cut"
+  },
+  "pay_now": {
+    "tr": "%d Jeton",
+    "en": "%d coins"
+  },
+  "use_stock": {
+    "tr": "1 hak kullan · Stok %d",
+    "en": "Use 1 · %d in stock"
+  },
+  "line_title": {
+    "tr": "Üretim bandı · %d/3",
+    "en": "Production line · %d/3"
+  },
+  "line_prices": {
+    "tr": "Prova %d → %d   ·   Kurtar %d → %d",
+    "en": "Tryout %d → %d   ·   Rescue %d → %d"
+  },
+  "line_top": {
+    "tr": "En düşük üretim fiyatları",
+    "en": "Lowest crafting prices"
+  },
+  "line_up": {
+    "tr": "Yükselt",
+    "en": "Upgrade"
+  },
+  "cust": {
+    "tr": "Özelleştir",
+    "en": "Customize"
+  },
+  "next_box": {
+    "tr": "%d/5 kutu   ·   Sırada +1 %s",
+    "en": "%d/5 boxes   ·   Next +1 %s"
+  },
+  "box_rule": {
+    "tr": "İlk bitiriş +1 kutu · 5 kutu = 1 sevkiyat",
+    "en": "Each new clear fills a box. Ship every five!"
+  },
+  "boxes_done": {
+    "tr": "60 sevkiyat tamamlandı",
+    "en": "60 shipments complete"
+  },
+  "box_earned": {
+    "tr": "%d/5 → %d/5 kutu",
+    "en": "%d/5 → %d/5 boxes"
+  },
+  "play_order": {
+    "tr": "Oyna · Bölüm %d",
+    "en": "Play · Level %d"
+  },
+  "make_boost": {
+    "tr": "Üret",
+    "en": "Make"
+  },
+  "factory_stock": {
+    "tr": "%s · %d adet",
+    "en": "%s · %d left"
+  },
+  "line_preview": {
+    "tr": "Bant %d → %d",
+    "en": "Line %d → %d"
+  },
+  "confirm_b4": {
+    "tr": "Onayla",
+    "en": "Confirm"
+  },
+  "short_b4": {
+    "tr": "%d Jeton eksik",
+    "en": "Need %d more coins"
+  },
+  "bonus_b4": {
+    "tr": "Makine bonusu +%d Jeton",
+    "en": "Machine bonus +%d coins"
+  },
+  "rescue_result": {
+    "tr": "%d hamle geri · %d parça korunur",
+    "en": "Back %d moves · Parts kept %d"
+  },
+  "slot_label": {
+    "tr": "Yuva %d",
+    "en": "Slot %d"
+  },
+  "slot_note": {
+    "tr": "Oyuncak ve yuva seç. Aynısına dokunarak çıkar.",
+    "en": "Pick a toy and slot. Tap its own slot to remove it."
+  },
+  "license_b4": {
+    "tr": "Lisanslar",
+    "en": "Licenses"
+  },
+  "contact_b4": {
+    "tr": "Destek",
+    "en": "Support"
+  },
+  "room_refund": {
+    "tr": "Oda iadesi +%d",
+    "en": "Room refund +%d"
+  },
+  "bonus_history": {
+    "tr": "Makine bonusları +%d",
+    "en": "Machine bonuses +%d"
   }
 }

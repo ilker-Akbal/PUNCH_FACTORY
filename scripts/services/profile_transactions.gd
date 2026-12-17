@@ -81,6 +81,40 @@ func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 	candidate.assists.attempts[mode].assisted=true
 	return _commit_result(profile,{"ok":true,"changed":candidate!=profile,"profile":candidate,"event":{"diamonds_spent":cost,"move":move,"reused":already_paid},"error":""})
 
+func produce(p: Dictionary, offer: Dictionary) -> Dictionary:
+	var kind=offer.get("kind","")
+	if kind not in ["upgrade","trial","rescue"] or offer!=FactoryProduction.quote(p,kind): return _reject(p,"stale_helper")
+	return _settle(p,offer,p.duplicate(true),{})
+
+func trial(p: Dictionary, offer: Dictionary, move: Dictionary) -> Dictionary:
+	var data=FactoryAssists.level(p,"campaign",levels)
+	if data.is_empty() or not FactoryAssists.valid_move_shape(move): return _reject(p,"invalid")
+	var anchor=Vector2i(move.x,move.y)
+	if not FactoryRules.can_cut(p.active,data,move.recipe,anchor,move.rotation): return _reject(p,"invalid")
+	var trace=FactoryRules.transition(p.active.duplicate(true),data,move.recipe,anchor,move.rotation)
+	if FactoryProduction.trial_paid(p):
+		if offer.get("reuse")!=FactoryProduction.access(p): return _reject(p,"stale_helper")
+		return {"ok":true,"changed":false,"profile":p,"event":{"trace":trace},"error":""}
+	if offer.is_empty() or offer!=FactoryProduction.quote(p,"trial",true): return _reject(p,"stale_helper")
+	var candidate=p.duplicate(true)
+	candidate.assists.attempts.campaign.trial=offer.seq
+	return _settle(p,offer,candidate,{"trace":trace})
+
+func rescue(p: Dictionary, offer: Dictionary, search: FactoryRescueSearch) -> Dictionary:
+	if not search or offer.is_empty() or offer!=FactoryProduction.quote(p,"rescue",true): return _reject(p,"stale_helper")
+	var destination=search.destination(p,FactoryAssists.level(p,"campaign",levels))
+	if destination.is_empty(): return _reject(p,"stale_helper")
+	var candidate=p.duplicate(true)
+	candidate.active=destination
+	return _settle(p,offer,candidate,{"steps":search.steps})
+
+func _settle(p: Dictionary,offer: Dictionary,candidate: Dictionary,event: Dictionary) -> Dictionary:
+	if p.economy.wallet<offer.cost: return _reject(p,"insufficient_funds")
+	FactoryProduction.apply(candidate.economy,offer)
+	if offer.used: candidate.assists.attempts.campaign.assisted=true
+	event.cost=offer.cost
+	return _commit_result(p,{"ok":true,"changed":true,"profile":candidate,"event":event,"error":""})
+
 func _reject(profile: Dictionary,error: String) -> Dictionary:
 	return {"ok":false,"changed":false,"profile":profile.duplicate(true),"event":{},"error":error}
 

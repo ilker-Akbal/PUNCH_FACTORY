@@ -22,18 +22,19 @@ func run() -> void:
 	var rich=app.profile.duplicate(true)
 	for id in range(1,151): rich=app.store.complete_level(rich,id)
 	check("Rich UI fixture is a coherent 150-clear profile",app._commit_profile(rich) and int(app.profile.economy.wallet)==15000)
-	app.show_factory("assembly")
-	FactoryGuide.acknowledge(app,{"room":"assembly"})
+	app.show_customize("assembly")
 	var screen: FactoryFactoryScreen=app.page.get_child(0)
 	var original_button=screen.purchase_button
 	original_button.activated.emit()
-	var first_guidance=screen.feedback==app.t("f_first_upgrade_done")
+	var first_guidance=app.profile.economy.wallet==15000 and app.page.has_node("Checkout")
 	original_button.activated.emit()
-	check("Two activations capture the same target despite enough coins for every tier",int(app.profile.economy.owned.press)==1 and int(app.profile.economy.wallet)==14900 and screen.target_tier==1 and screen.purchase_button.disabled)
+	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
+	check("Two activations capture the same target despite enough coins for every tier",int(app.profile.economy.owned.press)==1 and int(app.profile.economy.wallet)==14900 and screen.target_tier==1 and screen.purchase_button==null)
 	check("First upgrade guidance comes from the committed event",first_guidance and bool(app.profile.economy.seen.first_upgrade))
 	screen.preview_next_button.activated.emit()
 	check("Advancing to another target requires explicit next-preview action",screen.target_tier==2 and not screen.purchase_button.disabled)
 	screen.purchase_button.activated.emit()
+	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
 	screen._tab("skins")
 	screen.appearance_buttons[1].activated.emit()
 	var reopened=SaveStore.new(path).load_profile(app.levels)
@@ -44,11 +45,9 @@ func run() -> void:
 	check("Owned tier and equipped tier remain separately labeled with next preview available",labels.has(app.t("f_owned_tier",[2])) and labels.has(app.t("f_tier_installed",[1])) and not screen.appearance_buttons[2].disabled)
 	screen._tab("upgrade")
 	check("Next preview retains next target",screen.target_tier==2 and is_instance_valid(screen.preview_next_button))
-	app.show_factory("showroom")
+	app.show_customize("showroom")
 	screen=app.page.get_child(0)
-	check("Eligible locked room shows a real fixed-fee action",is_instance_valid(screen.room_unlock_button) and not screen.room_unlock_button.disabled)
-	screen.room_unlock_button.activated.emit()
-	check("Room opening updates the scene only after the saved purchase",app.profile.economy.rooms.has("showroom") and int(app.profile.economy.wallet)==14400 and not is_instance_valid(screen.room_unlock_button))
+	check("No room fee",app.profile.economy.rooms.has("showroom") and app.profile.economy.wallet==14700)
 	app.show_collection(0)
 	var collection: FactoryCollectionScreen=app.page.get_child(0)
 	collection._place("robot")
@@ -59,7 +58,7 @@ func run() -> void:
 	collection=app.page.get_child(0)
 	collection._place("robot")
 	reopened=SaveStore.new(path).load_profile(app.levels)
-	check("Collection placement returns to showroom and moves an existing exhibit by swapping",app.current_screen=="factory" and app.factory_room=="showroom" and reopened.economy.exhibits==["car","robot",""] and reopened.economy.collection.size()==9 and int(reopened.economy.wallet)==14400)
+	check("Collection placement stays on page and moves an existing exhibit by swapping",app.current_screen=="collection" and reopened.economy.exhibits==["car","robot",""] and reopened.economy.collection.size()==9 and int(reopened.economy.wallet)==14700)
 	# Exercise the same render nodes and catalog targets used by the three rooms.
 	# This detects runtime drawing/script failures but does not assess appearance.
 	var art=FactoryObjectArt.new()
@@ -76,17 +75,16 @@ func run() -> void:
 			await process_frame
 			render_states+=1
 	check("All nine objects support uninstalled and three tier drawing states",render_states==36)
-	app.show_factory("shipping")
+	app.show_customize("shipping")
 	screen=app.page.get_child(0)
-	screen.room_unlock_button.activated.emit()
-	check("Third room can open independently of lower-room upgrade purchases",app.profile.economy.rooms.has("shipping") and int(app.profile.economy.wallet)==13800)
+	check("Third room can open independently of lower-room upgrade purchases",app.profile.economy.rooms.has("shipping") and int(app.profile.economy.wallet)==14700)
 	for room in FactoryEconomy.catalog().rooms:
-		app.show_factory(str(room.id))
+		app.show_customize(str(room.id))
 		screen=app.page.get_child(0)
 		for id in room.items:
 			screen._select_item(str(id))
 			await process_frame
-	check("Three rooms expose their catalog objects without changing the wallet",int(app.profile.economy.wallet)==13800 and not app.save_failed)
+	check("Three rooms expose their catalog objects without changing the wallet",int(app.profile.economy.wallet)==14700 and not app.save_failed)
 	app.queue_free()
 	await process_frame
 	for suffix in ["",".bak",".tmp",".bak.tmp"]:

@@ -18,7 +18,7 @@ func refresh() -> void:
 	content.size=size
 	add_child(content)
 	var economy: Dictionary=app.profile.economy
-	FactoryButton.create(content,app.t("back"),Rect2(32,14,154,108),func(): app.show_factory("showroom") if slot>=0 else app.show_home())
+	FactoryButton.create(content,app.t("back"),Rect2(32,14,154,108),app.show_home)
 	FactoryPalette.label(content,app.t("product_collection")+"   "+str(economy.collection.size())+"/9",Rect2(200,14,490,108),32,FactoryPalette.INK,true)
 	var selected=app.find_product(selected_id)
 	var unlocked=economy.collection.has(selected_id)
@@ -48,19 +48,15 @@ func refresh() -> void:
 		card.add_child(model)
 		if not owned:
 			FactoryPalette.label(card,str(_first_level(id)),Rect2(4,4,56,40),24,Color.WHITE if id==selected_id else FactoryPalette.INK,true)
-	var place_text=app.t("display_product") if slot<0 else app.t("place_in_slot",[slot+1])
-	var place=FactoryButton.create(content,place_text,Rect2(32,1000,656 if slot<0 else 414,108),func():
-		if slot>=0: _place(selected_id)
-		else:
-			var free=int(economy.exhibits.find(""))
-			if free<0: app.show_collection(0)
-			else:
-				slot=free
-				_place(selected_id))
-	place.disabled=not unlocked or not economy.rooms.has("showroom")
-	if slot>=0:
-		FactoryButton.create(content,app.t("remove_exhibit"),Rect2(458,1000,230,108),func(): _place(""))
-	FactoryButton.create(content,app.t("go_showroom"),Rect2(32,1134,656,116),func(): app.show_factory("showroom"),true)
+	FactoryPalette.label(content,app.t("slot_note"),Rect2(34,990,652,102),22,FactoryPalette.MUTED,true)
+	for i in 3:
+		var item=economy.exhibits[i]
+		var title=app.t("slot_label",[i+1]) if item.is_empty() else app.t(app.find_product(item).name_key)
+		var place=FactoryButton.create(content,title,Rect2(32+i*222,1106,212,134),func():
+			slot=i
+			_place("" if item==selected_id else selected_id),item==selected_id)
+		place.accessibility_name=app.t("slot_label",[i+1])+" "+title
+		place.disabled=not unlocked
 	app.call_deferred("dump_layout")
 
 func _display(art: Panel,tiers: Dictionary,premium: bool) -> void:
@@ -87,7 +83,7 @@ func _first_level(id: String) -> int:
 
 func _place(id: String) -> void:
 	var result: Dictionary=app.economy_command({"type":"exhibit","slot":slot,"product_id":id})
-	if result.ok: app.show_factory("showroom")
+	if result.ok: refresh()
 	else:
 		feedback=app.t("save_error" if result.error=="save_failed" else "exhibit_unavailable")
 		refresh()

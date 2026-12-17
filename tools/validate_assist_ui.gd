@@ -33,10 +33,10 @@ func cut(move: Dictionary) -> void:
 	tick+=650
 	for i in range(4): await process_frame
 func fixture(name: String) -> void:
-	app.store._write_document("res://build/test-fixtures/rc2/"+name+".json",app.profile)
+	app.store._write_document("res://build/test-fixtures/b4/rc2/"+name+".json",app.profile)
 func run() -> void:
 	path=OS.get_environment("TEMP").path_join("pf-rc2-ui-%d.json"%OS.get_process_id())
-	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/test-fixtures/rc2"))
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/test-fixtures/b4/rc2"))
 	new_app()
 	app.start_level(1)
 	await cut(app.levels[0].solution[0])
@@ -45,16 +45,14 @@ func run() -> void:
 	app._new_page("result");FactoryMenus.result(app)
 	check("Result reopening cannot duplicate either reward",app.profile==before)
 	app.show_factory()
-	check("First visit offers press immediately",app.current_screen=="factory" and not app.page.get_child(0).purchase_button.disabled)
-	app.show_factory_guide()
-	check("Guide shows real price without purchase",app.current_screen=="factory_guide" and app.profile==before and FactoryGuide.target(app.profile).cost==100)
-	FactoryGuide.acknowledge(app,FactoryGuide.target(app.profile))
-	check("Explicit guide skip/view keeps economy and persists introduction",app.current_screen=="factory" and app.profile.economy==before.economy and app.profile.assists.factory_intro_seen)
+	check("First visit shows free shipment progress",app.current_screen=="factory" and app.profile==before)
+	app.show_customize()
+	check("Optional customization opens directly",app.current_screen=="customize" and not app.page.get_child(0).purchase_button.disabled)
 	app.economy_command({"type":"purchase","item_id":"press","target_tier":1})
 	app.economy_command({"type":"equip","item_id":"press","tier":0})
-	check("Progress uses owned tier, not equipped old appearance",FactoryGuide.tiers(app.profile)==1 and app.profile.economy.equipped.press==0 and app.profile.economy.collection.size()==1)
-	before=app.profile.duplicate(true);app.show_factory_guide()
-	check("Guide can reopen without rewards or purchases",app.current_screen=="factory_guide" and app.profile==before)
+	check("Progress uses owned tier, not equipped old appearance",app.profile.economy.owned.press==1 and FactoryProduction.belt(app.profile.economy.owned)==0 and app.profile.economy.equipped.press==0 and app.profile.economy.collection.size()==1)
+	before=app.profile.duplicate(true);app.show_factory()
+	check("Factory reopens with no charge",app.current_screen=="factory" and app.profile==before)
 	var prepared=app.store.fresh_profile()
 	for id in range(1,31): prepared=FactoryEconomy.completion(prepared,id,app.levels).profile
 	app._commit_profile(prepared)

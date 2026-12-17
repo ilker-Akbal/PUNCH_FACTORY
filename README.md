@@ -1,8 +1,8 @@
-# PUNCH FACTORY — 1.0.0-rc2
+# PUNCH FACTORY · 1.0.0 · Build 4 yerel çalışma
 
-PUNCH FACTORY, dikey ekranda oynanan bir oyuncak üretim bulmacasıdır. 6×6 malzeme tablasından tariflere uygun parçalar kesilir; kalan malzemeler aşağı düşer ve parçalar oyuncağın yuvalarına monte edilir. Kampanya 200 sabit bölüm ve dokuz ürün içerir. Sabit pimler, iki katmanlı malzemeler, Elmasla ipucu, üç fabrika alanı, kozmetik geliştirmeler ve koleksiyon korunur. Günlük Sipariş, Sonsuz Üretim, 90 saniyelik Rush ve cihazdaki kişisel rekorlar ayrı saklanır. Arayüz Türkçe ve İngilizcedir; ilk 150 bölümün bütün veri nesneleri değişmez. Yeni 151–200 siparişleri mevcut kuralları birleştirir; son bölüm Usta Üretim Siparişi'dir.
+6×6 tablaya uygun bir kalıp seçin, rengi ve yönü eşleştirip kesin. Kalan taşlar düşer, kesilen parça oyuncağa takılır. Kampanyadaki 300 bölüm, dokuz oyuncak ve üç ek mod Türkçe ve İngilizce oynanır. İlk 200 bölüm Build 3 ile aynı kalır.
 
-**Güncel durumun tek giriş noktası [GELISTIRME_RAPORU.md](docs/GELISTIRME_RAPORU.md)** dosyasıdır. Test/paket sonuçları ve sınırlar bu kısa özette güncellenir. İlk kullanıcı değerlendirmesi alındı; çekirdek oyun beğenildi. Kaybetme, yardımcı ekonomisi ve fabrikanın anlatımı için RC2 revizyonu uygulanır. Ara oynama onayı beklenmez. Headless veya AVD başarısı insan değerlendirmesi değildir.
+[Güncel teslim özeti](docs/GELISTIRME_RAPORU.md)
 
 ## Açma ve çalıştırma
 
@@ -15,7 +15,7 @@ Set-Location C:\Dev\PUNCH_FACTORY
 & 'C:\Dev\Godot\Godot_v4.7.2-stable_win64_console.exe' --path C:\Dev\PUNCH_FACTORY
 ```
 
-Windows paketini `build\windows\PunchFactory.exe` ile açın. **Yanındaki `PunchFactory.pck` gereklidir; yalnız EXE'yi taşımayın.** ZIP içeriğini aynı klasöre çıkarın.
+Windows paketinde `PunchFactory.exe` ile `PunchFactory.pck` yan yana durmalıdır. ZIP’i açıp EXE’yi çalıştırın.
 
 ## Kontroller ve oyun akışı
 
@@ -38,46 +38,41 @@ Geçerli önizleme onay işaretleriyle, geçersiz önizleme çarpılarla göster
 
 İpucu yalnız doğrulanmış tamamlama yolu bulunca bir konum gösterir. Arama tüm alanı tüketip çözüm bulamazsa geri alma önerilir; süre/düğüm bütçesi dolarsa daha fazla arama gerektiği belirtilir, “çözüm yok” denmez. `project.godot` içindeki `puzzle/hints/node_budget`, `time_budget_ms` ve `slice_ms` ayarları bütçeleri belirler. Varsayılanlar 50.000 düğüm, 1.500 ms toplam ve 3 ms dilimdir; gerçek ölçümler test JSON'larında tutulur.
 
-**Devam Et**, kayıtlı aktif denemeyi açar; aktif deneme yoksa son açılan bölümü başlatır. Ayarlar; TR/EN, normal/%125 büyük yazı, yüksek kontrast, azaltılmış hareket, standart/düşük efekt, ayrı müzik/efekt düzeyi, ana ses ve titreşim içerir. Uzun menüler kaydırılır; oyun tablası ve temel kontroller birlikte görünür. Ayarlar aktif bulmacayı veya duraklatılmış Rush süresini sıfırlamaz. Ana menüden erişilen **Öğreticiyi Tekrar Oyna**, tamamlananları ve ayarları koruyarak aktif kampanya denemesinin yerine 1. bölümü başlatır.
+**Devam et** yarım bulmacayı, yoksa son açık bölümü açar. Ayarlar dil, %125 metin, kontrast, hareket, efekt, müzik, ses ve titreşimi yönetir. Öğretici tekrarı, lisanslar ve yapılandırılmış bağlantılar aynı sayfadadır.
 
-Faz 5'te sembollü alt katman kesiti, belirgin kart/önizleme işaretleri, ortak tema, kısa pres–ayrılma–düşme–montaj sunumu ve özgün ses/müzik vardır. Bütün sunum seçenekleri aynı **650 ms mantıksal hamle kilidini** kullanır. Ses veya animasyon ödül vermez. Mevcut ekonomik haklar şema 6 göçünde korunur. Ekran okuyucu desteği uygulanmamıştır; ek cihaz, dinleme ve geniş oyuncu değerlendirmesi açıktır.
+Faz 5'te sembollü alt katman kesiti, belirgin kart/önizleme işaretleri, ortak tema, kısa pres–ayrılma–düşme–montaj sunumu ve özgün ses/müzik vardır. Bütün sunum seçenekleri aynı **650 ms mantıksal hamle kilidini** kullanır. Ses veya animasyon ödül vermez. Mevcut ekonomik haklar şema 7 göçünde korunur. Ekran okuyucu desteği uygulanmamıştır; ek cihaz, dinleme ve geniş oyuncu değerlendirmesi açıktır.
 
 ## Elmas ve yardımcılar
 
 | İşlem | Elmas |
 |---|---:|
 | Yeni profil | +8 |
-| 5, 10, …, 200 kalıcı bölüm kimliklerinin ilk tamamlaması | +2 |
+| 5, 10, …, 300 kalıcı bölüm kimliklerinin ilk tamamlaması | +2 |
 | RC2'de ilk kez ödüllenen günlük üçlü, sabit UTC tarihi başına | +1 |
 | Geri alma | −1 |
 | Başarılı çözüm ipucu teslimi | −2 |
 | Yeniden başlatma | 0 |
 
-Başlangıç dahil kampanya toplamı 88 Elmas'tır. Sonsuz/Rush Elmas vermez; Elmas satın alma ürünü veya yeni reklam konumu yoktur. Bu başlangıç dengesi insan zorluk değerlendirmesiyle optimum ilan edilmez. Şema 5→6 göçünde 8 başlangıç ve gerçekten tamamlanmış ödüllü kimlikler başına 2 Elmas bir kez verilir: 0/7/30/150/200 bölüm için 8/10/20/68/88. Eski günlükler geriye dönük veya tekrarla Elmas vermez. Sıfır bakiye korunur; cüzdan bulmaca geçmişinin dışındadır.
+Kampanya ve başlangıç toplamı 128 Elmas eder. Sonsuz ve Rush Elmas vermez. Aynı deneme ve tahta için ödenmiş ipucu yeniden ücretsiz açılır.
 
 ## Fabrika ve koleksiyon
 
-Ana menüden Devam Et, Bölümler, Modlar, Fabrika, Koleksiyon ve Ayarlar açılır. Aktif bölümden fabrikaya veya koleksiyona gidip Devam Et ile dönmek tabla, tarif, montaj ve geri alma geçmişini korur. Kampanya sonuç ekranı ilk tamamlamada **+100 Jeton**, tekrarda ödülün önceden alındığını gösterir; yeni ürün açıldıysa bildirir. Sonraki Bölüm ile hızlıca devam edilebilir; Fabrikaya Git zorunlu değildir.
+Her yeni kampanya bölümü +100 Jeton ve bir kutu verir. Beş kutu dolduğunda kamyon otomatik çıkar. İlk sevkiyat +1 Prova, ikinci +1 Kurtar verir ve bu sıra sürer. Kampanyanın sonunda 60 sevkiyat ile her güçlendiriciden 30 hak kazanılır.
 
-Fabrikanın amacı: **Ürettiğin oyuncaklarla koleksiyonunu tamamla, kazandığın Jetonlarla kendi fabrikanı geliştir.** İlk ziyaret rehberi gerçek fiyatı ve mevcut/sonraki görünümü gösterir; satın alma kendiliğinden yapılmaz. Koleksiyon /9, sahip olunan kademe /27 ve oda /9 sayaçları eski görünüm seçildiğinde azalmaz. İsteğe bağlı temalar bu sayıya dahil değildir. Sıradaki hedef gerçek bölüm koşulu, bedel ve bakiyeyi gösterir.
+- **Prova** bir kesim seçtikten sonra taşların nereye düşeceğini gösterir. Başka dene ve Vazgeç aynı tahtadaki hakkı korur. Kes gerçek hamleyi yapar.
+- **Kurtar** çıkmazda en yakın çözülebilir konuma döner. Bir hamle yetiyorsa Geri al kullanın. Yalnız başlangıç çözülüyorsa ücretsiz yeniden başlatın.
+- Stok varsa bir hak harcanır. Stok yoksa onayla üretip hemen kullanabilirsiniz. Fabrikaya önceden gitmek gerekmez.
 
-Yeni profil **0 Jeton** ile başlar. Her benzersiz kampanya bölümünün ilk tamamlaması 100 kazandırır; aynı kalıcı bölüm kimliği tekrar gelir üretmez. Ödül ve tüm fiyatların tek kaynağı `data/factory_catalog.json` dosyasıdır.
+| Bant derecesi | Prova | Kurtar | Sıfırdan tam kademe bedeli |
+|---|---:|---:|---:|
+| 0 | 200 | 300 | — |
+| 1 | 175 | 275 | 300 |
+| 2 | 150 | 250 | 600 |
+| 3 | 125 | 225 | 900 |
 
-| Alan | Açılma koşulu ve ayrı bedel | Nesneler | Nesne başına kademe 1 / 2 / 3 |
-|---|---|---|---|
-| Montaj Atölyesi | Başlangıçta açık, ücretsiz | Pres tezgâhı, malzeme rafı, çalışma ışığı | 100 / 200 / 300 |
-| Sergi Salonu | 20 benzersiz bölüm + 300 Jeton | Vitrin, sergileme kaidesi, tavan aydınlatması | 200 / 400 / 600 |
-| Sevkiyat Atölyesi | 60 benzersiz bölüm + 600 Jeton | Paketleme masası, koli rafı, dekoratif taşıma ünitesi | 400 / 800 / 1.200 |
+Pres, malzeme rafı ve çalışma ışığının en düşük sahiplik derecesi fiyatı belirler. Yükselt yalnız eksik parçaları alır. Özelleştir panelinde 27 kademeyi ve üç oda stilini yönetebilirsiniz. 0 seçimi görünümü kapatır. Odalar ücretsizdir. Sergi için Koleksiyon’da bir oyuncağa, sonra bir yuvaya dokunun. Aynı oyuncak yerindeyse çıkar, başka yuvadaysa takas edilir.
 
-Fiyatlar her kademeye geçerken ayrıca ödenir. Dokuz nesnenin 27 geliştirmesi **12.600**, oda açılışları **900**, eski katalog toplamı **13.500 Jeton** tutar. Oda koşulları 20 ve 60 olarak kalır; eski fiyatlar değişmez.
-
-Her odaya bir isteğe bağlı görünüm eklenir: Montaj için **Bakır Atölye / 100 benzersiz bölüm**, Sergi için **Modern Galeri / 150 bölüm**, Sevkiyat için **Gece Sevkiyatı / 180 bölüm**. İlgili oda açık olmalı; her görünüm **1.500 Jeton** tutar. Duvar, zemin ve sabit dekor değişir; nesne kademeleri, sergiler, malzeme renkleri ve bulmaca kuralları korunur. Varsayılan ve satın alınmış görünüm arasında geçiş ücretsizdir. Kampanyaya devam için görünüm almak gerekmez.
-
-Genişletilmiş katalog **18.000 Jeton**; 200 ilk tamamlamanın geliri **20.000**, tamamı satın alındığında kalan **2.000**'dir. Önce eski kataloğu bitiren örnek rota: 135 bölümde eski katalog/bakiye 0; 150'de Bakır, 165'te Modern, 180'de Gece/bakiye 0; 200'de bakiye 2.000. Bu sıra zorunlu değildir. Hesaplar gerçek üretim ödül ve satın alma komutlarıyla sınanır.
-
-Nesne seçimi mevcut görünümü, sonraki kademe önizlemesini ve fiyatı gösterir. Satın alma belirli nesne/kademeyi hedefler. Sahip olunan en yüksek kademe ile kullanılan görünüm ayrı kaydedilir; önceki görünüm veya kurulmamış görünüm ücretsiz seçilebilir. Her kademede sahne ayrıntıları değişir. Hareketli nesneler yalnız dekorasyondur; otomatik üretim veya çevrim dışı gelir yoktur.
-
-Bir ürünü isteyen herhangi bir bölümü ilk kez bitirmek o ürünün tek koleksiyon kartını açar. Kartlar mevcut ürün kimliklerini ve çizimini kullanır; kilitli silüet, açılma koşulu ve büyük önizleme gösterilir. Açılmış Sergi Salonu üç sabit yuva sunar. Koleksiyondaki ürünleri yerleştirmek, değiştirmek ve kaldırmak ücretsizdir; başka yuvadaki ürün seçilirse yerler takas edilir. Kopya ürün oluşmaz ve yuvadan kaldırmak koleksiyon sahipliğini silmez.
+300 ilk bitiriş 30.000 Jeton getirir. Ekipmana bağlı dokuz ayrı makine bonusu 1.800 Jeton verir. Kalıcı kataloğun tamamı 17.100 Jeton tutar. Fazladan üretim yapmadan kalan 14.700 Jetondur.
 
 ## Günlük Sipariş, Sonsuz Üretim ve Rush
 
@@ -91,13 +86,13 @@ Bir ürünü isteyen herhangi bir bölümü ilk kez bitirmek o ürünün tek kol
 
 Rush duraklatma/arka plan kaydı tablayı örter ve kalan süreyi saklar. Temiz `PAUSED` kaydından aynı süreyle devam edilir; temiz duraklatma olmadan kapanmış `ACTIVE` koşu kesintiye uğramış olarak biter ve kalıcı puanı korunur. Geri alma, yeniden başlatma ve yükleme süre eklemez. Yardım işareti koşu boyunca kalır; en iyi puan ve yardımsız en iyi puan ayrı yerel rekorlardır. Tekrar Dene aynı tohumla yeni koşu, Yeni Koşu farklı tohumla yeni koşu başlatır. **Rush Jeton veya Elmas vermez.**
 
-200 kampanya ve genişletilmiş katalog sonrası bakiye **2.000**, bunlara ek 7 farklı günlük seriyle **2.700**, 30 farklı günlük seriyle **5.000** olur. Aynı bölüm veya günlük tarihin tekrarı ek gelir sağlamaz.
+Kutu ve makine ödülleri günlük seriyle, Sonsuz ile veya Rush ile kazanılmaz.
 
 ## Kayıt
 
-Oyuncu kaydı değişmeyen `user://progress.json` konumundadır. Windows: `%APPDATA%\Godot\app_userdata\PUNCH FACTORY\progress.json`. Aynı klasörde doğrulanmış `.bak` yedeği tutulur. Şema **6 / kampanya içerik sürümü 0.6.0**; kampanya `profile.active`, diğer denemeler `profile.modes.daily/endless/rush` alanındadır. Başlangıç verileri, katmanlar, pimler, tarifler, montaj ve geçmiş kaydedilir. Ekonomi ayrı `profile.economy` alanındadır. `profile.commerce`, doğrulanmış mağaza haklarını, premium seçimleri ve günlük reklam işlem kimliklerini tutar. `rewarded_daily_bonus_ids` gelir eşitliğine katılır. Şema 5→6 göçü ayrı `profile.assists` Elmas defterini, deneme/teslim ve rehber kayıtlarını ekler. Şema 4 göçü boş ticaret alanlarını ekler; önceki gelir, harcama, görünüm, mod ve ayarları yeniden üretmez. Mod üretici/kural/rekor sürümleri değişmez.
+Kayıt `user://progress.json` konumunda, doğrulanmış `.bak` yedeğiyle saklanır. Şema 7, kampanya sürümü 1.0.0 kullanılır.
 
-0.5.0'ın 150 bölüm + eski tam katalog + 1.500 Jeton profili güncellenince aynı 1.500 bakiye ve sahipliği korur, 151 açılır, yeni görünümler satın alınmış sayılmaz. Yeni 50 bölümün geliri güncellemede verilmez. Genel kampanya sürümü değişse de bölüm imzası eşleşen aktif deneme/geçmiş korunur. Kampanya sonu gerçek 200 tamamlanmış kimliği kontrol eder; 201'e gitmez. Bölüm listesi 50 yeniden kullanılan düğmeyle kayar; İlk/Açık bölüm/Son kısayolları vardır.
+Şema 6 önce eski fiyat ve 200 bölüm sınırıyla doğrulanır. Ödenmiş oda giderleri bir kez geri alınır, hak edilmiş sevkiyatlar ve eksik makine bonusları tanınır. 200 bölümü tamamlayan 201 ile devam eder.
 
 Geçerli kesim animasyondan önce tek mantıksal durum olarak kaydedilir. Kampanya son kesiminde tamamlanma, ilk ödül, ödül kimliği, koleksiyon ve sonraki bölüm aynı işleme girer. Günlük serinin son bulmacası/tamamlanması/ödülü; Sonsuz sayacı/sonraki siparişi; Rush puanı/sipariş kimliği de tek profil işlemidir. Satın alma jeton düşümünü ve sahipliği birlikte kaydeder. `ProfileTransactions`, aday profili yalnız `SaveStore` başarıyla yazdıktan sonra yayımlar; kayıt hatasında önceki profil korunur ve yeniden deneme ikinci kez ücret/ödül oluşturmaz. Bulmaca geçmişi ekonomi, süre, yardım işareti veya rekorları içermez.
 
@@ -105,33 +100,27 @@ Bozuk veya ekonomik/mod açısından tutarsız ana kayıt, tek bir sağlam yedek
 
 0.1.0 ve 0.2.0 kayıtları gerçek eski şemalarından otomatik göç eder. Geçerli, benzersiz tamamlanmış kimlik sayısı × 100 Jeton bir kez verilir: 0/7/30/150 bölüm için 0/700/3.000/15.000. Koleksiyon yalnız bu bölümlerin gerçek ürün eşleşmelerinden kurulur. Göç sürümü ve ödül kimlikleri aynı kayda girer; yeniden açılış harcanmış parayı geri yükseltmez. Eski hak ediş tek toplu bildirimle sunulur.
 
-**0.3.0 şema 3 göçü geçmiş gelirini yeniden vermez.** Harcanmış bakiye, sahiplik/görünüm, koleksiyon/sergiler, kampanya denemesi/geçmişi ve ayarlar aynen korunur; yalnız boş mod alanları ve günlük ödül listesi eklenir. Eski tamsayı hücreler tek katmana çevrilir; parmak izi eşleşen aktif deneme/geçmiş korunur. Gerçek eski kayıtlar `tests/fixtures/v0.1.0/`, `v0.2.0/` ve `v0.3.0/`, eski paketler `build/archive/` altındadır. Tarihsel yakalama araçları yeni şemayı eski örnek diye yazmaz.
+Eski şemaların ilerlemesi kendi sürüm sınırına tabidir. Ücretli ipuçları, geçerli tahta, üretim, harcama ve mağaza kredileri tek profil halinde korunur.
 
-## Test ve paket üretimi
+## Test ve yerel paket üretimi
 
-PowerShell, proje kökünde:
+Önce merkezi Android kurallarını ve projeye özel yerel ortam kaydını okuyun. Godot 4.7.2 ve Compatibility kullanın. Örnek komutlarda çalışma dizini proje köküdür.
 
 ```powershell
-.\tools\test.ps1
-.\tools\build.ps1
-# Yalnız bir platform:
-.\tools\build.ps1 -Target Windows
-.\tools\build.ps1 -Target Android
-# Windows ZIP üretildikten sonra ayrı paket açılış kontrolü:
-.\tools\windows-smoke.ps1
-# Paket kimliği, kaynak verileri, iki platformun derlenmiş betikleri ve imza:
-python tools/verify_android_rc.py
-python tools/verify_rc_packages.py
+python tools/run_headless_rc.py
+python tools/build_rc.py --target debug --out build/b4/packages
+python tools/build_rc.py --target windows --out build/b4/packages
+python tools/verify_workshop_packages.py --out build/b4/packages
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File tools/windows-smoke.ps1 -ZipPath build/b4/packages/PunchFactory-Windows-x64-1.0.0.zip
 ```
 
-`test.ps1` kaynak importunu, betik yüklemesini ve aşağıdaki gerçek üretim kodu testlerini çalıştırır. `build.ps1` normalde önce aynı test kapısından geçer. Günlükler `build/logs/` dizinine yazılır. Motor farklı konumdaysa `-Godot 'tam\yol\godot.exe'` parametresi verilebilir; build betiği 4.7.2 stable sürümünü denetler.
-
-| Kontrol | Kapsam |
+| Araç | Kapsam |
 |---|---|
+| `tools/validate_build4.gd` | Dondurulmuş profiller, önizleme, kurtarma ve ekonomi |
 | `tools/validate_core.gd` | Üst katman kesimi, pim bölmeleri, dönüş, geri alma ve eski 30 bölümün kayıtlı durum/hamle izleriyle gerileme kontrolü |
-| `tools/validate_content.gd` | 200 tam çözüm, mekanik sırası, ürün/yuva uyumu, geçersiz şema ve renk değişimi kopyaları |
+| `tools/validate_content.gd` | 300 tam çözüm, mekanik sırası, ürün/yuva uyumu, geçersiz şema ve renk değişimi kopyaları |
 | `tools/validate_solver.gd` | Başlangıç/alternatif durum çözümleri, doğrulanmış tam yol, SOLVED/UNSOLVABLE/UNKNOWN ayrımı, bütçe ve iptal |
-| `tools/validate_save.gd` | Gerçek 0.1.0 göçü; yedek/bozulma, katman/pim/geçmiş, 200 bölümde kayıt/devam, tekil tamamlama |
+| `tools/validate_save.gd` | Gerçek 0.1.0 göçü; yedek/bozulma, katman/pim/geçmiş, 300 bölümde kayıt/devam, tekil tamamlama |
 | `tools/validate_input.gd` | Sentetik `InputEventScreenTouch`/`ScreenDrag`, fare, çoklu dokunma, iptal, alt sıra ve işlem kilidi |
 | `tools/validate_hint_ui.gd` | Arama sonucu, görsel ipucu seçimi ve durum değişikliğinde eski sonucun geçersiz kalması |
 | `tools/validate_economy.gd` | Katalog toplamı, 150 ilk ödül, harcama rotası, oda koşulları, belirli hedefe çift satın alma, görünüm ve sergi sahipliği |
@@ -144,7 +133,7 @@ python tools/verify_rc_packages.py
 | `tools/validate_phase4_persistence.gd` | Gerçek şema 3 göçü, günlük gelir toplamları, atomik mod işlemlerinde yazma hatası, tek profil yedeği ve ACTIVE/PAUSED ayrımı |
 | `tools/validate_phase4_ui.gd` | Mod ekranları ve gerçek oturum/kayıt entegrasyonu; sentetik giriş headless kapsamındadır |
 | `tools/validate_presentation.gd` | Sunum profilleri arasında aynı 650 ms kabul sınırı, son milisaniye Rush, ayarlar ve kayıt |
-| `tools/validate_game_text.gd` | 200 başlangıç ve oyun durum metinleri; TR/EN normal/büyük yazıda tabla sınırı |
+| `tools/validate_game_text.gd` | 300 başlangıç ve oyun durum metinleri; TR/EN normal/büyük yazıda tabla sınırı |
 | `tools/validate_menu_text.gd` | 96 menü/ayar durumu ve 968 başlığın kendi düğme sınırları içinde kalması |
 | `tools/validate_audio.gd` | Master/Music/SFX, ses havuzu, sessizlik, yaşam döngüsü ve gerçek motor miks yakalaması |
 | `tools/check_contrast.py` | Temadaki 34 metin, kontrol ve durum renk çiftinin hesaplanmış kontrastı |
@@ -153,19 +142,7 @@ Bu giriş testi sentetik olayları headless ortamda üretir. Android AVD dokunma
 
 `windows-smoke.ps1`, oluşturulan ZIP'i `.local/` altında ayrı bir dizine çıkarır ve paketteki EXE'yi `--headless --quit-after 10` ile çalıştırır. Alt sürecin kayıt konumu izoledir; gerçek oyuncu kaydına dokunmaz. EXE/PCK'nin kaynak proje olmadan açılışını ve hata günlüğünü kontrol eder; Windows görsel/fare doğrulaması değildir. Günlük: `build/logs/windows-package-smoke.log`.
 
-`verify_rc_packages.py`, son gerçek dosyalardan `build/package-manifest.json` üretir. Windows PCK, debug APK ve AAB'den üretilmiş release APK'nın betik/veri eşliğini, 200 bölümün korunmasını, export anındaki kaynak envanterini, test yollarının dışlanmasını ve eski 0.6.0 ile aynı geliştirme sertifikasını denetler. `verify_android_rc.py` bundletool, manifest, ABI, ELF ve ZIP hizalamasını inceler. Derlenmiş `.gdc`, kaynak `.gd` ile byte eşitliği olarak sunulmaz.
-
-| Paket | Tam yol ve içeriği |
-|---|---|
-| Windows x64 | `C:\Dev\PUNCH_FACTORY\build\windows\PunchFactory.exe` + aynı dizindeki `PunchFactory.pck` |
-| Windows ZIP | `C:\Dev\PUNCH_FACTORY\build\PunchFactory-Windows-x64-1.0.0-rc2.zip` |
-| Android debug APK | `C:\Dev\PUNCH_FACTORY\build\android\PunchFactory-debug.apk`; `arm64-v8a` ve `x86_64` |
-| Ayrı release ölçüm APK'sı | `C:\Dev\PUNCH_FACTORY\build\android\PunchFactory-perf-rc-rc2-final-scroll.apk`; yalnız ölçüm için |
-| Android AAB | `C:\Dev\PUNCH_FACTORY\build\android\PunchFactory-1.0.0-rc2-development.aab`; geliştirme imzalı |
-
-Android paket kimliği `com.ilkerakbal.punchfactory`, sürüm adı `1.0.0`, kodu `8`. minSdk 24, compileSdk/targetSdk 36'dır. Billing 9.2.1, Google Mobile Ads 25.5.0 ve UMP 4.0.0 gerçek native köprüye bağlıdır. Üretim bilgileri eksik olduğundan resmî test reklamları ve mevcut geliştirme sertifikası kullanılır. Windows/Android için temiz klonda `tools/export_presets.cfg.in` dosyasını yalnız yerel `export_presets.cfg` yoksa kopyalayın.
-
-Güncel araç/SDK envanteri `build/package-manifest.json` ve `build/test-results/android-sdk-inventory.json` içindedir. Aynı `4.7.2.stable` export template kullanılır. Üretim anahtarı yoktur; Android export yalnız yerel geliştirme anahtarının yolunu ve standart geliştirme anahtarı ayarını kullanır. Özel üretim bilgileri raporlanmaz.
+`verify_workshop_packages.py` iki paketin kaynak eşleşmesini, ürün kimliklerini, APK imzasını ve dosya içeriklerini sınar. Windows ZIP yanında `windows/` içinde EXE/PCK, `android/` içinde debug APK bulunur.
 
 ## iOS derleme ve TestFlight
 
@@ -191,36 +168,9 @@ Teslim betiği mevcut 6846812876 kaydını, SKU'yu ve dili denetler. iOS build l
 
 ## İzole Android kontrolü
 
-Önce üst dizindeki DEV_ANDROID_RULES.md ve Git dışında kalan ANDROID_ENV.local.md kaydını okuyun. Ortak SDK, JDK ve Gradle yapılandırmasıyla çalışın. API 34 için mevcut tek kalıcı cihazı kullanın. Yeni AVD oluşturmayın. Ayrı bir API 36 doğrulaması için önce kullanıcı onayı gerekir.
+Önce `DEV_ANDROID_RULES.md` ve Git dışında kalan `ANDROID_ENV.local.md` kaydını doğrudan diskten okuyun. Yalnız projeye ayrılmış mevcut `PunchFactory_Phase1` AVD’si, `emulator-5570` seri numarası ve ortak SDK/JDK/Gradle kullanılır. Dışa aktarma sırasında emülatörü çalıştırmayın.
 
-Yerel IAP paketlerini üretmek için `python tools/build_rc.py --target debug --out build/iap/packages` ve aynı dizine `--target windows` kullanın. İçe aktarma sonrası `python tools/run_headless_rc.py` gerekli izole örnekleri hazırlar. AVD üzerinde yalnız QA kayıtları bulunduğunu doğruladıktan sonra `python tools/validate_workshop_android.py --large` ve `--shop-only --tablet --language en --large` ile kontrol edin.
-
-`android.ps1`, görev için ayrılan `PunchFactory_Phase1` AVD'sini penceresiz çalıştırır. Varsayılan seri numarası `emulator-5570` olur. Her işlem hedef AVD adını doğrular. Kullanıcının aktif masaüstüne fare veya klavye girdisi göndermez.
-
-```powershell
-.\tools\android.ps1 -Action Start
-$adb = "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe"
-& $adb -s emulator-5570 shell getprop sys.boot_completed
-# Çıktı 1 olduktan sonra:
-.\tools\android.ps1 -Action Install
-.\tools\android.ps1 -Action Launch
-# Android'in kendi giriş sistemi üzerinden dokunma ve görüntü kontrolleri:
-python tools/run_godot.py prepare_phase6_fixtures
-python tools/validate_android_phase6.py --upgrade
-python tools/validate_android_phase6.py --full
-python tools/phase6_matrix.py
-.\tools\android.ps1 -Action Stop
-```
-
-`prepare_phase4_fixtures.gd`, `build/test-fixtures/phase4/` altında üretim `SaveStore`, ekonomi ve mod komutlarıyla doğrulanmış EN/TR kayıtları üretir: 29/30 erişim sınırı, ayrı kampanya geçmişi, gerçek harcanmış 0.3.0 göçü, günlük/Sonsuz denemeleri, puanlı PAUSED/ACTIVE Rush. Manifest tam sipariş başlangıçlarını, çözüm tanıklarını ve dosya özetlerini taşır. Önceki ilerleme **yalnız test hazırlığında** oluşturulur. Oyunda çalışma anı hilesi veya bölüm açma bayrağı yoktur; araçlar oyun paketine girmez. Eski kayıtlar ve araçlar tarihsel kanıt olarak korunur.
-
-`validate_android_phase6.py`, açık `emulator-5570` seri numarası ve `PunchFactory_Phase1` AVD adını doğrular. Tıklamalar debug paketinin gerçek ekran dönüşümünden alınır. `--full` yeni beş grubu, 151, 199→200, sonuç, görünüm satın alma ve kampanya/mod dönüşünü oynatır. `phase6_matrix.py` iki telefon oranında EN normal ve TR/EN büyük-kontrastlı profilleri; küçük telefon/tablette yeni uzun ekranları kontrol eder. Önceki Faz 5 araçları tarihsel olarak korunur; önceki gerçek 90 saniye koşusu güncel APK koşusu diye sunulmaz.
-
-`--upgrade`, `build/archive/0.5.0/` içindeki gerçek APK'yı yalnız görev AVD'sine kurup korunmuş eski kayıtları açar; ardından veriyi temizlemeden 0.6.0 APK'sına günceller. Harcanmış bakiye, bütün modlar, fabrika/sergi/geçmiş ve eski sessiz tercihin korunması ile 150→151 denetlenir. Gerçek eski kaynaklar ve profiller `tests/fixtures/v0.5.0/` içinde korunur.
-
-Sonuçlar `build/test-results/`, görüntüler `build/screenshots/` altında sürümle ayrılır. 1080×1920 ve 1080×2400 görüntülerinde süre/puan, tarifler, mod ilerlemesi, duraklatma örtüsü, sonuç ve uzun TR/EN metinleri ayrıca incelenmelidir; dosya oluşması görsel inceleme sayılmaz. Önceki APK'nın sonucu yeni APK kanıtı sayılmaz. Tek görüntü için `android.ps1 -Action Size -Resolution 1080x2400` ve `android.ps1 -Action Capture` kullanılabilir.
-
-Export ve AVD oynanış testini aynı anda yürütmeyin; Godot export sonunda ADB sunucusunu kapatabilir. AVD sonucu fiziksel ARM64 cihaz sonucu değildir. 60 FPS tasarım hedefidir; ölçüm yapılmadan sağlandığı ileri sürülmez.
+`tools/android.ps1 -Action Start -Gpu host` mevcut AVD’yi penceresiz açar. `tools/validate_workshop_android.py` yalnız yedeği alınmış sentetik QA kayıtlarıyla çalışır. Gerçek profil üzerinde çalıştırmayın. Dil, yüksek kontrast ve boyut seçenekleri `--language en --large --tall` veya `--tablet` şeklinde verilebilir. `--flows rush` gerçek zamanı ölçer. İş bitiminde test yedeğini ve ekran ölçülerini geri yükleyin, `tools/android.ps1 -Action Stop` ile yalnız görev AVD’sini kapatın.
 
 ## Kaynak yapısı
 
@@ -237,11 +187,10 @@ $godot = 'C:\Dev\Godot\Godot_v4.7.2-stable_win64_console.exe'
 & $godot --headless --path . --script res://tools/content_tool.gd -- solve --level 116 --nodes 50000 --time-ms 1500
 & $godot --headless --path . --script res://tools/content_tool.gd -- solve --level 116 --state build/fixtures/level116-en.json --nodes 50000 --time-ms 1500
 & $godot --headless --path . --script res://tools/content_tool.gd -- solve --level 116 --state res://build/test-results/state116.json --output res://build/test-results/solution116.json
-# Yalnız içerik üzerinde bilinçli çalışırken; deterministik üretim bölüm verisini yazar:
-& $godot --headless --path . --script res://tools/author_phase6.gd -- --write
+& $godot --headless --path . --script res://tools/author_build4.gd
 ```
 
-`--state`, ham oyun durumu, doğrulanabilir SaveStore zarfı veya replay çıktısı alır. Geçersiz durum sessizce sıfırlanmaz. `replay`, kayıtlı çözümü (isteğe bağlı `--steps` adımını); `solve`, mevcut durumu kullanır. Sonuç JSON'unda `SOLVED`, `UNSOLVABLE` veya `UNKNOWN` ayrılır. Çıkış kodları: 0 doğrulanmış sonuç, 2 bütçesi dolan UNKNOWN, 1 hatalı girdi. `validate`, 200 bölümün şemasını, birebir/renk değişimi kopyalarını ve tam çözümleri denetler. Faz 6 hazırlama aracı ilk 150 bölümü korunmuş veriden alır; yeni yolları aynı FactoryRules ile doğrular. Arama verimliliği insan zorluğu veya eğlence ölçümü değildir.
+`--state`, ham oyun durumu, doğrulanabilir SaveStore zarfı veya replay çıktısı alır. Geçersiz durum sessizce sıfırlanmaz. `replay`, kayıtlı çözümü (isteğe bağlı `--steps` adımını); `solve`, mevcut durumu kullanır. Sonuç JSON'unda `SOLVED`, `UNSOLVABLE` veya `UNKNOWN` ayrılır. Çıkış kodları: 0 doğrulanmış sonuç, 2 bütçesi dolan UNKNOWN, 1 hatalı girdi. `validate`, 300 bölümün şemasını, birebir/renk değişimi kopyalarını ve tam çözümleri denetler. Build 4 aracı yalnız son 100 kaydı üretir ve yolları FactoryRules ile doğrular. Arama verimliliği insan zorluğu veya eğlence ölçümü değildir.
 
 | Yol | Sorumluluk |
 |---|---|
@@ -258,7 +207,7 @@ $godot = 'C:\Dev\Godot\Godot_v4.7.2-stable_win64_console.exe'
 | `scripts/services/save_store.gd`, `sound_bank.gd` | Yerel kayıt ve üretilen ses/titreşim |
 | `tools/` | Headless doğrulama, paketleme ve görev AVD'si |
 
-Faz 6 teknik analiz araçları: `validate_phase6_content.gd` 200 kaydı, 50 yeni başlangıç ipucunu ve on alternatif/kurtarma örneğini; `validate_phase6_progress.gd` gerçek göç/ödül/satın alma işlemlerini; `validate_phase6_ui.gd` sabit düğme havuzunu ve üç sayfalık fabrika önbelleğini denetler. `run_checks.py` veya `test.ps1` bu kapıları da çalıştırır. Ham çıktı `build/test-results/` içindedir.
+`author_build4.gd` kaynak satırlarını ayrı aday dosyada sınar. İlk 200 bölümün imzaları ve çözüm bağlamları Build 3 temeliyle karşılaştırılır. Yalnız 200 kayıtlı özgün tabana `--append` uygulanabilir.
 
 Performans hedefi **58 FPS / p95≤20 ms** olarak kalır. `build_phase6_perf.py --tag benzersiz-ad --study final` tek release APK içinde kontrol, bulmaca, standart/düşük efektli fabrika, yeni görünümler ve Rush koşullarını üretir. `run_phase6_perf.py` 10 saniye ısınma +30 saniye örnekleme kullanır. Monotonik process başlangıç aralıkları CPU/GPU/sunum süresi değildir. Bellekte tutulan olay süreleri, planlanan/gönderilen girişler ve kabul edilen işlemler ham JSON'a kaydedilir; sonuçlar koşul bittikten sonra çıkarılır. Normal oyuncu oturumları izlenmez. Standart/düşük aynı APK ve başlangıç profiliyle karşılaştırılır; eski ayrı APK ölçümlerinin sınırları korunur.
 

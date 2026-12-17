@@ -1,4 +1,4 @@
-"""RC2 native revision tests, only the named task AVD; no host desktop input."""
+"""RC2 migration fixtures and version-aware UI controls. Build 4 journeys use validate_workshop_android.py."""
 import argparse,copy,hashlib,json,time
 from validate_android_rc import RCCheck
 from validate_android import ROOT,PKG,LEVELS
@@ -6,8 +6,13 @@ class RC2Check(RCCheck):
  def __init__(self,*args,**kwargs):
   super().__init__(*args,**kwargs)
   self.strings.update(json.loads((ROOT/'data/rc2_translations.json').read_text(encoding='utf-8')))
+  self.current='versionCode=11 ' in self.shell('dumpsys','package',PKG)
+  if self.current:
+   self.strings.update(json.loads((ROOT/'data/workshop_translations.json').read_text(encoding='utf-8')))
  def seed_named(self,name):self.seed(ROOT/'build/test-fixtures/rc2'/f'{name}.json')
  def button(self,key,literal=False,wait=.3):
+  if self.current and key=='restart_free' and not literal and self.layout()['screen']=='game':
+   super().button('pause');key='restart'
   if key=='restart_free' and not literal and self.layout()['screen']=='game':key='restart_free_short'
   return super().button(key,literal,wait)
  def live_button(self,key,wait=.9):
@@ -44,13 +49,23 @@ class RC2Check(RCCheck):
   self.check('Zero balance still allows free restart',self.layout()['screen']=='game' and self.read()['assists']['wallet']==0 and not self.read()['active']['history'])
   self.seed_named('new');self.button('new_game',wait=.8);self.solve(1)
   self.audit('first-result');before=self.read()
-  self.button('go_factory');self.audit('factory-guide')
-  self.check('Native guide preserves all earnings and ownership',self.read()==before)
-  self.button('factory_guide_view');self.audit('factory-purpose')
-  self.button(self.tr('f_buy')%100,literal=True,wait=.5)
-  self.check('Native explicit first upgrade spends100Coins only',self.read()['economy']['wallet']==0 and self.read()['economy']['owned']['press']==1 and self.read()['assists']['wallet']==8)
-  self.reveal_button('factory_guide');self.capture('factory-next-goal');self.button('factory_guide');self.audit('factory-guide-reopened')
-  self.button('factory_guide_skip');self.button('back');self.button('levels');self.audit('reward-selector')
+  if self.current:
+   self.button('home');self.button('factory');self.audit('factory')
+   self.check('No introductory gate or fee', self.layout()['screen']=='factory' and self.read()==before)
+   self.button('cust');self.button(self.tr('f_buy')%100,literal=True,wait=.5)
+   self.check('Requires confirmation',self.read()==before)
+   self.button('confirm_b4')
+   paid=self.read()
+   self.check('Single target',paid['economy']['wallet']==0 and paid['economy']['owned']['press']==1 and paid['assists']['wallet']==8)
+   self.button('back');self.audit('factory-reopened');self.button('back');self.button('levels');self.audit('reward-selector')
+  else:
+   self.button('go_factory');self.audit('factory-guide')
+   self.check('Native guide preserves all earnings and ownership',self.read()==before)
+   self.button('factory_guide_view');self.audit('factory-purpose')
+   self.button(self.tr('f_buy')%100,literal=True,wait=.5)
+   self.check('Native explicit first upgrade spends100Coins only',self.read()['economy']['wallet']==0 and self.read()['economy']['owned']['press']==1 and self.read()['assists']['wallet']==8)
+   self.reveal_button('factory_guide');self.capture('factory-next-goal');self.button('factory_guide');self.audit('factory-guide-reopened')
+   self.button('factory_guide_skip');self.button('back');self.button('levels');self.audit('reward-selector')
   self.seed_named('milestone');self.button('continue',wait=.8);before=self.read();self.solve(5);self.audit('milestone-result')
   self.check('Native first stable milestone gives100Coins and2Diamonds',self.read()['economy']['wallet']==before['economy']['wallet']+100 and self.read()['assists']['wallet']==before['assists']['wallet']+2)
   self.seed_named('daily-complete');self.button('modes');self.button('mode_daily');self.button('daily_result')

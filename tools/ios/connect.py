@@ -11,6 +11,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 API = "https://api.appstoreconnect.apple.com/v1/"
+PREVIOUS = 3
+TARGET = 4
 
 
 def base64url(raw):
@@ -75,24 +77,59 @@ class Connect:
             self.config["app_id"], self.config["bundle_id"], self.config["sku"]
         ):
             raise ValueError("This App Store Connect record does not match PUNCH FACTORY")
+        if attrs["name"].strip().casefold() != "punch factory":
+            raise ValueError("Unexpected Apple app name")
         if attrs["primaryLocale"].split("-")[0] != self.config["primary_language"]:
             raise ValueError("Unexpected primary store language")
 
-    def prior_release(self):
+    def release(self, number):
         self.verify_existing()
-        rows = list(self.list("builds", {"filter[app]":self.config["app_id"], "filter[version]":"2",
+        rows = list(self.list("builds", {"filter[app]":self.config["app_id"], "filter[version]":str(number),
             "filter[preReleaseVersion.version]":self.config["version"], "filter[preReleaseVersion.platform]":"IOS"}))
-        if len(rows)!=1 or rows[0]["attributes"]["version"]!="2" or rows[0]["attributes"]["processingState"]!="VALID":
-            raise RuntimeError("Existing VALID build 2 was not confirmed")
+        if len(rows) != 1:
+            raise RuntimeError(f"Expected exactly one Apple build {number}")
+        attrs = rows[0]["attributes"]
+        if (attrs["version"] != str(number) or attrs["processingState"] != "VALID"
+                or attrs.get("expired") is not False):
+            raise RuntimeError(f"Existing active VALID build {number} was not confirmed")
         return rows[0]["id"]
 
-    def first_unused(self):
+    def prior_release(self):
+        return self.release(PREVIOUS)
+
+    def inventory(self):
         self.verify_existing()
-        used = [row["attributes"]["version"] for row in self.list(
-            "builds", {"filter[app]":self.config["app_id"], "filter[preReleaseVersion.platform]":"IOS"})]
-        used.extend(row["attributes"]["cfBundleVersion"] for row in self.list(
-            self.app + "/buildUploads", {"filter[platform]":"IOS"}))
-        return next_number(used)
+        builds = list(self.list("builds", {"filter[app]":self.config["app_id"],
+            "filter[preReleaseVersion.platform]":"IOS"}))
+        uploads = list(self.list(self.app + "/buildUploads", {"filter[platform]":"IOS"}))
+        return builds, uploads
+
+    def first_unused(self):
+        builds, uploads = self.inventory()
+        return next_number([row["attributes"]["version"] for row in builds] +
+                           [row["attributes"]["cfBundleVersion"] for row in uploads])
+
+    def inspect_target(self, save):
+        # Only safe status fields leave this process, never Apple response bodies.
+        builds, uploads = self.inventory()
+        versions = [row["attributes"]["version"] for row in builds]
+        numbers = [row["attributes"]["cfBundleVersion"] for row in uploads]
+        candidate = next_number(versions + numbers)
+        current = [r for r in builds if r["attributes"]["version"] == str(TARGET)]
+        hits = [r for r in uploads if r["attributes"]["cfBundleVersion"] == str(TARGET)]
+        states = []
+        for row in hits:
+            value = row["attributes"].get("state")
+            states.append(value.get("state") if isinstance(value, dict) else value)
+        save(builds_checked=len(builds), uploads_checked=len(uploads), next_build=candidate,
+             target_builds=len(current), target_uploads=len(hits), target_upload_states=states,
+             target_processing=[r["attributes"]["processingState"] for r in current])
+        for row in current:
+            detail = self.get(API+"builds/"+row["id"]+"/buildBetaDetail")["data"]["attributes"]
+            save(target_internal=detail["internalBuildState"])
+        if str(PREVIOUS) not in versions:
+            raise RuntimeError("Previous build missing from the iOS build inventory")
+        return candidate
 
     def check_processing(self, number, save, timeout=1500):
         deadline = time.monotonic() + timeout

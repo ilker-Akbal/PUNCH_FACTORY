@@ -35,15 +35,16 @@ func run() -> void:
 	for count in [0,7,30,150,200]:
 		var legacy=store.fresh_profile()
 		for id in range(1,count+1): legacy=E.completion(legacy,id,levels).profile
-		legacy.schema_version=5;legacy.erase("assists")
+		as_schema5(legacy)
 		var path=directory.path_join("old%d.json"%count);store._write_document(path,legacy)
 		var copy_store=Store.new(path);var migrated=copy_store.load_profile(levels)
 		expect(migrated.assists.wallet==8+2*(count/5),"Migration exact amount "+str(count))
+		E.migrate_factory(legacy.economy)
 		expect(migrated.economy==legacy.economy and migrated.commerce==legacy.commerce and migrated.modes==legacy.modes,"Migration preserves prior rights "+str(count))
 		expect(copy_store.save_profile(migrated) and Store.new(path).load_profile(levels)==migrated,"Migration commits once "+str(count))
 	var sparse=store.fresh_profile()
 	for id in [1,5,11,150,200]: sparse=E.completion(sparse,id,levels).profile
-	sparse.schema_version=5;sparse.erase("assists")
+	as_schema5(sparse)
 	store._write_document(directory.path_join("sparse.json"),sparse)
 	expect(Store.new(directory.path_join("sparse.json")).load_profile(levels).assists.wallet==14,"Sparse actual IDs, not highest level")
 	var p=store.fresh_profile()
@@ -119,7 +120,15 @@ func modes(mode: String) -> void:
 				p=tx.mode(p,cmd).profile
 		expect(p.economy.wallet==3100 and p.assists.wallet==20,"Daily +100 Coins and +1 Diamond together after prior undo cost")
 		expect(E.daily_completion(p,"2032-12-31",levels).profile==p,"Daily fixed date repeat gives no reward")
-		var old=p.duplicate(true);old.schema_version=5;old.erase("assists")
+		var old=p.duplicate(true);as_schema5(old)
 		store._write_document(directory.path_join("old-daily.json"),old)
 		var migrated=Store.new(directory.path_join("old-daily.json")).load_profile(levels)
 		expect(migrated.assists.wallet==20 and E.daily_completion(migrated,"2032-12-31",levels).profile==migrated,"Old daily receives no retroactive or replay Diamond")
+
+func as_schema5(p: Dictionary) -> void:
+	p.schema_version=5
+	p.content_version="0.6.0"
+	p.unlocked=mini(200,p.unlocked)
+	p.erase("assists")
+	p.economy.erase("production")
+	p.economy.rooms=["assembly"]

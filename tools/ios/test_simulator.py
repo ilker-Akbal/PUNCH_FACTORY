@@ -128,5 +128,50 @@ class BootChecks(unittest.TestCase):
         self.assertIsNotNone(children[0].poll())
 
 
+class CheckpointTests(unittest.TestCase):
+    def records(self):
+        # Independent checkpoints for the simulator-only profile branches.
+        steps = ('home tutorial result factory customize factory_after collection shop_coins '
+                 'shop_diamonds level35 trial rescue rescued line_quote line_upgraded level201 '
+                 'level300 shipment puzzle pause loss hint accessible relaunch restored complete').split()
+        records = []
+        for i, step in enumerate(steps):
+            completed = [0,0,1,1,1,1,1,1,1,34,34,34,34,34,34,200,299][i] if i<17 else 5
+            coins = [0,0,100,100,100,0,0,0,0,3300,3300,3300,3300,3300,3100,19900,29800][i] if i<17 else 400
+            diamonds = {0:8,1:8,34:20,200:88,299:126,5:10}[completed] if i<21 else 7
+            stock = {0:(0,0),1:(0,0),5:(1,0),34:(3,3),200:(20,20),299:(30,29)}[completed]
+            journal = [['press',100,0,0]] if i>=5 else []
+            if 10<=i<=12:
+                journal.append(['trial',0,0,1])
+                stock = (2,3)
+            if step=='rescued':
+                journal.append(['rescue',0,0,1])
+                stock = (2,2)
+            if step=='line_upgraded':
+                journal.append(['upgrade',200,0,0])
+            records.append(dict(step=step, sequence=i+1 if i<24 else i-23, schema=7, failed=False,
+                checks=[dict(passed=True)], obsolete=[], completed=completed, journal=journal,
+                large=13<=i<=16 or i>=22, belt=int(step=='line_upgraded'), coins=coins,
+                trial=stock[0],rescue=stock[1],diamonds=diamonds,level=completed+1,screen='game'))
+        return records
+
+    def test_contract(self):
+        self.assertEqual(len(sim.CORE),21)
+        records=self.records()
+        sim.verify_records(records)
+        for invalid in [records[:18],records[1:],records[:-1],records[:12]+records[17:]]:
+            with self.assertRaises(sim.SimError):
+                sim.verify_records(invalid)
+
+    def test_wrong_currency_stock_and_unverified_steps(self):
+        for index,key,value in [(2,'coins',0),(11,'trial',3),(12,'rescue',3),(14,'journal',[]),
+                                (16,'level',301),(21,'diamonds',9),(24,'sequence',25),
+                                (3,'obsolete',['Info']),(0,'checks',[dict(passed=False)])]:
+            rows=self.records()
+            rows[index][key]=value
+            with self.subTest(step=rows[index]['step']), self.assertRaises(sim.SimError):
+                sim.verify_records(rows)
+
+
 if __name__ == '__main__':
     unittest.main(verbosity=2)

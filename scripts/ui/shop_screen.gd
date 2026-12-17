@@ -40,14 +40,13 @@ func refresh() -> void:
 	if not service.receipt_retries.is_empty(): status="save_failed"
 	label(app.t("shop_"+status),Rect2(32,956,656,95),24)
 	label(app.t("pack_device"),Rect2(30,1052,660,72),24)
-	button(app.t("back"),Rect2(32,1140,270,110),app.show_home)
+	var needs_retry=not service.receipt_retries.is_empty() or (service.prices.size()!=6 and service.native!=null)
+	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)
 	if not service.receipt_retries.is_empty():
 		button(app.t("retry_save"),Rect2(318,1140,370,110),service.retry_save,true)
 	elif service.prices.size()!=6 and service.native!=null:
 		var retry=button(app.t("pack_refresh"),Rect2(318,1140,370,110),service.refresh_store)
 		retry.disabled=service.store_status=="loading" or service.purchase_busy
-	else:
-		button(app.t("more"),Rect2(318,1140,370,110),func(): FactoryMenus.more(app,"shop"))
 	app.call_deferred("dump_layout")
 
 func _card(sku: String,amount: int,index: int) -> void:

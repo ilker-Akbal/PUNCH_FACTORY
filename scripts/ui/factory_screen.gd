@@ -10,13 +10,11 @@ var feedback_error=false
 var view: FactoryRoomView
 var purchase_button: FactoryButton
 var preview_next_button: FactoryButton
-var room_unlock_button: FactoryButton
 var appearance_buttons={}
 var room_look_purchase_button: FactoryButton
 var room_look_buttons={}
 var tab="upgrade"
 var previous_tier=-1
-var delivery_button: FactoryButton
 
 func _ready() -> void:
 	size=Vector2(720,1280)
@@ -29,7 +27,6 @@ func _ready() -> void:
 		if int(app.profile.economy.owned[id])<3:
 			selected_item=id
 			break
-	if ids.has(app.factory_focus): selected_item=app.factory_focus
 	_select_item(selected_item)
 
 func label(value: String,rect: Rect2,scale: int=24,color: Color=FactoryPalette.INK) -> Label:
@@ -39,7 +36,7 @@ func button(value: String,rect: Rect2,action: Callable,primary: bool=false) -> F
 	return FactoryButton.create(self,value,rect,action,primary)
 
 func change_room(id: String) -> void:
-	app.show_factory(id)
+	app.show_customize(id)
 
 func _mobile_changed() -> void:
 	if is_inside_tree() and tab=="supporter": refresh()
@@ -47,9 +44,7 @@ func _mobile_changed() -> void:
 func refresh() -> void:
 	purchase_button=null
 	preview_next_button=null
-	room_unlock_button=null
 	room_look_purchase_button=null
-	delivery_button=null
 	appearance_buttons.clear()
 	room_look_buttons.clear()
 	for child in get_children():
@@ -58,10 +53,8 @@ func refresh() -> void:
 	var economy: Dictionary=app.profile.economy
 	var room=FactoryEconomy.room(room_id)
 	var opened=economy.rooms.has(room_id)
-	button(app.t("back"),Rect2(32,14,146,108),app.show_home)
-	var count=0
-	for id in room.items: count+=int(economy.owned[id])
-	label(app.t("factory")+"  "+str(count)+"/9",Rect2(188,14,274,108),29)
+	button(app.t("back"),Rect2(32,14,146,108),app.show_factory)
+	label(app.t("cust"),Rect2(186,14,270,108),27)
 	FactoryBalance.create(self,false,economy.wallet,Rect2(462,28,230,78))
 	var y=144
 	for i in 3:
@@ -69,10 +62,7 @@ func refresh() -> void:
 		button(app.t("f_tab_"+id),Rect2(32+222*i,y,212,108),func(): change_room(id),id==room_id).tab=true
 	_room_view(economy,Vector2(32,270),.75)
 	button(app.t("looks"),Rect2(522,272,166,122),func(): _tab("look"),tab=="look").disabled=not opened
-	if room_id=="showroom":
-		button(app.t("exhibits"),Rect2(522,415,166,122),func(): app.show_collection())
-	else:
-		button(app.t("factory_guide"),Rect2(522,415,166,122),app.show_factory_guide)
+	button(app.t("supporter"),Rect2(522,415,166,122),func(): _tab("supporter"))
 	if tab=="supporter" and opened:
 		_supporter()
 	elif tab=="look" and opened:
@@ -87,8 +77,7 @@ func refresh() -> void:
 			b.tab=true
 			b.disabled=not opened
 		FactoryMenus.panel(self,Rect2(30,700,660,402))
-		if opened: _detail(economy)
-		else: _locked(economy,room)
+		_detail(economy)
 	app.call_deferred("dump_layout")
 
 func _room_view(economy: Dictionary,pos: Vector2,factor: float,look: String="") -> void:
@@ -140,7 +129,7 @@ func _detail(economy: Dictionary) -> void:
 	var equipped=int(economy.equipped[selected_item])
 	var bought=owned>=target_tier
 	var cost=FactoryEconomy.price(selected_item,target_tier)
-	var job=FactoryEconomy.pending(economy,selected_item)
+	var job=FactoryEconomy.contract(selected_item,target_tier)
 	if tab=="skins":
 		label(app.t("f_owned_tier",[owned]),Rect2(46,722,308,60))
 		label(app.t("f_tier_installed",[equipped]),Rect2(366,722,308,60))
@@ -157,62 +146,41 @@ func _detail(economy: Dictionary) -> void:
 	label(app.t("tier_bought" if bought else "tier_next",[target_tier]),Rect2(375,711,299,54),24,FactoryPalette.ACCENT)
 	_art(before,Rect2(115,773,160,140))
 	_art(target_tier,Rect2(445,773,160,140))
-	if job.is_empty() or tab=="delivery": label("→",Rect2(298,782,124,100),46)
-	var message=benefit()
-	if not job.is_empty() and tab=="delivery":
-		message=app.t("benefit_shipping",[job.goal,job.coins])
-	label(message,Rect2(48,924,624,98),24)
-	var status=app.t("cost_paid" if bought else "tool_price",[cost])
+	label("→",Rect2(292,785,136,110),42)
+	label(benefit(),Rect2(48,916,624,108),23)
+	var status=app.t("f_owned_tier",[owned]) if bought else app.t("tool_price",[cost])
 	if not bought and economy.wallet<cost: status+=" · "+app.t("missing_coins",[cost-economy.wallet])
-	if not job.is_empty():
-		status+=" · "+app.t("orders_short",[app.profile.completed.size(),job.goal])
-	if feedback_error or (not feedback.is_empty() and feedback!=app.t("f_first_upgrade_done") and feedback!=app.t("f_purchased")): status=feedback
-	label(status,Rect2(46,1024,628,66),24,FactoryPalette.ACCENT if feedback_error else FactoryPalette.MUTED)
-	if tab=="delivery":
-		button(app.t("back"),Rect2(32,1126,256,118),func(): _tab("upgrade"))
-		if not job.is_empty():
-			var job_id=job.key
-			delivery_button=button(app.t("claim_contract",[job.coins]),Rect2(300,1126,388,118),func(): _command({"type":"deliver","item_id":selected_item,"key":job_id}),true)
-			delivery_button.disabled=app.profile.completed.size()<job.goal
-		return
+	if not job.is_empty() and economy.deliveries.has(job.key): status=app.t("bonus_b4",[job.coins])
+	if feedback_error or not feedback.is_empty(): status=feedback
+	label(status,Rect2(46,1026,628,64),22,FactoryPalette.ACCENT if feedback_error else FactoryPalette.MUTED)
 	var id=selected_item
 	var tier=target_tier
-	purchase_button=button(app.t("f_owned") if bought else app.t("f_buy",[cost]),Rect2(310,1126,378,118),func(): _command({"type":"purchase","item_id":id,"target_tier":tier}),true)
-	purchase_button.disabled=bought or int(economy.wallet)<cost
-	purchase_button.name="PurchaseTargetTier"
+	if not bought:
+		purchase_button=button(app.t("f_buy",[cost]),Rect2(310,1126,378,118),func():
+			app.confirm_cost(app.t(FactoryEconomy.item(id).name_key)+" · "+str(tier),benefit(),app.t("pay_now",[cost]),cost,_command.bind({"type":"purchase","item_id":id,"target_tier":tier})),true)
+		purchase_button.disabled=int(economy.wallet)<cost
+		purchase_button.name="PurchaseTargetTier"
 	if bought and owned<3:
-		preview_next_button=button(app.t("next_tier"),Rect2(32,1126,264,118),_preview_next)
-	else:
-		button(app.t("tool_levels"),Rect2(32,1126,264,118),func(): _tab("skins"))
-	if not job.is_empty():
-		button(app.t("contract_action"),Rect2(282,776,156,128),func(): _tab("delivery"),app.profile.completed.size()>=job.goal)
-
-func _locked(economy: Dictionary,room: Dictionary) -> void:
-	var completed=app.profile.completed.size()
-	var required=int(room.required_completed)
-	var cost=int(room.unlock_cost)
-	label(app.t(room.name_key),Rect2(48,724,624,90),32)
-	label(app.t("tool_catalog_"+room_id),Rect2(52,828,616,126))
-	label(app.t("orders_short",[completed,required])+" · "+app.t("tool_price",[cost]),Rect2(48,988,624,94),25,FactoryPalette.MUTED)
-	button(app.t("continue"),Rect2(32,1126,240,118),app.continue_game)
-	var captured=room_id
-	room_unlock_button=button(app.t("f_unlock_room",[cost]),Rect2(284,1126,404,118),func(): _command({"type":"unlock_room","room_id":captured}),true)
-	room_unlock_button.disabled=completed<required or int(economy.wallet)<cost
+		preview_next_button=button(app.t("next_tier"),Rect2(310,1126,378,118),_preview_next)
+	button(app.t("tool_levels"),Rect2(32,1126,656 if bought and owned==3 else 264,118),func(): _tab("skins"))
 
 func _looks(economy: Dictionary) -> void:
 	var look=FactoryEconomy.look_for_room(room_id)
 	var owned=economy.room_looks_owned.has(look.id)
 	var equipped=FactoryCommerce.effective_look(app.profile,room_id)
 	label(app.t(look.name_key),Rect2(36,578,648,88),28)
-	label(app.t("orders_short",[app.profile.completed.size(),look.required_completed])+" · "+app.t("tool_price",[look.price]),Rect2(36,680,648,82))
+	var details=app.t("orders_short",[app.profile.completed.size(),look.required_completed])+" · "+app.t("tool_price",[look.price])
+	if not owned and economy.wallet<look.price: details+=" · "+app.t("short_b4",[look.price-economy.wallet])
+	label(details,Rect2(36,680,648,82),22)
 	var captured=room_id
 	room_look_buttons[""]=button(app.t("room_look_default"),Rect2(32,786,270,114),func(): _command({"type":"equip_room_look","room_id":captured,"look_id":""}),equipped.is_empty())
 	room_look_buttons[look.id]=button(app.t(look.name_key),Rect2(316,786,372,114),func(): _command({"type":"equip_room_look","room_id":captured,"look_id":look.id}),equipped==look.id)
 	room_look_buttons[look.id].disabled=not owned
-	room_look_purchase_button=button(app.t("f_owned") if owned else app.t("f_buy",[look.price]),Rect2(32,932,656,118),func(): _command({"type":"purchase_room_look","look_id":look.id}),not owned)
-	room_look_purchase_button.disabled=owned or app.profile.completed.size()<look.required_completed or economy.wallet<look.price
-	button(app.t("back"),Rect2(32,1110,240,118),func(): _tab("upgrade"))
-	button(app.t("supporter"),Rect2(288,1110,400,118),func(): _tab("supporter"))
+	if not owned:
+		room_look_purchase_button=button(app.t("f_buy",[look.price]),Rect2(32,932,656,118),func():
+			app.confirm_cost(app.t(look.name_key),app.t("looks"),app.t("pay_now",[look.price]),int(look.price),_command.bind({"type":"purchase_room_look","look_id":look.id})),true)
+		room_look_purchase_button.disabled=app.profile.completed.size()<look.required_completed or economy.wallet<look.price
+	button(app.t("back"),Rect2(32,1110,656,118),func(): _tab("upgrade"))
 
 func _supporter() -> void:
 	var owned=FactoryCommerce.owns(app.profile)
@@ -236,12 +204,9 @@ func _command(command: Dictionary) -> void:
 	var result: Dictionary=app.economy_command(command)
 	feedback_error=not result.ok
 	if feedback_error: feedback=app.t("f_save_retry" if result.error=="save_failed" else "f_action_failed")
-	elif command.type=="deliver":
-		tab="upgrade"
-		feedback=app.t("contract_paid",[result.event.coins])
 	elif command.type=="purchase":
 		if result.changed: previous_tier=old
-		feedback=app.t("f_first_upgrade_done" if result.event.get("first_upgrade",false) else "f_purchased")
+		feedback=app.t("bonus_b4",[result.event.machine_bonus]) if result.event.get("machine_bonus",0)>0 else ""
 	else:
 		previous_tier=-1
 		feedback=""

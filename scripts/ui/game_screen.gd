@@ -3,6 +3,12 @@ extends Control
 
 signal pause_requested
 const CUT_CUES = ["press", "separate", "fall", "assembly"]
+var app
+var trial_button: FactoryButton
+var trial_offer: Dictionary={}
+var trial_result: Dictionary={}
+var trial_actions: Control
+var trial_tween: Tween
 var session: FactorySession
 var locale: FactoryLocale
 var sound: FactorySound
@@ -39,10 +45,13 @@ var premium_query: Callable
 
 func _ready() -> void:
 	size=Vector2(720,1280)
-	FactoryPalette.label(self,locale.text("level",[int(session.level.id)]) if mode_heading.is_empty() else mode_heading,Rect2(36,10,292,52),24,FactoryPalette.MUTED)
-	diamond_label=FactoryBalance.create(self,true,0,Rect2(510,24,182,76)).amount
-	FactoryPalette.label(self,locale.text(str(product_data.name_key)),Rect2(36,59,296,62),27)
-	pause_button=FactoryButton.create(self,locale.text("pause"),Rect2(338,9,160,108),func(): pause_requested.emit())
+	FactoryPalette.label(self,locale.text("level",[int(session.level.id)]) if mode_heading.is_empty() else mode_heading,Rect2(36,6,334,54),24,FactoryPalette.MUTED)
+	diamond_label=FactoryBalance.create(self,true,0,Rect2(376,24,184,76)).amount
+	FactoryPalette.label(self,locale.text(str(product_data.name_key)),Rect2(36,56,334,63),27)
+	pause_button=FactoryButton.create(self,locale.text("pause"),Rect2(576,6,112,112),func(): pause_requested.emit())
+	pause_button.icon="pause"
+	pause_button.accessibility_name=locale.text("pause")
+	pause_button.caption_label.hide()
 	hint_search=HintController.new()
 	add_child(hint_search)
 	hint_search.result_ready.connect(_hint_result)
@@ -80,8 +89,11 @@ func _ready() -> void:
 		var id=str(card.recipe.id)
 		if not card.recipe.rotations.has(rotations.get(id,0)): rotations[id]=int(card.recipe.rotations[0])
 		elif not rotations.has(id): rotations[id]=0
-	rotate_button=FactoryButton.create(self,locale.text("rotate"),Rect2(36,1164,310,108),rotate)
-	undo_button=FactoryButton.create(self,locale.text("undo_cost"),Rect2(362,1164,322,108),_undo)
+	var campaign=session.mode=="campaign"
+	rotate_button=FactoryButton.create(self,locale.text("rotate"),Rect2(30,1160,190 if campaign else 310,110),rotate)
+	if campaign:
+		trial_button=FactoryButton.create(self,locale.text("trial"),Rect2(230,1160,186,110),request_trial)
+	undo_button=FactoryButton.create(self,locale.text("undo_cost"),Rect2(426 if campaign else 362,1160,264 if campaign else 322,110),_undo)
 	router.selected.connect(select_card)
 	router.preview.connect(_preview)
 	router.requested.connect(_request)
@@ -97,7 +109,7 @@ func _draw() -> void:
 	draw_style_box(FactoryPalette.box(Color.WHITE,24),Rect2(32,122,656,180))
 
 func _input(event: InputEvent) -> void:
-	if not input_enabled or not visible or session.busy: return
+	if not input_enabled or not visible or session.busy or not trial_result.is_empty(): return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse:
 		var point=get_global_transform_with_canvas().affine_inverse()*event.position
 		if router.feed(event,point): get_viewport().set_input_as_handled()
@@ -172,11 +184,14 @@ func _refresh_cards() -> void:
 	undo_button.disabled=session.state.history.is_empty() or session.busy or session.closed
 	show_tools()
 	pause_button.disabled=session.busy and session.mode!="rush"
-	hint_button.disabled=session.busy or session.closed
+	hint_button.disabled=session.busy or session.closed or trial_active()
+	undo_button.disabled=undo_button.disabled or trial_active()
+	if is_instance_valid(trial_button): trial_button.disabled=session.busy or session.closed
 
 func _set_status() -> void:
 	status_label.add_theme_color_override("font_color",FactoryPalette.INK)
 	if session.busy: status_label.text=locale.text("cutting")
+	elif trial_active(): status_label.text=locale.text("trial_pick" if trial_result.is_empty() else "trial_result")
 	elif hint_search.busy: status_label.text=locale.text("hint_searching")
 	elif not hint_feedback.is_empty(): status_label.text=locale.text(hint_feedback)
 	elif bool(stuck_query.call()) if stuck_query.is_valid() else FactoryRules.is_stuck(session.state,session.level):
@@ -229,17 +244,116 @@ func _request(anchor: Vector2i) -> void:
 	if selected_index<0 or session.busy: return
 	cancel_hint()
 	var recipe: Dictionary=cards[selected_index].recipe
+	if trial_active():
+		if trial_result.is_empty(): _preview_trial({"recipe":recipe.id,"x":anchor.x,"y":anchor.y,"rotation":rotations[recipe.id]})
+		return
 	if not session.request_cut(str(recipe.id),anchor,int(rotations[str(recipe.id)])):
 		sound.play("invalid")
 		status_label.text=locale.text("invalid")
 
+func trial_active() -> bool:
+	return not trial_offer.is_empty()
+
+func request_trial() -> void:
+	if not app or not input_enabled or session.mode!="campaign" or session.busy or session.closed: return
+	if trial_active():
+		end_trial()
+		return
+	cancel_hint()
+	if FactoryProduction.trial_paid(app.profile):
+		_arm_trial({"reuse":FactoryProduction.access(app.profile)})
+		return
+	var offer=FactoryProduction.quote(app.profile,"trial",true)
+	if offer.is_empty(): return
+	app.confirm_cost(locale.text("trial"),locale.text("trial_explain"),app.boost_cost("trial",offer),offer.cost,_arm_trial.bind(offer))
+
+func _arm_trial(offer: Dictionary) -> void:
+	if not is_inside_tree() or session.busy: return
+	router.cancel()
+	trial_offer=offer
+	trial_button.caption=locale.text("drop_trial")
+	trial_button.caption_label.text=trial_button.caption
+	refresh()
+	app.call_deferred("dump_layout")
+
+func _preview_trial(move: Dictionary) -> void:
+	if app.current_screen!="game" or session.state!=app.profile.active: return
+	var result=app.transactions.trial(app.profile,trial_offer,move)
+	if not result.ok:
+		app._set_save_status(result.error=="save_failed")
+		status_label.text=locale.text("save_error" if result.error=="save_failed" else "invalid")
+		return
+	app.profile=result.profile
+	app._set_save_status(false)
+	trial_offer={"reuse":FactoryProduction.access(app.profile)}
+	trial_result=move
+	var trace=result.event.trace
+	board_view.clear_preview()
+	board_view.tutorial_target=false
+	board_view.board=trace.state.board
+	if not FactoryPalette.reduced_motion and not trace.movements.is_empty():
+		board_view.fall_items=trace.movements
+		board_view.exposed=trace.exposed
+		board_view.animating_fall=true
+		board_view.fall_progress=0.0
+		trial_tween=create_tween()
+		trial_tween.tween_method(_fall,0.0,1.0,.48)
+		trial_tween.tween_callback(_clear_fall)
+	board_view.queue_redraw()
+	for b in [rotate_button,trial_button,undo_button]: b.hide()
+	trial_actions=Control.new()
+	add_child(trial_actions)
+	FactoryButton.create(trial_actions,locale.text("try_again"),Rect2(30,1160,240,110),func(): end_trial(true))
+	FactoryButton.create(trial_actions,locale.text("drop_trial"),Rect2(282,1160,216,110),end_trial)
+	FactoryButton.create(trial_actions,locale.text("cut_now"),Rect2(510,1160,180,110),commit_trial,true)
+	_set_status()
+	app.call_deferred("dump_layout")
+
+func _fall(progress: float) -> void:
+	board_view.fall_progress=progress
+	board_view.queue_redraw()
+
+func _clear_fall() -> void:
+	board_view.animating_fall=false
+	board_view.fall_items=[]
+	board_view.exposed=[]
+	board_view.queue_redraw()
+
+func end_trial(again: bool=false) -> void:
+	if not trial_active(): return
+	if trial_tween: trial_tween.kill()
+	_clear_fall()
+	router.cancel()
+	if is_instance_valid(trial_actions):
+		trial_actions.hide()
+		trial_actions.queue_free()
+		trial_actions=null
+	trial_result={}
+	if not again:
+		trial_offer={}
+		trial_button.caption=locale.text("trial")
+		trial_button.caption_label.text=trial_button.caption
+	for b in [rotate_button,trial_button,undo_button]: b.show()
+	refresh()
+	if is_inside_tree(): app.call_deferred("dump_layout")
+
+func commit_trial() -> void:
+	if not input_enabled or session.busy or trial_result.is_empty() or not is_inside_tree(): return
+	var m=trial_result
+	if session.state!=app.profile.active or trial_offer.get("reuse")!=FactoryProduction.access(app.profile): return
+	if cards[selected_index].recipe.id!=m.recipe or rotations[m.recipe]!=m.rotation: return
+	end_trial()
+	_request(Vector2i(m.x,m.y))
+
 func _undo() -> void:
+	if trial_active(): return
 	cancel_hint()
 	if session.undo():
 		router.cancel()
 		refresh()
 
 func cancel_interaction() -> void:
+	end_trial()
 	cancel_hint()
 	router.cancel()
 	if is_instance_valid(board_view): board_view.clear_preview()
@@ -340,7 +454,7 @@ func _exit_tree() -> void:
 	cancel_interaction()
 
 func request_hint() -> void:
-	if session.busy or session.closed: return
+	if trial_active() or not input_enabled or session.busy or session.closed: return
 	router.cancel()
 	clear_hint_visual()
 	if hint_lookup.is_valid():

@@ -1,5 +1,5 @@
 extends Control
-## A fixed pool of 50 controls covers the visible rows of the 200-order list.
+## A fixed pool of 50 controls covers the visible rows of the 300-order list.
 var app: Control
 var scroll: ScrollContainer
 var grid: Control

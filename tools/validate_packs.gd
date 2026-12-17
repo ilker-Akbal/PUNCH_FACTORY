@@ -165,7 +165,7 @@ func board_checks() -> void:
 				app._apply_settings()
 				app.start_level(level)
 				if level==35 and tier==3 and not reduced:
-					var dir=ProjectSettings.globalize_path("res://build/test-fixtures/iap")
+					var dir=ProjectSettings.globalize_path("res://build/test-fixtures/b4/iap")
 					DirAccess.make_dir_recursive_absolute(dir)
 					expect(DirAccess.copy_absolute(path,dir.path_join("level35.json"))==OK,"Save isolated Android fixture")
 				var g=app.game

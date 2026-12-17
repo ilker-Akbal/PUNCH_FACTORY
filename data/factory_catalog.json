@@ -1,17 +1,17 @@
 {
-  "version": 3,
+  "version": 4,
   "contracts": {
     "packing_table": [[65,100],[100,200],[150,300]],
     "box_rack": [[75,100],[115,200],[175,300]],
     "carrier": [[90,100],[135,200],[200,300]]
   },
-  "campaign_level_count": 200,
+  "campaign_level_count": 300,
   "first_completion_reward": 100,
   "daily_completion_reward": 100,
   "rooms": [
     {"id":"assembly","name_key":"room_assembly","required_completed":0,"unlock_cost":0,"items":["press","material_rack","work_light"]},
-    {"id":"showroom","name_key":"room_showroom","required_completed":20,"unlock_cost":300,"items":["showcase","pedestal","ceiling_light"]},
-    {"id":"shipping","name_key":"room_shipping","required_completed":60,"unlock_cost":600,"items":["packing_table","box_rack","carrier"]}
+    {"id":"showroom","name_key":"room_showroom","required_completed":0,"unlock_cost":0,"items":["showcase","pedestal","ceiling_light"]},
+    {"id":"shipping","name_key":"room_shipping","required_completed":0,"unlock_cost":0,"items":["packing_table","box_rack","carrier"]}
   ],
   "room_looks": [
     {"id":"copper_workshop","room":"assembly","name_key":"look_copper_workshop","required_completed":100,"price":1500},

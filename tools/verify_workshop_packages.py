@@ -33,7 +33,7 @@ def verify():
     for path, sha in manifest['runtime_sources'].items():
         assert digest((ROOT / path).read_bytes()) == sha, path
     badging = run_tool([str(SDK / 'aapt2.exe'), 'dump', 'badging', str(apk)])
-    assert "name='com.ilkerakbal.punchfactory' versionCode='10' versionName='1.0.0'" in badging
+    assert "name='com.ilkerakbal.punchfactory' versionCode='11' versionName='1.0.0'" in badging
     assert 'application-debuggable' in badging
     run_tool([str(JAVA), '-jar', str(SDK / 'lib/apksigner.jar'), 'verify', str(apk)])
     counts = {}
@@ -56,12 +56,12 @@ def verify():
                     assert files[remap] == z.read('assets/' + remap)
                     path = re.search(r'path="res://([^"]+)"', files[remap].decode('utf8'))[1]
                 assert files[path] == z.read('assets/' + path), path
-    assert len(json.loads(files['data/levels.json'])) == 200
+    assert len(json.loads(files['data/levels.json'])) == 300
     products = json.loads(files['data/store_catalog.json'])['consumables']
     assert {x['id'] for x in products} == {'com.ilkerakbal.punchfactory.'+suffix for suffix in
         ['coins_500','coins_1500','coins_4500','diamonds_10','diamonds_30','diamonds_80']}
-    result = dict(version='1.0.0', save_schema=6, pck=info, parity=counts, android_debug_signature=True,
-                  android_version_code=10, abis=abis, files=[
+    result = dict(version='1.0.0', save_schema=7, pck=info, parity=counts, android_debug_signature=True,
+                  android_version_code=11, abis=abis, files=[
                       dict(path=p.relative_to(ROOT).as_posix(), bytes=p.stat().st_size, sha256=digest(p.read_bytes()))
                       for p in [exe, pck, win, apk]])
     (out / 'revision').mkdir(exist_ok=True)

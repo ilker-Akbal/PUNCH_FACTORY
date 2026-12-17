@@ -11,7 +11,7 @@ func run() -> void:
 	app.store=SaveStore.new(target)
 	root.add_child(app)
 	var raw=app.store._sanitize_profile(app.store._read_document("res://tests/fixtures/v0.5.0/profiles/all-modes150.json"))
-	for id in range(151,201): raw=FactoryEconomy.completion(raw,id,app.levels).profile
+	for id in range(151,301): raw=FactoryEconomy.completion(raw,id,app.levels).profile
 	raw.assists.factory_intro_seen=true
 	expect("Real full campaign UI fixture commits",app._commit_profile(raw))
 	app._apply_settings()
@@ -25,7 +25,7 @@ func run() -> void:
 		var selector=app.page.get_child(0)
 		expect("Completed reward tiles fit at large text "+language,selector.tiles.all(func(tile): return tile.caption_label.get_minimum_size().y<=tile.size.y+1))
 		var instances=selector.tiles.map(func(tile):return tile.get_instance_id())
-		for id in [1,151,161,181,199,200]:
+		for id in [1,151,161,181,199,200,201,299,300]:
 			selector.scroll_to_level(id)
 			await process_frame
 			expect("Fixed selector pool "+language+str(id),selector.tiles.size()==50 and selector.tiles.map(func(tile):return tile.get_instance_id())==instances)
@@ -35,13 +35,13 @@ func run() -> void:
 					found=true
 					expect("Selector ID caption maps "+str(id),tile.caption.begins_with("%03d"%id) and not tile.disabled)
 			expect("Selector binds target "+str(id),found)
-		selector.scroll_to_level(200)
+		selector.scroll_to_level(300)
 		for tile in selector.tiles:
-			if int(tile.get_meta("level_id"))==200:
+			if int(tile.get_meta("level_id"))==300:
 				tile.activated.emit();break
-		expect("Pooled last tile launches actual200",app.session.level.id==200 and app.profile.active.level_id==200)
+		expect("Pooled last tile launches actual300",app.session.level.id==300 and app.profile.active.level_id==300)
 	for room in FactoryEconomy.catalog().rooms:
-		app.show_factory(room.id)
+		app.show_customize(room.id)
 		var screen=app.page.get_child(0)
 		screen._tab("look")
 		var look=FactoryEconomy.look_for_room(room.id)
@@ -49,6 +49,8 @@ func run() -> void:
 		expect("Appearance purchase visible "+room.id,is_instance_valid(screen.room_look_purchase_button) and not screen.room_look_purchase_button.disabled)
 		var button=screen.room_look_purchase_button
 		button.activated.emit()
+		expect("Check price first",app.profile.economy.wallet==balance)
+		app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
 		# The original control may have been freed by a refresh; re-entering uses ownership.
 		expect("Appearance UI publishes committed purchase "+room.id,app.profile.economy.room_looks_owned.has(look.id) and app.profile.economy.wallet==balance-1500)
 		var duplicate=app.economy_command({"type":"purchase_room_look","look_id":look.id})
@@ -56,19 +58,14 @@ func run() -> void:
 		screen.room_look_buttons[""].activated.emit()
 		expect("Default selection free "+room.id,app.profile.economy.room_looks_equipped[room.id]=="" and app.profile.economy.wallet==balance-1500)
 		screen.room_look_buttons[look.id].activated.emit()
-	for room in ["assembly","showroom","shipping"]: app.show_factory(room)
-	await process_frame
-	var pages={}
-	for room in ["assembly","showroom","shipping"]:
-		app.show_factory(room);pages[room]=app.page.get_instance_id()
 	for index in range(12):
 		var room=["assembly","showroom","shipping"][index%3]
-		app.show_factory(room)
-		expect("Unchanged cached page reused%d"%index,app.page.get_instance_id()==pages[room] and app.factory_pages.size()==3)
+		var old=app.page
+		app.show_customize(room)
+		expect("Refresh current wallet and ownership %d"%index,app.page!=old and not old.is_inside_tree() and app.page.get_child(0).view.economy==app.profile.economy)
 	app.show_home()
-	for page in app.factory_pages.values(): expect("Cached factory hidden",not page.visible)
 	var reopened=SaveStore.new(target).load_profile(app.levels)
-	expect("All appearances and campaign active survive UI reopen",reopened.economy.room_looks_owned.size()==3 and reopened.economy.wallet==2000 and reopened.active==app.profile.active)
+	expect("All appearances and campaign active survive UI reopen",reopened.economy.room_looks_owned.size()==3 and reopened.economy.wallet==14700 and reopened.active==app.profile.active)
 	app.queue_free();await process_frame
 	for suffix in ["",".bak",".tmp",".bak.tmp"]:
 		if FileAccess.file_exists(target+suffix): DirAccess.remove_absolute(target+suffix)

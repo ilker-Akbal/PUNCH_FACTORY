@@ -40,7 +40,7 @@ for preset,mode,path in tasks:
         shutil.copy2(ROOT/'assets/THIRD_PARTY_NOTICES.txt',out/'windows/THIRD_PARTY_NOTICES.txt')
         shutil.copy2(ROOT/'assets/MOBILE_NOTICES.txt',out/'windows/MOBILE_NOTICES.txt')
         shutil.copy2(ROOT/'docs/ASSET_LICENSES.md',out/'windows/LICENSES.md')
-        (out/'windows/README.txt').write_text('PUNCH FACTORY 1.0.0\n200 puzzle levels; offline campaign, Daily, Endless and Rush.\nCoins unlock equipment, exhibits, delivery contracts and decor. Mobile store/rewarded services are unavailable on Windows.\nSave: %APPDATA%/Godot/app_userdata/PUNCH FACTORY/progress.json\nSee LICENSES.md and THIRD_PARTY_NOTICES.txt.\n',encoding='utf-8')
+        (out/'windows/README.txt').write_text('PUNCH FACTORY 1.0.0\n300 puzzle levels with offline campaign, Daily, Endless and Rush.\nShip five boxes to earn a Tryout or Rescue. Coins fund crafting, equipment and decor. Mobile store/rewarded services are unavailable on Windows.\nSave: %APPDATA%/Godot/app_userdata/PUNCH FACTORY/progress.json\nSee LICENSES.md and THIRD_PARTY_NOTICES.txt.\n',encoding='utf-8')
         with zipfile.ZipFile(out/'PunchFactory-Windows-x64-1.0.0.zip','w',zipfile.ZIP_DEFLATED) as z:
             for filename in ['PunchFactory.exe','PunchFactory.pck','README.txt','LICENSES.md','THIRD_PARTY_NOTICES.txt','MOBILE_NOTICES.txt']:
                 z.write(out/'windows'/filename,filename)

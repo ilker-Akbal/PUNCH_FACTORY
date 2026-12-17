@@ -1,6 +1,6 @@
 # PUNCH FACTORY — Oyun tasarımı
 
-Sürüm **0.4.0**. Oyuncu, sonlu bir malzeme tablasından tarifleri keserek her bölümde bir oyuncak üretir. Amaç bütün tarif miktarlarını tamamlamaktır. Kampanya 150 bölüm, dokuz ürün ve beş kalıp ailesi içerir. Mevcut 150 bölümün kimlikleri, sırası, tarifleri ve çözümleri korunur. Günlük Sipariş, Sonsuz Üretim ve Rush aynı FactoryRules kurallarını kullanır; ekonomi, süre, puan ve bitiş mod bağlamında yönetilir. Fabrika, koleksiyon ve tek para birimiyle kozmetik ilerleme bulmacadan ayrıdır. Güncel teslim sonucu yalnız `docs/GELISTIRME_RAPORU.md` dosyasındadır.
+Sürüm **1.0.0 · Build 4**. Oyuncu sonlu bir malzeme tablasından tarifleri keserek her bölümde bir oyuncak üretir. 300 bölümün tümü ücretsiz ve yardımsız tamamlanabilir.
 
 ## Kesin kurallar
 
@@ -53,6 +53,14 @@ Kampanya, Günlük Sipariş ve Sonsuz Üretim'de süre, can, enerji veya hamle s
 | 96–115 | Katmanlar, döndürme ve çok renkli tarifler |
 | 116–140 | Pimler ve katmanların birlikte kullanımı |
 | 141–150 | Öğrenilen kuralları birleştiren ileri siparişler |
+| 151–200 | Build 3 ileri siparişleri |
+| 201–220 | Taşların düşüş sırası |
+| 221–240 | Pimlerle bölünmüş sütunlar |
+| 241–260 | Üst ve alt renklerin sırası |
+| 261–280 | Çok renkli kalıplar ve dönüş |
+| 281–300 | Karma ustalık |
+
+İlk 200 nesne ve çözümleri Build 3 ile aynıdır. Son 100 sipariş 6×6 tahtada üç kalıp ve 5–8 kesim kullanır. Beşli grupların rahat giriş ve seçici bitiş hedefi teknik ölçümlere dayanır. İnsan zorluğu ayrıca değerlendirilir.
 
 Her bölümün kimliği, amacı, ürün/tarifleri, başlangıcı, mekanikleri ve tam `solution` dizisi vardır. Uygun bölümlerde `trap_path` bulunur. Bölümler yalnız renk/dekor değişimiyle çoğaltılmaz; doğrulayıcı renk adlarını kanonikleştirerek de kopyaları yakalar. Düğüm sayısı veya çözüm uzunluğu gerçek oyuncu zorluğu ölçümü olarak sunulmaz.
 
@@ -78,7 +86,7 @@ Tasarım tabanı 720×1280'dir; içerik kullanılabilir güvenli alana oranı ko
 
 ## Ekranlar ve dil
 
-Ana menüden Devam Et, Bölümler, Modlar, Fabrika, Koleksiyon ve Ayarlar açılır. Kampanya oyun → sonuç → sonraki bölüm akışı korunur; sonuçtan fabrikaya gitmek isteğe bağlıdır. Kampanya sonuç ekranında ürün, ilk tamamlamada +100 Jeton veya önceden alınmış ödül ve yeni koleksiyon ürünü görünür. Mod sonuçları ilgili günlük ödülünü veya yerel ürün/puan rekorunu gösterir; Rush puanı Jeton olarak sunulmaz. İlk ödül ve ilk geliştirme kısa, bir kez gösterilen yönlendirme verir. Ekranlar arasında ayrı deneme kayıtları korunur. Bulmaca öğreticisi ilk bölümlerde kısa metin ve hedef işaretleriyle ilerler; ayarlardan yeniden başlatılabilir.
+Kampanya kesiminde bölüm ve oyuncak solda, Elmas ve iki çizgili Duraklat sağdadır. 576×576 tahta korunur. Sonuçta Sonraki Bölüm, Tekrar ve Ana Sayfa bulunur. Ayarlar öğreticiye, lisanslara ve mevcut gizlilik ve destek seçeneklerine doğrudan erişim sağlar.
 
 Kullanıcı metinleri `FactoryLocale` anahtarlarıyla alınır. Genel metinler `data/translations.json`, bölüm adı/amaçları bölüm verisindedir; bu alanlar yüklenirken anahtarlara kaydedilir. İlk açılışta sistem dili Türkçeyse TR, diğer dillerde EN kullanılır. Kullanıcının sonraki seçimi kaydedilir.
 
@@ -114,29 +122,33 @@ Duraklatma/arka plan, geçen süreyi düşürüp `PAUSED` ve kalan süreyi birli
 
 ## Fabrika ekonomisi ve katalog
 
-`FactoryEconomy` sahneden ve `FactoryRules` kurallarından bağımsız saf profil dönüşümleri üretir. `data/factory_catalog.json`, ödülün ve fiyatların tek kaynağıdır. Arayüz ve işlem aynı katalogdan okur. Türkçe Jeton / İngilizce Coins tam sayıdır; yeni profil 0 ile başlar. Her geçerli kalıcı bölüm kimliği ilk tamamlamada 100, tekrarda 0 kazandırır. Ödül kimlikleri `completed` ile tutarlı benzersiz kümedir; görünen ad ve listedeki konum ödül anahtarı değildir.
+`FactoryEconomy` ile `FactoryProduction` profil adayını hesaplar. `ProfileTransactions` başarıyı ancak bütün profil yazıldıktan sonra bildirir. Tüm odalar ücretsizdir. Her ilk kampanya kimliği 100 Jeton ve bir kutu, beşin katı kimlikler ayrıca iki Elmas verir. Elmas başlangıcı 8, kampanya toplamı 128’dir.
 
 | Oda kimliği | Açılma | Nesne kimlikleri | Nesne başına ek kademe fiyatları |
 |---|---|---|---|
 | `assembly` | Ücretsiz başlangıç | `press`, `material_rack`, `work_light` | 100 / 200 / 300 |
-| `showroom` | 20 benzersiz bölüm ve 300 Jeton | `showcase`, `pedestal`, `ceiling_light` | 200 / 400 / 600 |
-| `shipping` | 60 benzersiz bölüm ve 600 Jeton | `packing_table`, `box_rack`, `carrier` | 400 / 800 / 1.200 |
+| `showroom` | Ücretsiz | `showcase`, `pedestal`, `ceiling_light` | 200 / 400 / 600 |
+| `shipping` | Ücretsiz | `packing_table`, `box_rack`, `carrier` | 400 / 800 / 1.200 |
 
-27 kademenin toplamı 12.600, odaların toplamı 900, bütün katalog 13.500 Jeton tutar. 150 bölümün 15.000 ilk ödülü sonunda 1.500 kalır. Üretim ekonomi komutlarıyla simüle edilen “önce bir alanı bitir, sonra diğerini aç” rotası: 1 bölümde ilk geliştirme; 18'de Montaj Atölyesi; 21'de Sergi Salonu açılışı; 57'de ilk iki alan; 63'te Sevkiyat Atölyesi açılışı; 135'te bütün katalog; 150'de 1.500 bakiye. Oda koşulları 20/60'tır; başka harcama sırası serbesttir. Bu aritmetik oyuncu eğlencesi veya denge ölçümü değildir.
+27 kademenin toplamı 12.600, üç oda görünümünün toplamı 4.500 Jetondur. Dokuz eski sözleşme, sahiplik ve hedef birlikte sağlandığında `deliveries` anahtarı başına bir kez otomatik ödenir. 30.000 + 1.800 − 17.100 = 14.700 Jeton kalır.
 
-Faz 4 ek geliri yalnız benzersiz günlük tarih başına 100'dür. 150 kampanya +7 gün toplam **15.700**, katalog sonrası **2.200**; +30 gün toplam **18.000**, katalog sonrası **4.500** Jeton verir. Aynı tarih farklı içerik sürümüyle tekrarlansa da toplam artmaz; Sonsuz/Rush gelir sağlamaz. Günlük oynama kozmetik alımları daha erken mümkün kılar fakat kampanya/oda/ürün koşullarını değiştirmez. Faz 6'da 200 bölümün olası 20.000 kampanya geliriyle günlük gelir birlikte yeniden simüle edilmeli; mevcut fiyatlar veya harcanmış haklar sessizce değiştirilmemelidir.
+Her beş farklı ilk bitirişte kamyon çıkar. İlk sevkiyat Prova, ikincisi Kurtar verir. Sırayla 60 sevkiyat sonunda her birinden 30 hak birikir. Sonuç animasyonu ödülü bekletmez. Stok ücretsiz hak ve üretim toplamından kullanım çıkarılarak hesaplanır. Günlük, Sonsuz ve Rush kutu üretmez.
 
-Her nesnede kurulmamış görünüm ve üç ayrı kademe bulunur. Çizim kademeye göre gövde, raf/mekanik ayrıntı, ışık veya kaplama ekler; son kademede hafif atmosfer hareketi olabilir. Sahip olunan en yüksek kademe `owned`, etkin görünüm `equipped` alanındadır. Eski kademe veya 0 görünümü ücretsiz seçilir; sahiplik düşmez. Seçilen nesnenin sonraki görünümü/fiyatı önizlenir. Satın alma komutu `{type:"purchase",item_id,target_tier}` belirli hedef taşır; aynı hedef tekrar uygulanınca ücret düşmez. Önceki kademe, oda, fiyat ve bakiye kontrolü başarısızsa aday durum değişmez. Görsel hareket otomatik üretim veya gelir değildir.
+`min(owned.press, owned.material_rack, owned.work_light)` bandın derecesini belirler. Yükselt yalnız eksik parçaları tek işlemde satın alır, görünümü değiştirmez. Tam adımlar 300, 600 ve 900 Jetondur. Prova 200/175/150/125 ve Kurtar 300/275/250/225 Jetondur. Stok varsa bir hak tüketilir. Yoksa açık onayla anında üretim yapılır.
+
+Prova, seçilmiş geçerli kesimi `FactoryRules.transition` ile kopyada gösterir. İlk kayıtlı sonuç yeni bir hak kullanır. Aynı deneme, tahta ve seri için yeniden açma ücretsizdir. Kes, geri alma, Kurtar ve yeniden başlama erişimi bitirir. Kurtar, kayıp ekranında geçmişi sondan başa dilimli arar. Bir önceki konum ancak daha yakın konumların çözümsüzlüğü kanıtlanınca incelenir. Tam yol doğrulanmalı, en az iki hamle geri alınmalı ve en az bir parça kalmalıdır. Tek hamlede Geri al, başa dönüşte ücretsiz yeniden başlatma yeterlidir.
+
+Her nesnede 0 kapalı, 1–3 sahip olunan kademelerden seçilen kullanım düzeyidir. Pres görsel etki, raf ve ışık isteğe bağlı yerleşim desteği sağlar. Kalıp geçişi ücretsizdir. Otomatik hedef işareti yoktur.
 
 ## Koleksiyon ve sergi
 
 Koleksiyonun sahiplik anahtarı mevcut `level.product` / `products[].id` değeridir. Bir ürünü isteyen herhangi bir bölümün ilk tamamlaması o ürünü bir kez açar. Aynı ürünü başka bölümde üretmek yalnız o bölümün ilk ödülünü verir; ek ürün kartı veya koleksiyon para ödülü yoktur. Dokuz ürünün kilitli silüeti/açılmış çizimi, adı, koşulu ve seçili büyük önizlemesi ortak ürün çizim sisteminden gelir.
 
-Açılmış `showroom` üç sabit `exhibits` yuvası sağlar. Yerleştirme, değiştirme ve kaldırma ücretsizdir. Kilitli ürün reddedilir. Başka yuvadaki ürün seçilirse hedefteki ürünle takas yapılır; boş hedefe taşındığında eski yuva boşalır. Bir ürün aynı anda en fazla bir yerde bulunur. Kaldırma koleksiyonu değiştirmez. Vitrin, kaide ve tavan aydınlatması bu alanın görünümünü geliştirir.
+Koleksiyon ekranında oyuncak ve yuva seçilerek yerleştirme veya takas yapılır. Oyuncağın kendi yuvasına dokunmak onu kaldırır. Üç yuva ücretsizdir.
 
 ## Kayıt sözleşmesi
 
-`SaveStore` şema `5`, kampanya içeriği `0.6.0` ve bölümün veri parmak izini tutar. Profil; `completed`, `unlocked`, kampanyaya ait `active`, `settings`, `economy`, `modes` ve `commerce` içerir. `active`, `level_id`, katman dizili `board`, sabit `pins`, `remaining`, `produced` ve `history` taşır. Geçmiş görüntüleri aynı bulmaca alanlarına sahiptir; ekonomi, mağaza hakkı, reklam bonusu, sayaç, süre, yardım veya rekor içermez.
+`SaveStore` şema 7 ve kampanya sürümü 1.0.0 kullanır. Şema 6 için 200 kimlik ve `legacy_factory_catalog.json` dondurulmuştur. Eski oda gideri kaldırılır. Bu tutar ikinci bir gelir olarak kaydedilmez. Yalnız ödenmeyen uygun makine bonusları eklenir. `production.operations` işlem kimliğini, fiyat sürümünü, aşamayı, üretimi, kullanımı, gideri ve konuma bağlı haklarda deneme, seri, bölüm ve tahta anahtarını tutar.
 
 `modes` içinde `daily`, `endless`, `rush` ayrı sözlüklerdir; `records[rules_version]` içinde `endless_total`, `endless_clean`, `rush_best`, `rush_unassisted` tutulur. Her deneme mod/kimlik/tohum/sürümler, sipariş indeksi, tam başlangıç `level`, aktif durum/geçmiş, durum ve yardım/sayaç alanlarını taşır. Günlük `day/orders`, Rush `remaining_ms/score/credited_order_ids` ekler. Doğrulama saklanmış başlangıç/çözümü ve aktif geçmişi ortak FactoryRules ile kontrol eder; kural sürümleri arasında rekorlar birleştirilmez.
 
@@ -150,7 +162,7 @@ Yüklemede boyutlar, en fazla iki geçerli renk katmanı, pimlerin sabitliği ve
 
 0.1.0 şema 1 ve 0.2.0 şema 2 gerçek eski belgeler olarak tanınır. Geçerli benzersiz tamamlanan kimlik sayısı × 100 bir kez cüzdana aktarılır; 0/7/30/150 bölüm 0/700/3.000/15.000 verir. Koleksiyon yalnız bu bölümlerin gerçek ürünlerinden oluşur. Faz 3'ün bu hak ediş yolu güncel şemaya kadar korunur. `legacy_grant` tek toplu bildirimin tutarıdır; tekrar yükleme harcanmış cüzdanı bu tutara yükseltmez.
 
-Gerçek 0.3.0 şema 3 için `FactoryEconomy.migrate_phase3` yalnız boş günlük ödül listesini ekler; mevcut cüzdan/harcamalar, ödül kimlikleri, odalar, sahip olunan/kullanılan görünüm, koleksiyon, üç sergi ve bildirimler aynen korunur. Kampanya geçmişi/ayarlar korunup mod alanları boş başlar. Eski toplu hak ediş tekrar çalışmaz. Kaynak değişmeden yakalanan 0/29/30, harcanmış 116. bölüm ortası ve tam katalog kayıtları `tests/fixtures/v0.3.0/` içinde eski Store/Economy ve 150 bölümle birlikte saklanır.
+Şema 3 ve 4 eski katalogla doğrulanır. 0.5.0 sonuna kadar 150 bölüm sınırı geçerlidir. Şema 1 için sınır 30, 0.6.0 içeriği için 200’dür.
 
 0.1.0 tamsayı hücreleri tek katmana, boş hücreler `[]` biçimine; aktif durum ve her geçmiş görüntüsü birlikte dönüştürülür. 0.2.0'ın katman/pim biçimi korunur. Değişmemiş bölüm parmak izi eşleşince genel kampanya sürümü değişse de aktif deneme/geçmiş korunur. Uyumsuz veya bozuk aktif deneme yalnız o bölümde sıfırlanır; tamamlananlar, açılmalar ve dil/ses/titreşim korunur. Eski 30 tamamlanmış bölümde 31, eski 150 tamamlanmış profilde 151 açılır. Tamamlanmış eski aktif deneme de bir kez uzlaştırılır. Şema 1/2 hak edişi yalnız kendi kaynak sürümünde var olan 30/150 kimlikle sınırlanır; geçmişte geçersiz bir kimlik kampanya genişlemesiyle gelir oluşturmaz.
 
@@ -168,11 +180,11 @@ Oyun 720×1280 tasarım yüzeyinde 576×576 tabla ve 96 birimlik asgari düğme 
 
 Fare öykünmesi kapalı kalır. Menü dokunmaları özel düğme/oda kontrollerinden kaydırma yüzeyine aktarılır; 12 tasarım birimini aşan sürükleme kaydırmayı başlatır ve basılı hedefi iptal eder. Satın Al üzerinde başlayan kaydırma ücret kesmez. Bu yol, boş alan/düğme/oda üzerinden gerçek viewport olaylarıyla ve APK dokunmalarıyla doğrulanır. Kaydırma sonrası test geometrisi yeni yerleşim tamamlanınca alınır.
 
-Şema 6, `assists` cüzdan/ödül kimlikleri, işlem defteri, deneme kimliği, ödenmiş ipucu ve kayıp durumunu ekler; içerik sürümü 0.6.0 kalır. Şema 5 göçü yalnız bir kez 8 + gerçekten tamamlanmış 5/10/…/200 kimlikleri başına 2 Elmas verir. 0/7/30/150/200 tamamlamada 8/10/20/68/88 verilir. Eski günlük ödülleri ayrı kayıtla dışlanır. Eski ekonomi, ticaret, modlar, aktif geçmiş ve bütün tercihler korunur; 0 Elmas eksik alan sayılmaz. Tam kanonik içerik anahtarlı sınırlı doğrulama önbellekleri değişmiş veriyi yeniden denetler; dosya baytları ve yedek sözleşmesi korunur.
+Şema 6 ile gelen `assists` cüzdanı, işlem defteri, deneme kimlikleri, ipucu ve kayıp durumu korunur. İpucu iki, geri alma bir Elmas, yeniden başlatma ücretsizdir.
 
 İpucu araması ücret kesmez. SOLVED tam yol gerçek FactoryRules ile yeniden oynatılır; aktif deneme, tahta, revizyon, geçerli ilk hamle, bakiye ve Rush sonlanma sınırı yeniden denetlenir. Elmas düşümü ve teslim makbuzu aynı profil yazımından sonra görünür olur. UNKNOWN, iptal, hata ve eski sonuç ücretsizdir. Aynı deneme/tahtanın ödenmiş ipucu yeniden açılınca, kayıt sonrası görüntüleme öncesi kapanma dahil, ücretsiz gösterilir. Teknik çözücü önbelleği ödeme kaydı değildir.
 
-Fabrika rehberi gerçek mevcut/sonraki görünüm ve fiyatı gösterir; satın alma açık kullanıcı eylemidir. Koleksiyon /9, sahip olunan nesne kademeleri /27 ve oda /9 sayaçları kullanılan eski görünümden bağımsızdır. Temalar ve Destekçi Paketi bu temel sayıya girmez. Sıradaki hedef gerçek bölüm koşulu, ücret ve mevcut durumu gösterir. Yeni ürün bağlantısı koleksiyona veya açık Sergi Salonu'nda kullanıcı yuva seçimine gider; dolu yuva kendiliğinden değişmez.
+Fabrika ilk ziyarette doğrudan açılır. Kutular, kamyon, iki üretim satırı, fiyat karşılaştırması ve devam düğmesi kaydırmasızdır. Makine ve stiller yalnız Özelleştir panelindedir.
 
 Özgün PCM sesler Master/Music/SFX kanallarına gider. Tek döngü oynatıcısı, altı efekt sesi ve olay başına tekrar sınırlaması vardır. Sıfır düzey ilgili kanalı susturur; arka plan/duraklatma eski sesleri durdurur. Miks yakalama teknik kanıttır; dinleme değerlendirmesi değildir.
 
@@ -182,25 +194,25 @@ Faz 5 araçları: `run_checks.py`, `validate_presentation.gd`, `validate_audio.g
 
 Kurallar `RefCounted` tabanlı saf durum dönüşümleridir; sahne düğümü, rigid-body veya kullanıcı arayüzüne ihtiyaç duymaz. Bölüm verileri uzun kod koşullarına gömülmez. Giriş, oturum kilidi, görseller, menüler, kayıt, ses ve yerelleştirme ayrı sorumluluklardır. Headless doğrulama ikinci bir oyun kuralı uygulaması kullanmaz.
 
-İçerik araçları 200 tam çözümü baştan sona oynatır; yalnız ilk hamleyi bulmak kanıt değildir. Hatalı ölçü/renk/katman, pin-malzemesi çakışması, yinelenen kimlik, tarif/dönüş/yuva uyumsuzluğu ve renk değişimi kopyaları reddedilir. Belirli bölüm veya durum çözülebilir ve kayıtlı çözümü oynatılabilir; oyuna geliştirme menüsü eklenmez.
+İçerik araçları 300 tam çözümü baştan sona oynatır; yalnız ilk hamleyi bulmak kanıt değildir. Hatalı ölçü/renk/katman, pin-malzemesi çakışması, yinelenen kimlik, tarif/dönüş/yuva uyumsuzluğu ve renk değişimi kopyaları reddedilir. Belirli bölüm veya durum çözülebilir ve kayıtlı çözümü oynatılabilir; oyuna geliştirme menüsü eklenmez.
 
 `validate_core.gd` kuralları ve önceden kaydedilen 30 eski çözüm/durum/hamle izini karşılaştırır; 150 bölüm ayrıca donmuş 0.2/0.3 örnekleriyle karşılaştırılır. Solver/save/economy/transactions testleri mevcut regresyon kapılarıdır. `validate_mode_content.gd` şablon ve varyasyonların bütün çözümlerini; `validate_modes.gd` tarih/yardım/sayaç/puan/rekor ayrımını; `validate_rush_clock.gd` enjekte saatle sınırları; `validate_phase4_persistence.gd` gerçek şema 3 ve hata enjekte edilmiş atomik mod kayıtlarını sınar. `validate_phase4_ui.gd` gerçek ekran/oturum entegrasyonunu headless çalıştırır. Sentetik giriş ve headless sonucu görsel kanıt sayılmaz.
 
-Son APK, `validate_android_phase6.py` ile açık ADB seri numaralı izole AVD'de iki telefon boyutu, küçük telefon ve dikey tablet oranında ayrıca kontrol edilir. Gerçek 0.5.0→0.6.0 güncellemesi, yeni gruplar/sonuç/seçim, oda görünümleri, normal/büyük-kontrastlı profiller ve TR/EN kapsanır. Kullanıcının Windows saati değiştirilmez. Fiziksel cihaz, Windows görüntülü kullanım, işitsel dinleme veya iOS yapılmadan tamamlandı yazılmaz. Android AVD + host GPU kare ölçümü fiziksel telefon sonucu değildir. İlk kullanıcı değerlendirmesi alındı ve çekirdek oyun beğenildi; RC2 kayıp, yardımcı ekonomisi ve fabrika anlatımını yeniler. Geniş oyuncu ve yeni denge değerlendirmesi açıktır. Güncel kanıtlar ve açık sınırlar yalnız teslim özetinde belirtilir; Faz 7 native ve kalıcılık sınırları aşağıda tanımlanır.
+`validate_workshop_android.py` aynı görev AVD’sinde gerçek dokunmaları, ekranları, kayıtları ve Rush süresini denetler.
 
 ## Faz 6 görünüm, seçim ve ölçüm yapısı
 
 Oda görünümü sahipliği `economy.room_looks_owned`, oda başına etkin seçim `room_looks_equipped` içinde tutulur. Eski şema 4'te ikisi de yoksa boş varsayılan eklenir; yalnız birinin kaybı geçersizdir. Doğrulama sahip olunan oda, benzersiz kampanya koşulu, katalog fiyatı, sahiplik ve gelir–harcama eşitliğini birlikte denetler. Yeni komutlar aynı ProfileTransactions/SaveStore yolunu kullanır. Yeni alanları silmek ödenmiş tutarı geri getirmez. Eski nesne kademeleri, sergiler ve günlük ödül kimlikleri bağımsız kalır.
 
-Kampanya tamamlanması mevcut bütün bölüm kimliklerini gerektirir. 200 numarasını tek başına tamamlamak kampanya sonu sayılmaz. Bölüm seçimi 50 düğmelik havuzla görünür satırları bağlar; satır değişmedikçe aynı düğmeler kalır. Kaydırma sırasında hedef kimlik düğme meta verisinden okunur; satırın önceki bölümüne bağlı eski closure kullanılmaz.
+Kampanya için 300 kimliğin tümü gerekir. Son bölümden sonra seçim ekranı açılır. Seçici görünür satırlar için 50 düğmeyi yeniden kullanır.
 
-Fabrika önbelleği en fazla üç oda sayfasıdır. Anahtar ekonomi, tamamlanma sayısı ve ayarların kanonik içeriğidir; değişiklikte ilgili sayfa yeniden kurulur. Gizli sayfaların dekor işlemesi durur. Hedefli ölçümde sayfa kurma maliyeti düşmüş olsa da görünürlük değişimindeki render çağrıları ve uzun kareler kalmıştır; önbelleğin çizim maliyetini tamamen kaldırdığı iddia edilmez.
+Fabrika ve Özelleştir yeni profil verileriyle yeniden çizilir. Eski bakiye veya erişim gösteren sayfa saklanmaz.
 
 `phase6_perf_trace.gd` yalnız ayrı ölçüm kopyasında sınırlı bellek tamponu kullanır. Seçilmiş kayıt, yerleşim, sayfa, kaynak, oda/nesne çizimi, ses ve çözücü çağrıları `instrument_phase6.py` tarafından sarılır. Örtüşen çağrı süreleri toplanıp CPU zamanı diye sunulmaz; zamanlayıcı duraklamaları içerebilir. Ham kare başlangıçlarıyla olay örtüşmesi ilişkiyi gösterir, GPU veya sürücü nedenini ispatlamaz. Kontrol–standart–düşük–kontrol aynı APK içindedir; son çalışmada bulmaca, yeni görünümlü fabrika ve Rush da aynı pakete eklenir. Hedefler değişmez; boş sahne p95'i oyundan çıkarılarak uygulama maliyeti hesaplanmaz.
 
 ## Faz 7 mağaza, dayanıklılık ve native sınırları
 
-`data/store_catalog.json` tek kalıcı ürün ve platform eşlemelerinin kaynağıdır. `FactoryCommerce`, doğrulanmış makbuzları işlem kimliğiyle tekilleştirir; doğrulanmış iptal mezar taşı eski tekrar teslimle geri açılamaz. Premium oda seçimi, kazanılmış oda görünümü ve nesne kademesinden ayrıdır. Kilitli odada kullanılamaz; oda açılınca ücretsiz seçilir. Normal görünüm seçimi aynı bütün profil işleminde premium seçimini kaldırır. Jeton veya oyun avantajı vermez.
+`data/store_catalog.json` üç Jeton ve üç Elmas paketi ile eski Destekçi kimliğini eşler. Tüketilebilir krediler işlem kimliği başına bir kez yazılır. Onay veya tüketimden önce iki kurtarma yolu da teslimi taşımalıdır. Eski Destekçi hakkı Özelleştir üzerinden geri yüklenebilir.
 
 Günlük temel +100, mevcut üretim işlemiyle kaydedilir. Bonus yalnız COMPLETE serinin sonuç ekranında istenir. İstek sabit seri tarihini yakalar; earned olayı +50, `rewarded_daily_bonus:YYYY-MM-DD` defteri ve tamamlanmış işlem kimliğini birlikte kaydeder. Kayıt hatası aynı süreçte tekrar denenir; REQUESTED kaydı yeniden açılışta ödül kanıtı değildir. Callback ile kalıcı yazı arasındaki süreç kaybı telafi garantisine sahip değildir; reklam SSV sunucusu yoktur.
 

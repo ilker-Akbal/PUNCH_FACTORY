@@ -101,7 +101,7 @@ func run() -> void:
 			app._apply_settings()
 			for owned in [false,true]:
 				app.profile.commerce.receipts={"android:"+receipt.id:receipt} if owned else {}
-				app.show_factory()
+				app.show_customize()
 				app.page.get_child(0)._tab("supporter")
 				await process_frame;await process_frame
 				var controls=[];FactoryLayout.collect(app.page,controls)

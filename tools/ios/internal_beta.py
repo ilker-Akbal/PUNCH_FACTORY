@@ -5,22 +5,20 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from connect import API
+from connect import API, PREVIOUS, TARGET
 
 NOTES = {
     'tr': (
-        "35. bölümde Pres yükseltmesiyle boş tahtayı kontrol edin. Kesimden önce hedef halkası "
-        "görünmemeli. Yerleştirme önizlemesi, İpucu ve geri almayı deneyin.\n"
-        "Mağazanın Jeton ve Elmas sekmelerini inceleyin. Her sekmede üç paket var. "
-        "Mağaza fiyatı gelmezse satın alma kapalı kalmalı. TestFlight deneme alımlarında "
-        "bakiyeyi ve yeniden açılışı kontrol edin. Önceki kozmetikler Fabrika görünümlerinde."
+        "Güncelledikten sonra eski kaydınızın, açık bulmacanızın, fabrika geliştirmelerinizin ve bakiyelerinizin korunduğunu kontrol edin.\n"
+        "300 bölümlük kampanyada beş farklı bölümü ilk kez tamamlayın. Otomatik sevkiyatın sırayla Prova ve Kurtar verdiğini kontrol edin.\n"
+        "Yenilenen Fabrika’da bant fiyatlarını karşılaştırın. Prova ile tahtayı değiştirmeden bir kesimi deneyin. Çıkmazda Kurtar ile geri dönün.\n"
+        "Yeni duraklatma simgesini, Koleksiyon’daki sergi yuvalarını ve Özelleştir panelini deneyin. Jeton ve Elmas harcamalarının yalnız bir kez düşüldüğünü, yeniden açınca bakiyelerin korunduğunu kontrol edin."
     ),
     'en-US': (
-        "Check level 35 with the upgraded press. No automatic target should appear before a cut. "
-        "Try placement previews, Hint and Undo.\n"
-        "Check the three packs on each of the Coins and Diamonds tabs. Buying should be disabled "
-        "without a store price. If sandbox purchases are available, check the balance after "
-        "relaunch. Previous cosmetics are under Factory looks."
+        "After updating, check that your previous save, current puzzle, factory upgrades and balances are intact.\n"
+        "In the 300-level campaign, complete five different levels for the first time. Each set of five triggers an automatic shipment, alternating between Tryout and Rescue.\n"
+        "Compare belt prices in the redesigned Factory. Preview a cut with Tryout without changing the board. Use Rescue to recover from a dead end.\n"
+        "Try the new pause icon, the display slots in Collection and the Customize panel. Check that spending Coins and Diamonds deducts the right amount just once and that balances survive a relaunch."
     ),
 }
 
@@ -86,7 +84,10 @@ def check_product(client, product, save):
         save(supporter_product='NOT_VERIFIED')
 
 
-def assign_group(client, build_id, previous_id, save):
+def prior_group(client, previous_id, save):
+    beta = client.get(API+'builds/'+resource(previous_id)+'/buildBetaDetail')['data']['attributes']
+    if beta['internalBuildState'] != 'IN_BETA_TESTING':
+        raise RuntimeError('Previous build is not in internal testing')
     groups = [g for g in client.list(client.app+'/betaGroups', {})
               if g['attributes'].get('isInternalGroup') is True]
     save(internal_groups=len(groups))
@@ -94,45 +95,54 @@ def assign_group(client, build_id, previous_id, save):
     for group in groups:
         route = 'betaGroups/'+resource(group['id'])+'/relationships/'
         builds = {r['id'] for r in client.list(route+'builds', {})}
-        auto = group['attributes'].get('hasAccessToAllBuilds')
-        if len(groups)==1 or previous_id in builds or auto is True:
-            candidates.append((route, builds, auto))
+        if previous_id in builds:
+            candidates.append((route, builds, group['attributes'].get('hasAccessToAllBuilds')))
     if len(candidates) != 1:
-        raise RuntimeError('No unique existing internal group for this app and its prior build')
+        raise RuntimeError('No unique existing internal group for the previous build')
     route, builds, auto = candidates[0]
-    save(automatic_distribution=auto, previous_in_group=previous_id in builds)
+    if not any(client.list(route+'betaTesters', {})):
+        raise RuntimeError('The existing internal group has no testers')
+    save(automatic_distribution=auto, previous_in_group=True, previous_internal=beta['internalBuildState'],
+         previous_build=PREVIOUS, previous_processing='VALID', previous_group_has_testers=True)
+    return route, builds, auto
+
+
+def assign_group(client, build_id, previous_id, save, expected_group=None):
+    route, builds, auto = prior_group(client, previous_id, save)
+    if expected_group is not None and route != expected_group:
+        raise RuntimeError('Previous build group changed during delivery')
     if build_id not in builds and auto is False:
         write(client, 'POST', route+'builds', [{'type': 'builds', 'id': resource(build_id)}])
         save(added_to_existing_group=True)
-    # Explicit group membership, or the all-builds entitlement plus live
-    # IN_BETA_TESTING, and at least one tester. No email, name or tester ID logged.
+    # Require explicit membership of both builds, a live tester and Apple's beta state.
     for _ in range(12):
         builds = {r['id'] for r in client.list(route+'builds', {})}
         beta = client.get(API+'builds/'+resource(build_id)+'/buildBetaDetail')['data']['attributes']
-        assigned = build_id in builds
-        enabled = beta['internalBuildState']=='IN_BETA_TESTING'
-        if assigned or (auto is True and enabled):
+        if previous_id not in builds:
+            raise RuntimeError('Previous build no longer listed in this group')
+        if build_id in builds and beta['internalBuildState']=='IN_BETA_TESTING':
             testers = any(client.list(route+'betaTesters', {}))
-            save(group_build_listed=assigned, group_has_testers=testers, internal=beta['internalBuildState'])
-            if testers and enabled:
-                save(internal_access_verified=True)
-                return
+            save(group_build_listed=True, group_has_testers=testers, internal=beta['internalBuildState'])
             if not testers:
                 raise RuntimeError('The existing internal group has no testers')
+            save(internal_access_verified=True)
+            return
         time.sleep(10)
     raise RuntimeError('New internal build access not confirmed by Apple')
 
 
-def configure(client, number, build_id, previous_id, product, save):
-    if number<=2 or resource(build_id)==resource(previous_id):
-        raise ValueError('Refusing to modify Builds 1 or 2')
+def configure(client, number, build_id, previous_id, product, save, expected_group=None):
+    if number != TARGET or resource(build_id)==resource(previous_id):
+        raise ValueError('Only the new Build 4 may be configured')
     save(internal_access_verified=False, beta_stage='product')
+    if client.release(TARGET) != build_id or client.prior_release() != previous_id:
+        raise RuntimeError('Unexpected Apple build identities')
     check_product(client, product, save)
     # Keep the two independent post-upload operations observable even if
     # Apple denies one permission. Neither path retries a write.
     failed = []
     for name, action in [('localizations', lambda: what_to_test(client, build_id, save)),
-                         ('group', lambda: assign_group(client, build_id, previous_id, save))]:
+                         ('group', lambda: assign_group(client, build_id, previous_id, save, expected_group))]:
         save(beta_stage=name)
         try:
             action()

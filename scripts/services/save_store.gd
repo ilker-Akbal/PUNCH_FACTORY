@@ -7,9 +7,9 @@ const Rules = preload("res://scripts/core/rules.gd")
 const Economy = preload("res://scripts/core/economy.gd")
 const Modes = preload("res://scripts/core/mode_rules.gd")
 const Commerce = preload("res://scripts/core/commerce.gd")
-const SCHEMA_VERSION := 6
-const CONTENT_VERSION := "0.6.0"
-const LEVEL_COUNT := 200
+const SCHEMA_VERSION := 7
+const CONTENT_VERSION := "1.0.0"
+const LEVEL_COUNT := 300
 const Presentation = preload("res://scripts/services/presentation_settings.gd")
 
 var path: String
@@ -69,7 +69,7 @@ func load_profile(levels: Array) -> Dictionary:
 	var legacy := _is_phase1(raw)
 	var phase2 := _is_phase2(raw)
 	var phase3 := _is_phase3(raw)
-	if legacy or phase2 or phase3 or _is_schema4(raw) or _is_schema5(raw):
+	if legacy or phase2 or phase3 or _is_schema4(raw) or _is_schema5(raw) or _is_schema6(raw):
 		last_recovery = "legacy_migrated"
 	if active.is_empty():
 		return result
@@ -82,7 +82,7 @@ func load_profile(levels: Array) -> Dictionary:
 	var compatible := int(raw.get("schema_version", 0)) == SCHEMA_VERSION
 	# Campaign expansion does not invalidate an unchanged level fingerprint.
 	compatible = compatible and str(raw.get("active_signature", "")) == _level_signature(level)
-	if (phase2 or phase3 or _is_schema4(raw) or _is_schema5(raw)) and str(raw.get("active_signature","")) == _level_signature(level):
+	if (phase2 or phase3 or _is_schema4(raw) or _is_schema5(raw) or _is_schema6(raw)) and str(raw.get("active_signature","")) == _level_signature(level):
 		compatible = true
 	var legacy_signature := _legacy_signature(level) if legacy else ""
 	if legacy and not legacy_signature.is_empty() and legacy_signature == str(raw.get("active_signature","")) and _legacy_state_shape(active):
@@ -111,7 +111,7 @@ func save_profile(profile: Dictionary) -> bool:
 	if not Commerce.validate(profile):
 		last_error = "invalid_commerce_snapshot"
 		return false
-	if int(profile.get("schema_version",0)) != SCHEMA_VERSION or not _current_economy_valid(profile):
+	if profile.get("content_version")!=CONTENT_VERSION or int(profile.get("schema_version",0)) != SCHEMA_VERSION or not _current_economy_valid(profile):
 		last_error = "invalid_economy_snapshot"
 		return false
 	if not _current_modes_valid(profile):
@@ -197,7 +197,7 @@ func _sanitize_profile(raw: Dictionary) -> Dictionary:
 	result.completed = _valid_completed(raw.get("completed",[]))
 	# Legacy entitlement is limited to IDs that existed in its source release.
 	# Expansion must never turn a formerly invalid legacy ID into free income.
-	var legacy_limit=30 if _is_phase1(raw) else (150 if _is_phase2(raw) else _level_count())
+	var legacy_limit=_campaign_limit(raw)
 	result.completed=result.completed.filter(func(id): return int(id)<=legacy_limit)
 	if _is_integer(raw.get("unlocked")):
 		result.unlocked = clampi(int(raw.unlocked), 1, mini(legacy_limit,_level_count()))
@@ -206,29 +206,41 @@ func _sanitize_profile(raw: Dictionary) -> Dictionary:
 	if raw.get("active") is Dictionary:
 		result.active = _normalize_numbers(raw.active)
 	result.active_signature = str(raw.get("active_signature", ""))
-	if raw.get("economy") is Dictionary and (int(raw.get("schema_version",0)) == SCHEMA_VERSION or _is_schema4(raw) or _is_schema5(raw)):
+	if raw.get("economy") is Dictionary and (int(raw.get("schema_version",0)) == SCHEMA_VERSION or _is_schema6(raw) or _is_schema4(raw) or _is_schema5(raw)):
 		result.economy = Economy.with_room_look_defaults(_normalize_numbers(raw.economy))
 		if not result.economy.has("rewarded_daily_bonus_ids"): result.economy.rewarded_daily_bonus_ids=[]
 		if raw.get("modes") is Dictionary:
 			result.modes = _normalize_numbers(raw.modes)
-		if (int(raw.get("schema_version",0)) == SCHEMA_VERSION or _is_schema5(raw)) and raw.get("commerce") is Dictionary:
+		if (int(raw.get("schema_version",0)) == SCHEMA_VERSION or _is_schema6(raw) or _is_schema5(raw)) and raw.get("commerce") is Dictionary:
 			result.commerce=_normalize_numbers(raw.commerce)
 	elif _is_phase3(raw) and raw.get("economy") is Dictionary:
 		result.economy = Economy.with_room_look_defaults(Economy.migrate_phase3(_normalize_numbers(raw.economy)))
 		result.economy.rewarded_daily_bonus_ids=[]
 	elif _is_phase1(raw) or _is_phase2(raw):
 		result.economy = Economy.migrate(result.completed,_levels)
-	if int(raw.get("schema_version",0))==SCHEMA_VERSION and raw.get("assists") is Dictionary:
+	if _is_phase3(raw) or _is_schema4(raw) or _is_schema5(raw) or _is_schema6(raw):
+		Economy.migrate_factory(result.economy)
+	if (int(raw.get("schema_version",0))==SCHEMA_VERSION or _is_schema6(raw)) and raw.get("assists") is Dictionary:
 		result.assists=_normalize_numbers(raw.assists)
 	elif _is_phase1(raw) or _is_phase2(raw) or _is_phase3(raw) or _is_schema4(raw) or _is_schema5(raw):
 		result.assists=FactoryAssists.migrate(result)
 	return result
 
+func _campaign_limit(raw: Dictionary) -> int:
+	if _is_phase1(raw): return 30
+	if _is_phase2(raw) or _is_phase3(raw) or (_is_schema4(raw) and raw.content_version!="0.6.0"): return 150
+	if _is_schema4(raw) or _is_schema5(raw) or _is_schema6(raw): return 200
+	return LEVEL_COUNT
+
+func _is_schema6(raw: Dictionary) -> bool:
+	return raw.get("schema_version")==6 and raw.get("content_version")=="0.6.0"
+
 func _is_schema5(raw: Dictionary) -> bool:
 	return int(raw.get("schema_version",0))==5 and str(raw.get("content_version",""))=="0.6.0"
 
 func _current_assists_valid(raw: Dictionary) -> bool:
-	var key=JSON.stringify([FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
+	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false
+	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
 	if _validated_assists.has(key): return true
 	var valid=FactoryAssists.validate(raw)
 	if valid: _remember_valid(_validated_assists,key)
@@ -280,12 +292,12 @@ func _remember_valid(cache: Dictionary,key: String) -> void:
 func _current_economy_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return false
 	var purchased=FactoryPacks.total(raw,"coins")
-	var key=JSON.stringify([raw.completed,raw.economy,purchased],"",true).sha256_text()
+	var key=JSON.stringify([raw.schema_version,raw.content_version,raw.completed,raw.economy,purchased],"",true).sha256_text()
 	if _validated_economy.has(key): return true
 	var completed := _valid_completed(raw.completed)
 	# New profiles are coherent snapshots, not separately repairable account fields.
 	if _normalize_numbers(raw.completed) != completed: return false
-	var valid=Economy.validate(raw.economy,completed,_levels,purchased)
+	var valid=Economy.validate(raw.economy,completed,_levels,purchased,0 if raw.schema_version==SCHEMA_VERSION else _campaign_limit(raw))
 	if valid: _remember_valid(_validated_economy,key)
 	return valid
 
@@ -293,19 +305,24 @@ func _read_usable_document(source: String) -> Dictionary:
 	var raw := _read_document(source)
 	if raw.is_empty(): return {}
 	if _is_phase1(raw) or _is_phase2(raw): return raw
+	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return {}
+	if _is_schema6(raw) or raw.schema_version==SCHEMA_VERSION:
+		if not _is_integer(raw.get("unlocked")) or raw.unlocked<1 or raw.unlocked>_campaign_limit(raw): return {}
+		if not raw.get("active") is Dictionary: return {}
+		if not raw.active.is_empty() and (not _is_integer(raw.active.get("level_id")) or raw.active.level_id>_campaign_limit(raw)): return {}
 	if _is_phase3(raw):
 		if not raw.get("economy") is Dictionary or _normalize_numbers(raw.completed) != _valid_completed(raw.completed): return {}
 		return raw if Economy.validate_phase3(raw.economy, raw.completed, _levels) else {}
 	if _is_schema4(raw) and not raw.get("economy",{}).has("rewarded_daily_bonus_ids") and _current_economy_valid(raw) and _current_modes_valid(raw): return raw
 	if _is_schema5(raw) and _current_economy_valid(raw) and _current_modes_valid(raw) and Commerce.validate(raw): return raw
-	if int(raw.get("schema_version",0))==SCHEMA_VERSION and _current_economy_valid(raw) and _current_modes_valid(raw) and Commerce.validate(raw) and _current_assists_valid(raw): return raw
+	if (_is_schema6(raw) or (raw.schema_version==SCHEMA_VERSION and raw.get("content_version") is String)) and _current_economy_valid(raw) and _current_modes_valid(raw) and Commerce.validate(raw) and _current_assists_valid(raw): return raw
 	return {}
 
 func _level_signature(level: Dictionary) -> String:
 	var initial := Rules.new_state(level)
 	return JSON.stringify({"board": initial.board, "pins":initial.pins,"recipes": level.recipes,
 		"product": level.get("product", ""),
-		"version": level.get("content_version", CONTENT_VERSION)}, "", true).sha256_text()
+		"version": level.get("content_version", "0.6.0")}, "", true).sha256_text()
 
 func _legacy_signature(level: Dictionary) -> String:
 	# Exact 0.1.0 fingerprint. Never accept new mechanics as legacy content.

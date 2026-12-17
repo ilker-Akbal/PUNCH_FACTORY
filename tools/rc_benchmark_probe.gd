@@ -51,7 +51,7 @@ func prepare() -> void:
 	app._commit_profile(base_profile.duplicate(true))
 	app._apply_settings()
 	app.sound.play("press")
-	app.show_factory("assembly")
+	app.show_customize("assembly")
 	await get_tree().process_frame
 	await get_tree().process_frame
 	Trace.active=false
@@ -88,7 +88,7 @@ func start_case() -> void:
 	if case_config.kind=="control":
 		app._new_page("control")
 		FactoryPalette.label(app.page,"Static render control",Rect2(80,220,560,80),28)
-	elif case_config.kind=="factory": app.show_factory("assembly")
+	elif case_config.kind=="factory": app.show_customize("assembly")
 	elif case_config.kind=="puzzle": app.start_level(116)
 	elif case_config.kind=="helpers": app.start_level(6)
 	else:
@@ -132,9 +132,9 @@ func _process(_delta: float) -> void:
 	slot_index+=1
 	if case_config.kind=="factory":
 		var room_id=["assembly","showroom","shipping"][int(sent.slot)%3]
-		sent.action="show_factory";sent.room=room_id
-		app.show_factory(room_id)
-		sent.accepted=app.current_screen=="factory" and app.factory_room==room_id
+		sent.action="show_customize";sent.room=room_id
+		app.show_customize(room_id)
+		sent.accepted=app.current_screen=="customize" and app.factory_room==room_id
 	elif case_config.kind=="helpers":
 		sent.wallet_before=app.profile.assists.wallet
 		match int(sent.slot)%4:

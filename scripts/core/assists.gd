@@ -6,7 +6,7 @@ const Solver = preload("res://scripts/core/solver.gd")
 const MODES = ["campaign","daily","endless","rush"]
 const UNDO_COST = 1
 const HINT_COST = 2
-const REWARD_IDS = [5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200]
+const REWARD_IDS = [5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,80,85,90,95,100,105,110,115,120,125,130,135,140,145,150,155,160,165,170,175,180,185,190,195,200,205,210,215,220,225,230,235,240,245,250,255,260,265,270,275,280,285,290,295,300]
 
 static func fresh() -> Dictionary:
 	return {"wallet":8,"campaign_ids":[],"daily_ids":[],"legacy_daily_ids":[],"operations":{},"attempts":{},
@@ -70,6 +70,7 @@ static func sync(profile: Dictionary,levels: Array,reset_mode: String="") -> voi
 		if ctx.source_key!=source_key:
 			var data=level(profile,mode,levels)
 			if data.is_empty(): continue
+			ctx.erase("trial")
 			ctx.serial+=1
 			ctx.source_key=source_key
 			# A bounded legal-cut scan, once per changed position; no solver search.
@@ -126,13 +127,28 @@ static func validate(profile: Dictionary) -> bool:
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false
 	for key in ["notice_seen","factory_intro_seen"]:
 		if not a.get(key) is bool: return false
-	if a.has("restarted_id") and (not natural(a.restarted_id) or int(a.restarted_id)>200): return false
+	if a.has("restarted_id") and (not natural(a.restarted_id) or int(a.restarted_id)>(200 if profile.get("schema_version")==6 else 300)): return false
 	for mode in a.attempts:
 		var ctx=a.attempts[mode]
 		if mode not in MODES or not ctx is Dictionary: return false
 		for key in ["id","identity","source_key"]:
 			if not ctx.get(key) is String or ctx[key].is_empty(): return false
 		if not natural(ctx.get("serial")) or not ctx.get("failed") is bool or not ctx.get("assisted") is bool or not ctx.get("paid_hints") is Dictionary: return false
+		if mode=="campaign" and profile.get("schema_version")==7:
+			var journal=profile.economy.get("production",{})
+			if not journal is Dictionary or not journal.get("operations") is Array: return false
+			for purchase in journal.operations:
+				if not purchase is Dictionary or not purchase.get("binding") is Dictionary: return false
+				if purchase.binding.get("attempt")!=ctx.id: continue
+				if not natural(purchase.binding.get("serial")) or purchase.binding.serial>ctx.serial: return false
+				if purchase.binding.serial==ctx.serial and (purchase.get("kind")!="trial" or ctx.get("trial")!=purchase.get("seq")): return false
+		if ctx.has("trial"):
+			if mode!="campaign" or not ctx.assisted or not profile.get("active") is Dictionary: return false
+			if not FactoryProduction.trial_paid(profile): return false
+			var ops=profile.economy.get("production",{}).get("operations",[])
+			if not ops is Array or not natural(ctx.trial) or ctx.trial>=ops.size(): return false
+			var op=ops[ctx.trial]
+			if not op is Dictionary or op.get("kind")!="trial" or op.get("used")!=1 or op.get("binding")!=FactoryProduction.access(profile): return false
 		var orientations=ctx.get("rotations",{})
 		if not orientations is Dictionary or orientations.size()>3: return false
 		for id in orientations:

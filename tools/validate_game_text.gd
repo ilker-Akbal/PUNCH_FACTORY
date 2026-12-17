@@ -50,6 +50,6 @@ func run() -> void:
 	sound.queue_free()
 	await process_frame
 	var file=FileAccess.open("res://build/test-results/game-text.json",FileAccess.WRITE)
-	file.store_string(JSON.stringify({"levels":200,"configurations":4,"status_cases":records,"failures":failures},"\t"))
-	print("PASS: TR/EN normal/large initial 200 levels and all status strings" if failures.is_empty() else "FAIL: "+JSON.stringify(failures))
+	file.store_string(JSON.stringify({"levels":300,"configurations":4,"status_cases":records,"failures":failures},"\t"))
+	print("PASS: TR/EN normal/large initial 300 levels and all status strings" if failures.is_empty() else "FAIL: "+JSON.stringify(failures))
 	quit(0 if failures.is_empty() else 1)

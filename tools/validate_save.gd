@@ -156,8 +156,8 @@ func _validate_campaign_roundtrips() -> void:
 		var expected: Dictionary = store._normalize_numbers(profile.active)
 		if reopened.active == expected and Rules.undo(reopened.active) == store._normalize_numbers(Rules.undo(profile.active)):
 			successful += 1
-	_expect(campaign.size() == 200 and successful == 200,
-		"All 200 campaign saves preserve midpoint/history or reconcile completed short tutorials")
+	_expect(campaign.size() == 300 and successful == 300,
+		"All 300 campaign saves preserve midpoint/history or reconcile completed short tutorials")
 
 func _validate_legacy_migration() -> void:
 	var campaign: Array=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
@@ -244,15 +244,15 @@ func _validate_layered_pinned_roundtrip() -> void:
 	var final_store=Store.new(test_path)
 	final_store.load_profile(campaign)
 	var final=final_store.fresh_profile()
-	for id in range(1,200): final=final_store.complete_level(final,id)
-	final.active=Rules.new_state(campaign[199])
-	for move: Dictionary in campaign[199].solution:
-		final.active=Rules.cut(final.active,campaign[199],str(move.recipe),Vector2i(int(move.x),int(move.y)),int(move.rotation))
-	final=final_store.complete_level(final,200)
-	var repeated=final_store.complete_level(final,200)
-	_expect(final==repeated and final.completed==range(1,201) and final.unlocked==200
+	for id in range(1,300): final=final_store.complete_level(final,id)
+	final.active=Rules.new_state(campaign[299])
+	for move: Dictionary in campaign[299].solution:
+		final.active=Rules.cut(final.active,campaign[299],str(move.recipe),Vector2i(int(move.x),int(move.y)),int(move.rotation))
+	final=final_store.complete_level(final,300)
+	var repeated=final_store.complete_level(final,300)
+	_expect(final==repeated and final.completed==range(1,301) and final.unlocked==300
 		and final_store.save_profile(final) and Store.new(test_path).load_profile(campaign)==final,
-		"Final200 completion, repeated event and reopen preserve exactly200 unique completions")
+		"Final300 completion, repeated event and reopen preserve exactly300 unique completions")
 
 func _validate_mechanics_fixture() -> void:
 	var level := {"id":1,"product":"robot","content_version":"0.2.0","pins":[[0,3],[1,3]],

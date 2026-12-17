@@ -82,6 +82,13 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID != '' }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 != '' }}
         run: python3 tools/ios/check_inputs.py
+      - name: Read Apple build inventory and existing internal access without submitting
+        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'ilker-Akbal/PUNCH_FACTORY' }}
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
+        run: '"$PF_DELIVERY_PYTHON" tools/ios/preflight.py'
       - name: Verify, sign, upload and check Apple processing
         if: ${{ success() && steps.keychain.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
         env:
