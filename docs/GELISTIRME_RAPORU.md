@@ -1,33 +1,39 @@
 # PUNCH FACTORY · 1.0.0 · 17 Aralık 2026
 
-**[TestFlight Build 2](https://appstoreconnect.apple.com/apps/6846812876/testflight/ios) iç teste açık.** Apple `VALID` ve `IN_BETA_TESTING` döndürdü. Mevcut otomatik dağıtım grubunda Build 1 ve 2 ile testçi erişimi doğrulandı. Build 1 geçerli. Yeni grup oluşturulmadı. App Review başvurusu ve herkese açık yayın yapılmadı.
+**[TestFlight Build 3](https://appstoreconnect.apple.com/apps/6846812876/testflight/ios) iç teste açık.** Apple `VALID` ve `IN_BETA_TESTING` döndürdü. Mevcut iç test grubunda testçi bulunduğu ve grubun hem Build 2’ye hem Build 3’e eriştiği doğrulandı. TR/EN test notları doğrulandı. App Review başvurusu veya herkese açık yayın yapılmadı.
 
-## Dokuz oyuncu geri bildirimi
+[Kaynak 59670ba](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/59670bac6a162955fc28ae205041166f3de01428) · [Otomatik doğrulama](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/50111977101) · [Tek teslim](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/50125168100). Depo public kaldı. Xcode 26.3 ve iOS 26.2 SDK ile 13/13 Keychain işlemi, arm64 arşiv, imza, sertifika, profil, IPA doğrulaması ve yükleme geçti.
 
-1. Kesim kaydedilince biten kalıp sağdaki uygun kalıba geçer, gerekirse soldan devam eder. Manuel seçim, ayrı açılar ve 650 ms kilit korunur.
-2. Ana menüde Jeton solda, Elmas sağda. Oyunda sağ üstteki bakiye kayıt sonrası güncellenir.
-3. Fabrikanın üç odasında dokuz makine ve 27 kademe var. İlk ekranda önceki ve yeni görünüm, fayda, kademe, fiyat ve bakiye karşılaştırılır.
-4. Menü, modlar, sonuç, fabrika ve mağazada temel işlemler kaydırmadan erişilebilir.
-5. Mağazada Jeton araçları ile tek Destekçi Paketi ayrıldı. Mevcut sahipler üç atmosfer, makine kaplamaları, yıldızlı pres ve sergi stilini kullanabilir.
-6. 200 bölümün 178’i yenilendi. Hamle sırası, alternatifler, dönüş, yerçekimi, pim, katman ve tuzaklar incelendi. İlk iki, üç ve dört renkli kalıplar sırasıyla 41, 101 ve 142. bölümlerde.
-7. Alt sırada geniş döndürme ve geri alma düğmeleri var. Ücretsiz yeniden başlatma molada.
-8. Molada tahta örtülüyor. Devam, yeniden başlatma, ayarlar ve ana menü kaldı.
-9. Koleksiyon 3×3 ızgara, büyük önizleme, kilit bilgisi, sergileme ve sabit salon düğmesi içeriyor.
+## Oyun ve ekonomi
 
-## Ekonomi ve kayıt
+Faz 1–4’te kesim, çözücü, fabrika ve modlar korundu. Faz 5’te erişilebilirlik ve ses, Faz 6’da 200/200 çözüm, Faz 7’de mağaza sorgusu ve teslim doğrulandı. Pres hakları korunuyor. Otomatik sarı halka kaldırıldı. Üç kademe yalnız kesim sırasında farklı iz bırakıyor. Yerleştirme önizlemesi, bilinçli ipucu, otomatik kalıp geçişi ve 650 ms kilit sürüyor.
 
-Kampanyada pres uygun konumları işaretler. Raf yerleşim sayısını, lamba geçerli dönüşleri gösterir. Sergi ekipmanı sunumu değiştirir. Dokuz tekil sevkiyat toplam 1.800 Jeton sağlar. Reklamsız simülasyonda ilk 100 Jetonla bir kademe, 10 bölümde altı, 20’de dokuz kademe alındı. 200 bölüm ve 18.000 Jetonluk katalog sonunda 3.800 Jeton kaldı. Geri alma 1, doğrulanmış ipucu 2 Elmas.
+Mağazada Jetonlar ve Elmaslar için üçer kart var. Araçlar Fabrika’da. Önceki Destekçi Paketi, Fabrika → Görünümler üzerinden geri yüklenebilir. Şema 6 eski kayıtları okuyor. Ücretsiz kazanç ve doğrulanmış alımlar toplanıp harcamalar düşülüyor. İşlem kimliğinin özeti ve bakiye birlikte kaydediliyor. Yedek doğrulandıktan sonra işlem tamamlanıyor. Cihaz değişimi veya yeniden kurulumda tüketilebilir bakiye garanti edilmiyor.
 
-Şema 6 göç testinde yalnızca yarım kalan 116. bölüm, tarifi değiştiği için bildirimle yenilendi. İlerleme, bakiyeler, modlar ve örnek satın alma hakları korundu. Çift işlem, yazma hatası ve yedek dönüşü sınandı.
+## Apple ürünleri
 
-## Doğrulama ve teslim
+Altı `CONSUMABLE` kaydının TR/EN metinleri, fiyatları ve inceleme görselleri (`COMPLETE`) API’den doğrulandı. Aynı 148 bölge seçildi. AB’nin 27 ülkesi ve yeni bölgelerin otomatik eklenmesi kapsam dışı. Uygulamanın dağıtım sorgusu `404 NOT_FOUND` döndü. Uygulama dağıtımı ve adres ayarları değişmedi.
 
-Godot 4.7.2 ve Compatibility korundu. Faz 1–4 kapsamında oynanış, çözücü, fabrika ve modlar tamamlandı. Faz 5’te erişilebilirlik, 6’da içerik, 7’de mağaza ve teslim sınandı. 28 test grubu, 200/200 çözüm, 191 tuzak kurtarması, izole Windows headless açılışı ve Android AVD’de 310 kontrol geçti. Android ve iOS görüntüleri önceki sürümle karşılaştırıldı. %125 yazı, kontrast, azaltılmış hareket ve güvenli alanlar sınandı.
+| Product ID | Apple ID | TL | Durum |
+|---|---:|---:|---|
+| `com.ilkerakbal.punchfactory.coins_500` | 6848745085 | 29,99 | READY_TO_SUBMIT |
+| `com.ilkerakbal.punchfactory.coins_1500` | 6848745174 | 69,99 | READY_TO_SUBMIT |
+| `com.ilkerakbal.punchfactory.coins_4500` | 6848745142 | 149,99 | READY_TO_SUBMIT |
+| `com.ilkerakbal.punchfactory.diamonds_10` | 6848745143 | 29,99 | READY_TO_SUBMIT |
+| `com.ilkerakbal.punchfactory.diamonds_30` | 6848744913 | 69,99 | READY_TO_SUBMIT |
+| `com.ilkerakbal.punchfactory.diamonds_80` | 6848745128 | 149,99 | READY_TO_SUBMIT |
 
-[iPad’deki ipucu zaman aşımından](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49903522500) sonra ipucu bütçesinden kare beklemeleri çıkarıldı. [Kaynak 63bfd27](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/63bfd27510adcfc2cfe2e1c8d2d224268a3145e8) [otomatik doğrulamayı](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49920972747) geçti. TR/EN iPhone ve iPad simülatörlerinde 332 kontrol ve 60 görüntü doğrulandı. [Tek teslimde](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/49931434962) 13 Keychain adımı, arm64 arşiv, IPA, imza, sertifika, profil ve yükleme geçti. Teslim çalışması test notlarında HTTP 409 ile başarısız görünüyor. [Türkçe kodu `tr` olarak düzeltildi](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/9df9a5ab772b04f8315117daf3811824c81c4069). Build 2’de iki dilin metinleri geri okunarak doğrulandı. [Son kontrol](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/50088269518) 22 teslim testiyle geçti.
+## Testler ve paketler
 
-`build/PunchFactory-Windows-x64-1.0.0.zip` · `build/android/PunchFactory-debug.apk` · `build/ios/ci/49931434962/signed-ios-25-1/PunchFactory-2.ipa` ve aynı klasörde `PunchFactory.xcarchive.zip`
+Godot 4.7.2 Compatibility ile 29 grup, 226 paket/tahta kontrolü ve izole Windows headless açılışı geçti. Sentetik işlemlerle kayıt göçü, çift işlem, yazma hatası, yedek dönüşü, 35. bölüm, Pres 0–3, ipucu ve geri alma sınandı.
+
+İki macOS koşusunun her birinde iPhone/iPad TR/EN, 388 kontrol ve 64 görüntü doğrulandı. StoreKit sandbox ürün sorgusu altı ürünü getirdi. Teslimde Türkçe iPad ilk sorguda boş döndü. Alım kapalı kaldı, yeniden açılışta altısı geldi. ABD fiyatları Apple ile eşleşti ($0,99 / $0,99 / $1,99).
+
+- `build/ios/ci/50125168100/signed-ios-28-1/` içinde `PunchFactory-3.ipa` ve `PunchFactory.xcarchive.zip`
+- `build/iap/packages/` içinde `android/PunchFactory-debug.apk` ve `PunchFactory-Windows-x64-1.0.0.zip`
+
+Tek kalıcı `.local/avd/PunchFactory_Phase1.avd` ve ortak araçlar kullanıldı. 186 kontrol geçti. QA kaydı ve ekran ölçüleri geri yüklendi. Windows önizlemesinden sonra eski `.local/avd/PunchFactory_RC_API36.avd`, Gradle `intermediates` dizinleri ve eşleşen AAR, APK ve `.local/windows-smoke` kopyaları temizlendi (19,57 GiB). Benzersiz kanıtlar saklandı. Boş alan 191,62 → 210,47 GiB.
 
 ## Eksik yayın bilgileri
 
-StoreKit 2 bağlandı. Apple’da `com.ilkerakbal.punchfactory.supporter_pack` bulunamadı. Android Billing’e erişilemedi. Gerçek satın alma ve geri yükleme testleri, fiyat, destek ve gizlilik adresleri, yaş, Play doğrulama anahtarı ve canlı reklam kimlikleri açık. UMP hazır duruma geçti. Resmî AdMob test reklamı dört teslim akışının üçünde hazırdı. Sırada fiziksel iPhone, performans ve işitsel değerlendirme var.
+Paid Apps Agreement, banka ve vergi durumu doğrulanmadı. Play Console yetkisi doğrulanmadı. Play anahtarı eksik, ürünler oluşturulmadı. AVD’de Billing yanıt kodu 3. Fiziksel cihazda sandbox ödemesi ve eski hakkın geri yükleme testi, destek/gizlilik adresleri, yaş ve canlı reklam kimlikleri açık.
