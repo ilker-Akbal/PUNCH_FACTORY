@@ -17,6 +17,8 @@ APP = ROOT / 'build/ios/simulator/Derived/Build/Products/Release-iphonesimulator
 BUNDLE = json.loads((ROOT / 'native/ios/application.json').read_text())['bundle_id']
 BOOT_TIMEOUT = 720
 INSTALL_TIMEOUT = 600
+FIRST_CHECK_TIMEOUT = 900
+CHECK_TIMEOUT = 420
 
 
 class SimError(RuntimeError):
@@ -110,7 +112,7 @@ def ready_device(family, selection, retry_available):
                     raise SimError('Device not booted after bootstatus')
                 # Require the install service to respond, in addition to bootstatus.
                 record('listapps')
-                if not sim('listapps', device, timeout=90):
+                if not sim('listapps', device, timeout=240):
                     raise SimError('No response from application inventory')
             except SimError as error:
                 record('failed', failed_stage=report['stage'], error=str(error),
@@ -198,6 +200,29 @@ def install_app(device, dest):
     return container
 
 
+def wait_first_check(container, dest, index):
+    # A cold Intel simulator can still be starting OpenGL after simctl returns.
+    # Marker presence allows parsing only. No additional launch or skipped check.
+    start = time.monotonic()
+    deadline = start + (FIRST_CHECK_TIMEOUT if index == 0 else CHECK_TIMEOUT)
+    report = dest / f'launch{index}.json'
+    last = -60
+    while time.monotonic() < deadline:
+        marker = next(container.rglob('pf-ios-check.json'), None)
+        elapsed = int(time.monotonic()-start)
+        if marker or elapsed >= last + 60:
+            err = dest / f'error{index}.log'
+            gl = err.is_file() and b'Setting up an OpenGL ES' in err.read_bytes()[:8192]
+            report.write_text(json.dumps(dict(elapsed=elapsed, open_gl_started=gl,
+                                              marker_seen=bool(marker))))
+            print(f'Launch {index}: {elapsed}s, OpenGL setup={gl}, marker={bool(marker)}', flush=True)
+            last = elapsed
+        if marker:
+            return marker
+        time.sleep(1)
+    raise TimeoutError(f'Launch {index}: no game checkpoint after {int(deadline-start)}s')
+
+
 def execute(device, locale, family):
     dest = OUT / 'simulator' / family / locale
     dest.mkdir(parents=True)
@@ -208,20 +233,17 @@ def execute(device, locale, family):
         sim('launch','--terminate-running-process', '--stdout='+str(dest/f'run{index}.log'),
             '--stderr='+str(dest/f'error{index}.log'), device, BUNDLE,
             '-AppleLanguages', f'({locale})', '-AppleLocale', 'tr_TR' if locale=='tr' else 'en_US')
-        # Slow cold boots and shader compilation must not consume the whole test budget.
-        deadline = time.monotonic()+360
+        status = wait_first_check(container, dest, index)
+        deadline = time.monotonic()+CHECK_TIMEOUT
         last = 0
-        status = None
         while time.monotonic()<deadline:
             time.sleep(.25)
-            if status is None:
-                status = next(container.rglob('pf-ios-check.json'), None)
-            if not status or not status.exists(): continue
+            if not status.exists(): continue
             try: row = json.loads(status.read_text())
             except json.JSONDecodeError: continue
             if row['sequence'] <= last: continue
             last = row['sequence']
-            deadline = time.monotonic()+420
+            deadline = time.monotonic()+CHECK_TIMEOUT
             records.append(row)
             (dest/'checks.json').write_text(json.dumps(records,indent=2))
             print(f"{family} {locale} {row['step']} ({row['language']})",flush=True)
@@ -270,7 +292,7 @@ def run():
                 for locale in ['tr','en']:
                     execute(device,locale,family)
             except Exception:
-                sim('io',device,'screenshot',OUT/f'{family}-failure.png',check=False,timeout=30)
+                sim('io',device,'screenshot',OUT/f'{family}-failure.png',check=False,timeout=120)
                 for report in (Path.home()/'Library/Logs/DiagnosticReports').glob('PunchFactory*.ips'):
                     data = json.loads(report.read_text().split('\n', 1)[-1])
                     summary = {k:data.get(k) for k in ['cpuType','translated','exception','termination','faultingThread']}

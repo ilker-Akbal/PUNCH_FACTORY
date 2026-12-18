@@ -128,6 +128,27 @@ class BootChecks(unittest.TestCase):
         self.assertIsNotNone(children[0].poll())
 
 
+class LaunchChecks(unittest.TestCase):
+    def test_slow_gl_start_waits_for_real_game_marker(self):
+        with tempfile.TemporaryDirectory() as d:
+            dest = Path(d)
+            marker = dest/'pf-ios-check.json'
+            (dest/'error0.log').write_text('Setting up an OpenGL ES 3.0 context.')
+            with patch.object(sim.time,'monotonic',side_effect=[0,1,1,465,465]), \
+                    patch.object(sim.time,'sleep',side_effect=lambda _: marker.write_text('{}')), redirect_stdout(io.StringIO()):
+                self.assertEqual(sim.wait_first_check(dest,dest,0),marker)
+            data = json.loads((dest/'launch0.json').read_text())
+            self.assertTrue(data['open_gl_started'] and data['marker_seen'] and data['elapsed']==465)
+
+    def test_no_marker_cannot_succeed(self):
+        with tempfile.TemporaryDirectory() as d, redirect_stdout(io.StringIO()):
+            for index,limit in [(0,900),(1,420)]:
+                with patch.object(sim.time,'monotonic',side_effect=[0,1,1,limit]), \
+                        patch.object(sim.time,'sleep'), self.assertRaises(TimeoutError):
+                    sim.wait_first_check(Path(d),Path(d),index)
+                self.assertFalse(json.loads((Path(d)/f'launch{index}.json').read_text())['marker_seen'])
+
+
 class InstallChecks(unittest.TestCase):
     def test_slow_install_must_finish_and_provide_a_container(self):
         with tempfile.TemporaryDirectory() as d:
