@@ -230,7 +230,7 @@ import GoogleSignIn
         guard allowed, !showing, let ad = rewarded, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
         operation = id; showing = true; rewarded = nil
         let options = ServerSideVerificationOptions()
-        options.customRewardString = id
+        options.customRewardText = id
         ad.serverSideVerificationOptions = options
         ad.present(from: presenter) { [weak self] in
             Task { @MainActor [weak self] in self?.event("ad", "earned", ["id": id]) }
