@@ -50,3 +50,14 @@ progress.json*
 *.secrets.*
 /.venv/
 /.cache/
+google-services.json
+GoogleService-Info.plist
+*.sqlite*
+*.db
+*.env
+*.env.local
+*-password.txt
+*.certSigningRequest
+*.der
+*.p7b
+admob.production.json

@@ -4,6 +4,7 @@ extends Control
 var product: Dictionary = {}
 var recipes: Array = []
 var produced: Array = []
+var landing_slot: String = ""
 var display_scale: float = 1.0
 
 func _ready() -> void:
@@ -57,6 +58,9 @@ func _draw() -> void:
 				var rect = Rect2(Vector2(float(slot.x),float(slot.y))+Vector2(cell[0],cell[1])*cell_size,Vector2.ONE*(cell_size-1))
 				if produced.has(str(slot_id)): FactoryPalette.block(self,rect,int(cell[2]))
 				else: draw_style_box(FactoryPalette.box(Color("d0dcd5"),3,FactoryPalette.INK,1),rect)
+				if landing_slot==str(slot_id):
+					draw_rect(rect.grow(1.5),FactoryPalette.INK,false,3.0)
+					draw_rect(rect.grow(-.5),Color.WHITE,false,1.5)
 	draw_set_transform(Vector2.ZERO)
 
 func get_slot(id: String) -> Dictionary:

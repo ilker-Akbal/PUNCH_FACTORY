@@ -1,10 +1,12 @@
 """Run real Godot validations, preserving stderr warnings without treating them as exit failures."""
 from pathlib import Path
-import subprocess,sys,json,re,os
+import subprocess,sys,json,re,os,shutil
 ROOT=Path(__file__).resolve().parents[1]
-GODOT=os.environ.get('PF_GODOT',r'C:\Dev\Godot\Godot_v4.7.2-stable_win64.exe')
+shared=ROOT.parent/'Godot'/'Godot_v4.7.2-stable_win64.exe'
+GODOT=os.environ.get('PF_GODOT') or (str(shared) if shared.is_file() else shutil.which('godot'))
+if not GODOT:raise SystemExit('Set PF_GODOT to the Godot 4.7.2 executable')
 tests=['core','content','solver','save','economy','transactions','input','hint_ui','phase3_ui','factory_ui','mode_content','modes','rush_clock','phase4_persistence','phase4_ui','presentation','game_text','menu_text','audio','phase6_content','phase6_progress','phase6_ui','commerce','commerce_ui','assists','assist_ui']
-tests.extend(['cut_audio','workshop','packs','build4'])
+tests.extend(['cut_audio','workshop','packs','build4','b5_input','track','world5','example','city','city_actions','release52','adpolicy'])
 if len(sys.argv)>1: tests=sys.argv[1:]
 results=[]
 for name in ['import']+tests:

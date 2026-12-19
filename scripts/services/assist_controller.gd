@@ -79,6 +79,7 @@ func deliver_hint(answer: Dictionary,revision: int,key: String) -> Dictionary:
 	if app.current_screen!="game" or not allowed("hint") or revision!=app.session.revision or key!=FactorySolver.state_key(app.session.state,app.session.level):
 		return {"ok":false,"error":"stale_helper"}
 	var request=command("hint")
+	request.free_only=answer.get("free_only",false)
 	request.status=answer.get("status","")
 	request.path=answer.get("path",[])
 	busy=true
@@ -104,19 +105,25 @@ func show_loss(error: String="") -> void:
 	app.text_at(app.t("loss_target",[app.t(str(app.product_data_key())),app.session.state.produced.size(),total]),Rect2(60,250,600,110),26,FactoryPalette.INK,true)
 	app.text_at(balance(),Rect2(44,368,632,64),30,FactoryPalette.INK,true)
 	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,438,632,76),26,FactoryPalette.INK,true)
+	var pilot=app.session.mode=="campaign" and TrackPilot.isolated(app.profile)
+	var free=pilot and TrackPilot.remaining(app.profile,"undo")>0
 	var reason=error
 	if reason.is_empty():
 		if app.session.state.history.is_empty(): reason="nothing_to_undo"
-		elif int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
+		elif not free and int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
 	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,520,616,110),23,FactoryPalette.MUTED,true)
-	var undo_button=app.button(app.t("loss_undo"),Rect2(60,640,600,108),undo,true)
-	undo_button.disabled=app.session.state.history.is_empty() or int(app.profile.assists.wallet)<1
-	app.button(app.t("restart_free"),Rect2(60,1010 if app.session.mode=="campaign" else 786,600,108),app.restart_level)
+	var caption=app.t("undo")+" · "+app.t("pilot_free") if free else app.t("loss_undo")
+	if free and CircuitBook.present(app.profile):
+		caption=app.t("undo")+" · "+("Free × " if app.locale.language=="en" else "Ücretsiz × ")+str(TrackPilot.remaining(app.profile,"undo"))
+	var undo_button=app.button(caption,Rect2(60,768 if pilot else 640,600,108),undo,not pilot)
+	undo_button.disabled=app.session.state.history.is_empty() or (not free and int(app.profile.assists.wallet)<1)
+	var restart_y=640 if pilot else (1010 if app.session.mode=="campaign" else 786)
+	app.button(app.t("restart_free"),Rect2(60,restart_y,600,108),app.restart_level,pilot)
 	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1138 if app.session.mode=="campaign" else 922,600,108),leave)
 	if app.session.mode=="rush": app.button(app.t("pause"),Rect2(60,1146,600,108),app.show_pause)
 
-	if app.session.mode=="campaign":
-		rescue_note=app.text_at("",Rect2(40,756,640,112),23,FactoryPalette.INK,true)
+	if app.session.mode=="campaign" and TrackPilot.legacy(app.profile,"rescue"):
+		rescue_note=app.text_at("",Rect2(40,882 if pilot else 756,640,112),23,FactoryPalette.INK,true)
 		search=FactoryRescueSearch.new(app.profile,app.session.level)
 
 func cancel_search() -> void:
@@ -131,7 +138,8 @@ func _rescue_ready() -> void:
 	var price=app.boost_cost("rescue",offer)
 	var shortfall=offer.cost-app.profile.economy.wallet
 	if shortfall>0: price+=" · "+app.t("short_b4",[shortfall])
-	rescue_button=app.button(app.t("rescue")+" · "+price,Rect2(60,876,600,112),_ask_rescue,true)
+	var pilot=TrackPilot.isolated(app.profile)
+	rescue_button=app.button(app.t("pilot_legacy_rescue" if pilot else "rescue")+" · "+price,Rect2(60,1000 if pilot else 876,600,112),_ask_rescue,not pilot)
 	rescue_button.disabled=shortfall>0
 	app.call_deferred("dump_layout")
 

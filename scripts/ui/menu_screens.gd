@@ -36,7 +36,13 @@ static func stage(parent: Control,rect: Rect2,progress: float=-1.0) -> Panel:
 	return base
 
 static func home(app: Control) -> void:
+	if CircuitBook.present(app.profile):
+		load("res://scripts/ui/city_hub.gd" if app.store.city else "res://scripts/ui/circuit_hub.gd").home(app)
+		return
 	FactoryBalance.pair(app)
+	if TrackPilot.active(app.profile):
+		load("res://scripts/ui/track_screen.gd").home(app)
+		return
 	app.text_at("PUNCH",Rect2(40,104,640,111),64,FactoryPalette.ACCENT,true)
 	app.text_at("FACTORY",Rect2(40,215,640,111),64,FactoryPalette.INK,true)
 	var base=stage(app.page,Rect2(36,333,648,304),float(app.profile.completed.size())/app.levels.size())
@@ -72,16 +78,25 @@ static func settings(app: Control,source: String) -> void:
 		app.button(app.t("tutorial_replay"),Rect2(44,y,632,110),func(): app.start_level(1))
 		app.text_at(app.t("tutorial_note"),Rect2(44,y+120,632,136),23,FactoryPalette.MUTED,true)
 		y+=270
+	if app.store.release_city:
+		app.button("Account & privacy" if app.locale.language=="en" else "Hesap ve gizlilik",Rect2(44,y,632,110),app.mobile.privacy.account)
+		y+=128
+	if CircuitBook.present(app.profile) and (not app.store.release_city or app.profile.audience.group=="adult"):
+		var status=app.text_at("",Rect2(44,y+112,632,65),22,FactoryPalette.MUTED,true)
+		app.button(app.t("restore_purchases"),Rect2(44,y,632,110),func():
+			app.mobile.restore()
+			if app.mobile.native==null: status.text="Offline pilot" if app.locale.language=="en" else "Çevrimdışı deneme")
+		y+=196
 	if app.mobile.privacy_required:
 		app.button(app.t("privacy_options"),Rect2(44,y,632,110),app.mobile.privacy_options)
 		y+=128
-	var policy=str(app.mobile.config.get("privacy_url",""))
-	if policy.begins_with("https://"):
-		app.button(app.t("privacy_policy"),Rect2(44,y,632,110),func(): OS.shell_open(policy))
+	if app.store.release_city and app.mobile.privacy.adult():
+		var links=app.mobile.privacy
+		app.button(links.tr2("Destek","Support"),Rect2(44,y,632,110),links.support)
 		y+=128
-	var email=str(app.mobile.config.get("support_email",""))
-	if "@" in email and not "\n" in email:
-		app.button(app.t("contact_b4"),Rect2(44,y,632,110),func(): OS.shell_open("mailto:"+email))
+		app.button(app.t("privacy_policy"),Rect2(44,y,632,110),links.support.bind("privacy"))
+		y+=128
+		app.button(links.tr2("Reklam bildir","Report an ad"),Rect2(44,y,632,110),links.report)
 		y+=128
 	app.button(app.t("license_b4"),Rect2(44,y,632,110),func(): licenses(app,source))
 	app.text_at("PUNCH FACTORY   "+str(ProjectSettings.get_setting("application/config/version")),Rect2(40,y+132,640,74),24,FactoryPalette.MUTED,true)
@@ -118,7 +133,7 @@ static func result(app: Control) -> void:
 	model.produced=app.session.state.produced
 	base.add_child(model)
 	var event: Dictionary=app.completion_event
-	var coins=int(event.get("coins",0))
+	var coins=int(event.get("coins",0))-int(event.get("world_coins",0))
 	var gems=int(event.get("diamonds",0))
 	var reward=app.t("reward_coins",[coins]) if coins>0 else app.t("reward_already_claimed")
 	if gems>0: reward+="   ·   "+app.t("reward_diamonds",[gems])
@@ -127,16 +142,24 @@ static func result(app: Control) -> void:
 	var full=FactoryEconomy.campaign_complete(app.profile.completed,app.levels)
 	var note=app.t("campaign_complete",[app.levels.size()]) if full else app.t(str(app.find_product(str(app.session.level.product)).name_key))
 	var shipment=event.get("shipment","")
-	if event.get("first_completion",false):
+	if CircuitBook.present(app.profile):
+		load("res://scripts/ui/city_hub.gd" if app.store.city else "res://scripts/ui/circuit_hub.gd").result_line(app,note,event)
+	elif TrackPilot.active(app.profile):
+		if event.get("track_undo",false): note=app.t("pilot_earned")+"\n"+note
+		elif not full and not TrackPilot.built(app.profile):
+			var plan=TrackPilot.quote(app.profile)
+			if plan.car and plan.short==0: note=app.t("pilot_ready")
+		app.button(app.t("factory"),Rect2(36,807,648,112),app.show_factory)
+	elif event.get("first_completion",false):
 		note=app.t("box_earned",[event.boxes-1,event.boxes])
 		if not shipment.is_empty(): note+="   ·   +1 "+app.t(shipment)
 		if full: note+="\n"+app.t("boxes_done")
 	elif full: note+="\n"+app.t("boxes_done")
-	app.text_at(note,Rect2(32,676,656,110),26,FactoryPalette.INK,true)
+	if not CircuitBook.present(app.profile): app.text_at(note,Rect2(32,676,656,110),26,FactoryPalette.INK,true)
 	if not shipment.is_empty(): conveyor(app,app.page,Vector2(36,794),5,str(app.session.level.product),true)
 	if event.get("machine_bonus",0)>0:
 		app.text_at(app.t("bonus_b4",[event.machine_bonus]),Rect2(40,920,640,54),22,FactoryPalette.INK,true)
-	app.button(app.t("levels" if last else "next"),Rect2(36,984,648,124),app.show_levels if last else func(): app.start_level(int(app.session.level.id)+1),true)
+	app.button(app.t("levels" if last else "next"),Rect2(36,984,648,124),app.show_levels if last else (app.mobile.privacy.advance.bind(int(app.session.level.id),app.page) if app.store.release_city else func(): app.start_level(int(app.session.level.id)+1)),true)
 	app.button(app.t("replay"),Rect2(36,1128,316,112),app.restart_level)
 	app.button(app.t("home"),Rect2(368,1128,316,112),app.show_home)
 

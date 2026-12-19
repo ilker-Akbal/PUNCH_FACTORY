@@ -24,7 +24,14 @@ def stage(destination, number, smoke):
 
     config_path = destination / 'data/mobile_services.json'
     mobile = json.loads(config_path.read_text(encoding='utf-8'))
-    assert mobile['environment'] == 'official_test_ads'
+    if (mobile['environment'] != 'official_test_ads' or mobile.get('live_traffic') is not False
+            or mobile.get('tracking') is not False or mobile.get('accounts') is not False
+            or mobile.get('apple_oauth') is not False or mobile.get('api') != ''):
+        raise ValueError('Only the evaluated offline/test configuration can be staged')
+    units = mobile['ad_slots']['ios']
+    if (units['app_id']!=CONFIG['test_gad_app_id'] or
+            not all(v.startswith('ca-app-pub-3940256099942544/') for k,v in units.items() if k!='app_id')):
+        raise ValueError('Unexpected iOS test placements')
     assert mobile['ios_rewarded_unit'] == 'ca-app-pub-3940256099942544/1712485313'
     assert CONFIG['test_gad_app_id'] == 'ca-app-pub-3940256099942544~1458002511'
     mobile['ios_bundle'] = CONFIG['bundle_id']
@@ -35,6 +42,7 @@ def stage(destination, number, smoke):
 name="iOS"
 platform="iOS"
 runnable=false
+custom_features="internal_ads"
 export_filter="all_resources"
 include_filter="data/*.json,assets/*.txt"
 exclude_filter=""

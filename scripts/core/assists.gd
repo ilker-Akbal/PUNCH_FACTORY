@@ -115,13 +115,25 @@ static func validate(profile: Dictionary) -> bool:
 	if days.size()!=profile.economy.daily_rewarded_ids.size(): return false
 	if not a.get("operations") is Dictionary or not a.get("attempts") is Dictionary: return false
 	var spent=0
+	var free={"undo":[],"hint":[]}
+	var circuits=CircuitBook.present(profile)
+	if circuits and not CircuitBook.free_receipts_match(profile): return false
 	for id in a.operations:
 		var op=a.operations[id]
 		if not id is String or id.is_empty() or id.length()>256 or not op is Dictionary: return false
 		if op.get("kind") not in ["undo","hint"] or not op.get("attempt") is String or not op.get("state_key") is String: return false
 		var cost=UNDO_COST if op.kind=="undo" else HINT_COST
-		if not natural(op.get("cost")) or int(op.cost)!=cost: return false
-		spent+=cost
+		if not natural(op.get("cost")): return false
+		if op.has("track_at"):
+			if not TrackPilot.validate_free(profile,free,id,op): return false
+		elif circuits and op.cost==0:
+			if not profile.economy.circuits.uses.has(id): return false
+		elif int(op.cost)==cost: spent+=cost
+		else: return false
+	for kind in free:
+		free[kind].sort()
+		for i in free[kind].size():
+			if i+1>TrackPilot.awarded(profile,kind,free[kind][i]): return false
 	var paid=FactoryPacks.total(profile,"diamonds")
 	if paid<0 or int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()+paid-spent: return false
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false

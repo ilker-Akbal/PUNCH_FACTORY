@@ -3,23 +3,13 @@ import json
 import re
 import time
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import Request
 
-from connect import API, PREVIOUS, TARGET
+from connect import API, PREVIOUS, urlopen
 
 NOTES = {
-    'tr': (
-        "Güncelledikten sonra eski kaydınızın, açık bulmacanızın, fabrika geliştirmelerinizin ve bakiyelerinizin korunduğunu kontrol edin.\n"
-        "300 bölümlük kampanyada beş farklı bölümü ilk kez tamamlayın. Otomatik sevkiyatın sırayla Prova ve Kurtar verdiğini kontrol edin.\n"
-        "Yenilenen Fabrika’da bant fiyatlarını karşılaştırın. Prova ile tahtayı değiştirmeden bir kesimi deneyin. Çıkmazda Kurtar ile geri dönün.\n"
-        "Yeni duraklatma simgesini, Koleksiyon’daki sergi yuvalarını ve Özelleştir panelini deneyin. Jeton ve Elmas harcamalarının yalnız bir kez düşüldüğünü, yeniden açınca bakiyelerin korunduğunu kontrol edin."
-    ),
-    'en-US': (
-        "After updating, check that your previous save, current puzzle, factory upgrades and balances are intact.\n"
-        "In the 300-level campaign, complete five different levels for the first time. Each set of five triggers an automatic shipment, alternating between Tryout and Rescue.\n"
-        "Compare belt prices in the redesigned Factory. Preview a cut with Tryout without changing the board. Use Rescue to recover from a dead end.\n"
-        "Try the new pause icon, the display slots in Collection and the Customize panel. Check that spending Coins and Diamonds deducts the right amount just once and that balances survive a relaunch."
-    ),
+    "tr": "Önceki kaydınızı ve bakiyelerinizi kontrol edin. Yaşınızı paylaşmadan çevrimdışı oynayın. %125 yazı ve azaltılmış hareketi deneyin. Misafir olarak devam edip ilk üç bölümü bitirin. Fabrikada yarış pistini kurun. Şehirde kilitli bir dünyayı inceleyin. İkinci arabayı ve gece yarışını deneyin. 41 ve 81. bölümlerdeki alıştırmaları, duraklatmayı ve kayıtlı ipucunu kontrol edin. Gerçek ödeme yapmayın.",
+    "en-US": "Check your previous save and balances. Try offline play without sharing your age, 125% text and reduced motion. Continue as a guest and finish the first three levels. Build the race circuit in the Factory. Inspect a locked world on the city map. Try the second car and night race. Test practice at levels 41 and 81, pause and an already purchased hint. Do not make real purchases."
 }
 
 
@@ -132,10 +122,10 @@ def assign_group(client, build_id, previous_id, save, expected_group=None):
 
 
 def configure(client, number, build_id, previous_id, product, save, expected_group=None):
-    if number != TARGET or resource(build_id)==resource(previous_id):
-        raise ValueError('Only the new Build 4 may be configured')
+    if number <= PREVIOUS or number != getattr(client,"target",None) or resource(build_id)==resource(previous_id):
+        raise ValueError('Only the verified candidate may be configured')
     save(internal_access_verified=False, beta_stage='product')
-    if client.release(TARGET) != build_id or client.prior_release() != previous_id:
+    if client.release(number) != build_id or client.prior_release() != previous_id:
         raise RuntimeError('Unexpected Apple build identities')
     check_product(client, product, save)
     # Keep the two independent post-upload operations observable even if

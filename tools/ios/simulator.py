@@ -35,14 +35,20 @@ def diagnostic(output):
     return '\n'.join(safe)[-16384:]
 
 
-def sim(*args, check=True, timeout=150, trace=None):
+def sim(*args, check=True, timeout=150, trace=None, audience=None):
     start = time.monotonic()
     timed_out = False
     # Separate process group for this invocation only. Files keep partial output
     # even on timeout, without waiting for inherited pipes to close.
     with tempfile.TemporaryFile() as out, tempfile.TemporaryFile() as err:
+        env = os.environ.copy()
+        env.pop('SIMCTL_CHILD_PF_IOS_AUDIENCE',None)
+        if audience is not None:
+            if args[0]!='launch' or audience not in ('child','teen','unknown'):
+                raise SimError('Unexpected simulator launch variant')
+            env['SIMCTL_CHILD_PF_IOS_AUDIENCE']=audience
         proc = subprocess.Popen(['xcrun', 'simctl', *map(str, args)], stdout=out, stderr=err,
-                                stdin=subprocess.DEVNULL, start_new_session=True)
+                                stdin=subprocess.DEVNULL, start_new_session=True, env=env)
         try:
             proc.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
@@ -139,20 +145,19 @@ def ready_device(family, selection, retry_available):
 
 # The 21 checkpoints span two actual launches. Supplemental screenshots
 # exercise the new controls and late levels without replacing any checkpoint.
-CORE = ('home','tutorial','result','factory','customize','factory_after','collection',
-        'shop_coins','shop_diamonds','level35','trial','rescue','shipment','puzzle',
+CORE = ('home','tutorial','result','factory','city','factory_after','collection',
+        'shop_coins','shop_diamonds','level35','trial','rescue','milestone','puzzle',
         'pause','loss','hint','accessible','relaunch','restored','complete')
-EXTRA = ('rescued','line_quote','line_upgraded','level201','level300')
+EXTRA = ('rescued','city_quote','city_upgraded','level201','level300')
 STEPS = CORE[:12] + EXTRA + CORE[12:]
 
 
 def verify_records(records):
     if tuple(r['step'] for r in records) != STEPS:
         raise SimError("Unexpected simulator sequence")
-    press = ['press', 100, 0, 0]
     trial = ['trial', 0, 0, 1]
     rescue = ['rescue', 0, 0, 1]
-    # Separate fixtures for level 35, the partial belt purchase and late campaign.
+    # Separate fixtures for level 35, the city build and late campaign.
     for i, row in enumerate(records):
         step = row['step']
         seq = i+1 if i <= STEPS.index('relaunch') else i-STEPS.index('relaunch')
@@ -162,20 +167,19 @@ def verify_records(records):
         large = step in EXTRA[1:] + ('accessible','relaunch','restored','complete')
         completed = 0 if i < 2 else 1 if i < 9 else 34 if i < 15 else 5
         completed = {'level201':200, 'level300':299}.get(step, completed)
-        ops = [press] if i >= 5 else []
+        ops = []
         if step in ('trial', 'rescue', 'rescued'):
             ops.append(trial)
         if step == 'rescued':
             ops.append(rescue)
-        if step == 'line_upgraded':
-            ops.append(['upgrade', 200, 0, 0])
-        coins = completed*100 - sum(op[1] for op in ops)
+        coins = completed*100 - (300 if step == 'city_upgraded' else 0)
+        legacy = step in ('level35','trial','rescue','rescued')
         diamonds = 8 + (completed//5)*2
         if step in ('hint','accessible','relaunch','restored','complete'):
             diamonds -= 1 + 2  # One undo, free restart, one delivered hint, free reopening.
-        earned_trial = (completed+5)//10 - int(trial in ops)
-        earned_rescue = completed//10 - int(rescue in ops)
-        if (row['journal'] != ops or row['belt'] != int(step == 'line_upgraded')
+        earned_trial = int(legacy)*3 - int(trial in ops)
+        earned_rescue = int(legacy)*3 - int(rescue in ops)
+        if (row['journal'] != ops or row['belt'] != 0
                 or row['completed'] != completed or row['coins'] != coins
                 or row['diamonds'] != diamonds or row['trial'] != earned_trial
                 or row['rescue'] != earned_rescue or row['large'] != large):
@@ -223,6 +227,46 @@ def wait_first_check(container, dest, index):
     raise TimeoutError(f'Launch {index}: no game checkpoint after {int(deadline-start)}s')
 
 
+def verify_protected(row, audience, locale, index):
+    step=('protected_first','protected_reopen')[index]
+    expected={'home','store','paused','resumed','game'}
+    if index==0:
+        expected.add('undecided')
+    if (row.get('step')!=step or row.get('audience')!=audience or row.get('language')!=locale
+            or row.get('screen')!='game' or row.get('large') is not True or row.get('failed') is not False
+            or not row.get('checks') or not all(c['passed'] for c in row['checks'])
+            or set(row.get('probes',{}))!=expected or any(e[0]!='store' for e in row.get('events',[]))):
+        raise SimError('Incomplete privacy sequence or unexpected early SDK callback')
+    for counters in row['probes'].values():
+        if counters!={'authStart':0,'adsStart':0,'adRequest':0,'consent':0}:
+            raise SimError('Unexpected protected profile SDK activity')
+
+
+def protected_session(device, locale, family, audience):
+    dest = OUT / 'simulator' / family / locale / audience
+    dest.mkdir(parents=True)
+    sim('uninstall',device,BUNDLE,check=False)
+    container=install_app(device,dest)
+    for index in range(2):
+        sim('launch','--terminate-running-process', '--stdout='+str(dest/f'run{index}.log'),
+            '--stderr='+str(dest/f'error{index}.log'), device, BUNDLE, '-AppleLanguages',f'({locale})',
+            '-AppleLocale','tr_TR' if locale=='tr' else 'en_US',audience=audience)
+        path=wait_first_check(container,dest,index)
+        deadline=time.monotonic()+10
+        while True:
+            try:
+                row=json.loads(path.read_text())
+                break
+            except json.JSONDecodeError:
+                if time.monotonic()>=deadline:raise
+                time.sleep(.1)
+        (dest/f'protected{index}.json').write_text(json.dumps(row,indent=2))
+        verify_protected(row,audience,locale,index)
+        sim('io',device,'screenshot','--type=png',dest/f'guest{index}.png')
+        sim('terminate',device,BUNDLE)
+        path.unlink()
+
+
 def execute(device, locale, family):
     dest = OUT / 'simulator' / family / locale
     dest.mkdir(parents=True)
@@ -266,6 +310,11 @@ def execute(device, locale, family):
             raise TimeoutError(f"{family} {locale} not at {until}")
         sim('terminate',device,BUNDLE)
     verify_records(records)
+    for row in records:
+        if row.get('audience')!='adult':
+            raise SimError('Adult profile was not exercised')
+    if records[0].get('probes',{}).get('undecided')!={'consent':0,'adRequest':0,'authStart':0,'adsStart':0}:
+        raise SimError('SDK activity before age selection')
 
 
 def run():
@@ -291,6 +340,8 @@ def run():
                 sim('status_bar',device,'override','--time','9:41','--batteryState','charged','--batteryLevel','100', check=False)
                 for locale in ['tr','en']:
                     execute(device,locale,family)
+                    for audience in ('unknown','child','teen'):
+                        protected_session(device,locale,family,audience)
             except Exception:
                 sim('io',device,'screenshot',OUT/f'{family}-failure.png',check=False,timeout=120)
                 for report in (Path.home()/'Library/Logs/DiagnosticReports').glob('PunchFactory*.ips'):
@@ -298,9 +349,8 @@ def run():
                     summary = {k:data.get(k) for k in ['cpuType','translated','exception','termination','faultingThread']}
                     summary['frames'] = [t['frames'][:18] for t in data.get('threads',[]) if t.get('triggered')]
                     (OUT/(family+'-'+report.stem+'.json')).write_text(json.dumps(summary,indent=2))
-                for f in (OUT/'simulator'/family).rglob('*.log'):
-                    print(f.name, '\n'.join(line for line in f.read_text(errors='replace').splitlines()
-                        if 'ERROR' in line or 'Godot Engine' in line or 'OpenGL' in line or 'Exception' in line)[-1500:])
+                # Do not echo application logs. They may contain SDK or user data.
+                print(f"{family}: see the last sanitized checkpoint")
                 raise
 
 

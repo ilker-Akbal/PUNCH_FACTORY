@@ -38,8 +38,10 @@ func refresh() -> void:
 	if status in ["","owned","reward_saved","complete","no_current_purchases","revoked","restoring","restore_unavailable"]:
 		status=service.store_status
 	if not service.receipt_retries.is_empty(): status="save_failed"
-	label(app.t("shop_"+status),Rect2(32,956,656,95),24)
-	label(app.t("pack_device"),Rect2(30,1052,660,72),24)
+	label(app.t("shop_"+status),Rect2(32,950,656,72),24)
+	if service.privacy and service.privacy.offers_visible():
+		button("Earn with ads" if app.locale.language=="en" else "Reklamla kazan",Rect2(32,1024,656,101),service.privacy.earn)
+	else:label(app.t("pack_device"),Rect2(30,1052,660,72),24)
 	var needs_retry=not service.receipt_retries.is_empty() or (service.prices.size()!=6 and service.native!=null)
 	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)
 	if not service.receipt_retries.is_empty():

@@ -1,0 +1,47 @@
+extends Node
+var url=""
+var available=false
+var token=""
+var done:Callable
+var tasks=[]
+var run=0
+func configure(endpoint:String,callback:Callable):
+	done=callback
+	# No default backend. Only an explicit HTTPS origin can be built in.
+	available=endpoint.begins_with("https://") and endpoint.ends_with("/v1/") and not "@" in endpoint
+	if available:url=endpoint
+func cancel():
+	token=""
+	run+=1
+	for request in tasks:
+		request.cancel_request()
+		request.queue_free()
+	tasks.clear()
+func numbers(v):
+	if v is float and is_finite(v) and v==floor(v) and absf(v)<9007199254740992.0:return int(v)
+	if v is Array:
+		for j in v.size():v[j]=numbers(v[j])
+	if v is Dictionary:
+		for k in v:v[k]=numbers(v[k])
+	return v
+func send(path:String,data:Dictionary):
+	if not available or token=="" or path not in ["session","delete","sync","reserve","cancel","quota","purchase","spend","merge","progress"]:return false
+	var r=HTTPRequest.new()
+	r.timeout=12
+	r.max_redirects=0
+	r.body_size_limit=262144
+	add_child(r)
+	tasks.append(r)
+	var captured=run
+	var completed=func(result,code,_headers,body):
+		tasks.erase(r)
+		r.queue_free()
+		if captured!=run:return
+		var obj=JSON.new()
+		var ok=result==HTTPRequest.RESULT_SUCCESS and code==200 and obj.parse(body.get_string_from_utf8())==OK and obj.data is Dictionary
+		done.call(path,ok,numbers(obj.data) if ok else {})
+	r.request_completed.connect(completed,CONNECT_ONE_SHOT)
+	if r.request(url+path,["Content-Type: application/json","Authorization: Bearer "+token],HTTPClient.METHOD_POST,JSON.stringify(data))!=OK:
+		completed.call(-1,0,[],[])
+		return false
+	return true

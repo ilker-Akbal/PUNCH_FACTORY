@@ -1,0 +1,42 @@
+{
+  "campaign_step": 4,
+  "fullscreen_cooldown_s": 120,
+  "utc_daily_total": 6,
+  "rewards": {
+    "coins": {
+      "unit": "Coins_300",
+      "item": "Jeton",
+      "qty": 300,
+      "daily": 1,
+      "credit": "coins"
+    },
+    "diamond": {
+      "unit": "Diamond_1",
+      "item": "Elmas",
+      "qty": 1,
+      "daily": 1,
+      "credit": "diamonds"
+    },
+    "hint": {
+      "unit": "Hint_1",
+      "item": "Hint",
+      "qty": 1,
+      "daily": 1,
+      "credit": "hint"
+    },
+    "undo": {
+      "unit": "Undo_1",
+      "item": "Undo",
+      "qty": 1,
+      "daily": 2,
+      "credit": "undo"
+    },
+    "daily_bonus": {
+      "unit": "Daily_50",
+      "item": "Jeton",
+      "qty": 50,
+      "daily": 1,
+      "credit": "coins"
+    }
+  }
+}

@@ -22,7 +22,7 @@ static func earned(count: int, kind: String) -> int:
 	return floori(float(count+(5 if kind=="trial" else 0))/10.0)
 
 static func stock(e: Dictionary, kind: String) -> int:
-	var balance=earned(e.rewarded_ids.size(),kind)
+	var balance=earned(e.get("track",{}).get("joined",e.get("circuits",{}).get("entered",e.rewarded_ids.size())),kind)
 	for op in e.production.operations:
 		if op.kind==kind: balance+=op.made-op.used
 	return balance
@@ -59,6 +59,7 @@ static func operation(owned: Dictionary, seq: int, count: int, kind: String, use
 
 static func quote(p: Dictionary, kind: String, use: bool=false) -> Dictionary:
 	var e=p.economy
+	if TrackPilot.isolated(p) and (not use or kind not in BOOSTS or stock(e,kind)<=0): return {}
 	var binding=access(p) if use else {}
 	if use and (binding.is_empty() or binding.board!=JSON.stringify(p.active,"",true).sha256_text()): return {}
 	if use and kind=="trial" and trial_paid(p): return {}
@@ -102,7 +103,14 @@ static func audited_spend(e: Dictionary, count: int) -> int:
 			var key=b.attempt+":"+str(b.serial)
 			if used_positions.has(key): return -1
 			used_positions[key]=true
-		var balance=earned(op.count,op.kind)+int(delta.get(op.kind,0))
+		var earned_at=int(op.count)
+		if e.has("track"):
+			if not e.track is Dictionary or not FactoryAssists.natural(e.track.get("joined")): return -1
+			earned_at=mini(earned_at,e.track.joined)
+		if e.has("circuits"):
+			if not e.circuits is Dictionary or not FactoryAssists.natural(e.circuits.get("entered")): return -1
+			earned_at=mini(earned_at,e.circuits.entered)
+		var balance=earned(earned_at,op.kind)+int(delta.get(op.kind,0))
 		if op!=operation(owned,seq,op.count,op.kind,op.used==1,balance,b): return -1
 		if op.kind in BOOSTS:
 			delta[op.kind]+=op.made-op.used

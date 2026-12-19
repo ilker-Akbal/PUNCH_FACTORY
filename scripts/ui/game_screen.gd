@@ -42,6 +42,11 @@ var balance_query: Callable
 var diamond_label: Label
 var equipment: Dictionary={}
 var premium_query: Callable
+var turn_press_us=0
+var turn_release_us=0
+var free_hint_intent=false
+var tool_revision := -1
+var tool_moves: Array = []
 
 func _ready() -> void:
 	size=Vector2(720,1280)
@@ -89,10 +94,10 @@ func _ready() -> void:
 		var id=str(card.recipe.id)
 		if not card.recipe.rotations.has(rotations.get(id,0)): rotations[id]=int(card.recipe.rotations[0])
 		elif not rotations.has(id): rotations[id]=0
-	var campaign=session.mode=="campaign"
+	var campaign=session.mode=="campaign" and (not app or TrackPilot.legacy(app.profile,"trial"))
 	rotate_button=FactoryButton.create(self,locale.text("rotate"),Rect2(30,1160,190 if campaign else 310,110),rotate)
 	if campaign:
-		trial_button=FactoryButton.create(self,locale.text("trial"),Rect2(230,1160,186,110),request_trial)
+		trial_button=FactoryButton.create(self,_trial_caption(),Rect2(230,1160,186,110),request_trial)
 	undo_button=FactoryButton.create(self,locale.text("undo_cost"),Rect2(426 if campaign else 362,1160,264 if campaign else 322,110),_undo)
 	router.selected.connect(select_card)
 	router.preview.connect(_preview)
@@ -109,6 +114,10 @@ func _draw() -> void:
 	draw_style_box(FactoryPalette.box(Color.WHITE,24),Rect2(32,122,656,180))
 
 func _input(event: InputEvent) -> void:
+	if OS.is_debug_build() and OS.has_feature("factory_pilot") and event is InputEventScreenTouch:
+		if rotate_button.get_global_rect().has_point(event.position):
+			if event.pressed: turn_press_us=Time.get_ticks_usec()
+			else: turn_release_us=Time.get_ticks_usec()
 	if not input_enabled or not visible or session.busy or not trial_result.is_empty(): return
 	if event is InputEventScreenTouch or event is InputEventScreenDrag or event is InputEventMouse:
 		var point=get_global_transform_with_canvas().affine_inverse()*event.position
@@ -155,7 +164,12 @@ func show_tools() -> void:
 		card.places=-1
 		card.turns=[]
 	if not session.busy and selected_index>=0 and (equipment.get("work_light",0)>0 or equipment.get("material_rack",0)>0):
-		var moves=FactoryRules.valid_moves(session.state,session.level)
+		# Rotation changes presentation only. The set of legal placements for
+		# ALL orientations is unchanged until a cut, undo or new session.
+		if tool_revision!=session.revision:
+			tool_moves=FactoryRules.valid_moves(session.state,session.level)
+			tool_revision=session.revision
+		var moves=tool_moves
 		var die=cards[selected_index]
 		for i in cards.size():
 			var card=cards[i]
@@ -166,7 +180,8 @@ func show_tools() -> void:
 				points[point]=true
 			if i<equipment.get("material_rack",0) and card.remaining>0: card.places=points.size()
 		var turns=die.recipe.rotations
-		for step in range(1,mini(turns.size(),1+int(equipment.get("work_light",0)))):
+		var count=mini(turns.size(),1+int(equipment.get("work_light",0))) if die.can_turn else 1
+		for step in range(1,count):
 			var rot=int(turns[(turns.find(die.orientation)+step)%turns.size()])
 			var legal=false
 			for move in moves:
@@ -180,13 +195,31 @@ func _refresh_cards() -> void:
 		cards[i].selected=selected_index==i
 		cards[i].orientation=int(rotations[str(cards[i].recipe.id)])
 		cards[i].queue_redraw()
-	rotate_button.disabled=selected_index<0 or session.busy or cards[selected_index].recipe.rotations.size()<2
+	rotate_button.disabled=not _can_turn()
 	undo_button.disabled=session.state.history.is_empty() or session.busy or session.closed
 	show_tools()
 	pause_button.disabled=session.busy and session.mode!="rush"
 	hint_button.disabled=session.busy or session.closed or trial_active()
 	undo_button.disabled=undo_button.disabled or trial_active()
-	if is_instance_valid(trial_button): trial_button.disabled=session.busy or session.closed
+	if is_instance_valid(trial_button):
+		trial_button.disabled=session.busy or session.closed
+		if app and not trial_active(): trial_button.visible=TrackPilot.legacy(app.profile,"trial")
+	if app and session.mode=="campaign" and TrackPilot.isolated(app.profile):
+		for kind in ["hint","undo"]:
+			var b=hint_button if kind=="hint" else undo_button
+			var text=locale.text(kind+"_cost")
+			var cached=kind=="hint" and not FactoryAssists.paid_hint(app.profile,"campaign",app.levels).is_empty()
+			if cached or TrackPilot.remaining(app.profile,kind)>0:
+				text=locale.text(kind)+"\n"+locale.text("pilot_cached" if cached else "pilot_free")
+				if not cached and CircuitBook.present(app.profile):
+					text=locale.text(kind)+"\n"+("Free × " if locale.language=="en" else "Ücretsiz × ")+str(TrackPilot.remaining(app.profile,kind))
+			b.caption=text
+			b.caption_label.text=text
+			b.caption_label.add_theme_font_size_override("font_size",roundi(24*FactoryPalette.text_scale))
+		if not session.busy: app.call_deferred("dump_layout")
+
+func _trial_caption() -> String:
+	return locale.text("pilot_legacy_trial" if app and TrackPilot.isolated(app.profile) else "trial")
 
 func _set_status() -> void:
 	status_label.add_theme_color_override("font_color",FactoryPalette.INK)
@@ -197,7 +230,7 @@ func _set_status() -> void:
 	elif bool(stuck_query.call()) if stuck_query.is_valid() else FactoryRules.is_stuck(session.state,session.level):
 		status_label.text=locale.text("stuck")
 		status_label.add_theme_color_override("font_color",Color("ad493a"))
-	elif session.state.produced.is_empty() and int(session.level.id) in [1,2,3,4,5,6,11,21,41,46,71,81,101,116,142]:
+	elif session.state.produced.is_empty() and not (app!=null and app.store.city and int(session.level.id) in [41,81]) and int(session.level.id) in [1,2,3,4,5,6,11,21,41,46,71,81,101,116,142]:
 		status_label.text=locale.text("tutorial1_target" if int(session.level.id)==1 and selected_index>=0 else "tutorial%d"%int(session.level.id))
 	else: status_label.text=locale.text("ready")
 
@@ -211,9 +244,17 @@ func select_card(index: int) -> void:
 	cancel_hint()
 	refresh()
 
+func _can_turn() -> bool:
+	if selected_index<0 or session.closed or not trial_result.is_empty(): return false
+	if not cards[selected_index].can_turn or int(cards[selected_index].remaining)<1: return false
+	# Only prepare a card already selected AFTER a successful campaign commit.
+	# The session lock still rejects cuts, undo and paid helpers for 650 ms.
+	if session.busy:
+		return session.mode=="campaign" and not presentation.is_empty() and not presentation.get("lost",false)
+	return true
+
 func rotate() -> void:
-	if session.busy or selected_index<0: return
-	router.cancel()
+	if not input_enabled or router.pointer!=-1 or not _can_turn(): return
 	cancel_hint()
 	var recipe: Dictionary=cards[selected_index].recipe
 	var allowed: Array=recipe.rotations
@@ -221,8 +262,12 @@ func rotate() -> void:
 	for i in range(allowed.size()):
 		if int(allowed[i])==int(rotations[str(recipe.id)]): current=i
 	rotations[str(recipe.id)]=int(allowed[(current+1)%allowed.size()])
+	if turn_press_us>0 and turn_release_us>=turn_press_us:
+		cards[selected_index].timing=[turn_press_us,turn_release_us,Time.get_ticks_usec()]
+		turn_press_us=0
 	board_view.clear_preview()
 	_refresh_cards()
+	_set_status()
 
 func _preview(anchor: Vector2i, show: bool) -> void:
 	if selected_index<0 or session.busy or not show:
@@ -331,7 +376,7 @@ func end_trial(again: bool=false) -> void:
 	trial_result={}
 	if not again:
 		trial_offer={}
-		trial_button.caption=locale.text("trial")
+		trial_button.caption=_trial_caption()
 		trial_button.caption_label.text=trial_button.caption
 	for b in [rotate_button,trial_button,undo_button]: b.show()
 	refresh()
@@ -346,7 +391,7 @@ func commit_trial() -> void:
 	_request(Vector2i(m.x,m.y))
 
 func _undo() -> void:
-	if trial_active(): return
+	if not input_enabled or session.busy or trial_active(): return
 	cancel_hint()
 	if session.undo():
 		router.cancel()
@@ -371,6 +416,8 @@ func animate_cut(before: Dictionary, after: Dictionary, recipe_id: String, ancho
 	var now=session.now_ms()
 	var elapsed=clampi(FactorySession.ACTION_LOCK_MS-(session.lock_until_ms-now),0,FactorySession.ACTION_LOCK_MS)
 	presentation={"after":after,"trace":trace,"start":now-elapsed,"stage":-1}
+	presentation.lost=bool(stuck_query.call()) if stuck_query.is_valid() else FactoryRules.is_stuck(after,session.level)
+	rotate_button.disabled=not _can_turn()
 	board_view.board=before.board
 	board_view.pins=before.get("pins",[])
 	board_view.press_cells=cells
@@ -382,18 +429,26 @@ func animate_cut(before: Dictionary, after: Dictionary, recipe_id: String, ancho
 	flight.position=board_view.position+Vector2(anchor)*step
 	flight.visible=false
 	flight.draw.connect(func():
-		for c in cells: FactoryPalette.block(flight,Rect2(Vector2(c[0],c[1])*step+Vector2(4,4),Vector2.ONE*(step-8)),int(c[2])))
+		for c in cells:
+			var tile=Rect2(Vector2(c[0],c[1])*step+Vector2(4,4),Vector2.ONE*(step-8))
+			flight.draw_style_box(FactoryPalette.box(Color.WHITE,12,FactoryPalette.INK,2),tile.grow(4))
+			FactoryPalette.block(flight,tile,int(c[2])))
 	add_child(flight)
 	var target=product_view.position+product_view.slot_position(str(after.produced.back()))
 	var slot=product_view.get_slot(str(after.produced.back()))
 	var target_scale=float(slot.get("cell_size",product_data.get("cell_size",14)))*product_view.display_scale/step
 	var angle=wrapf(float(int(slot.get("rotation",0))-rotation),-2,2)*PI/2
 	var minimum=Vector2(INF,INF)
+	var center=Vector2.ZERO
 	for cell in cells:
+		center+=(Vector2(cell[0],cell[1])+Vector2.ONE*.5)*step
 		for corner in [Vector2.ZERO,Vector2(step,0),Vector2(0,step),Vector2(step,step)]:
 			minimum=minimum.min((Vector2(cell[0],cell[1])*step+corner).rotated(angle))
-	presentation.origin=flight.position
-	presentation.target=target-minimum*target_scale
+	center/=float(cells.size())
+	presentation.pivot=center
+	presentation.origin=flight.position+center
+	presentation.target=target+(center.rotated(angle)-minimum)*target_scale
+	presentation.slot_id=str(after.produced.back())
 	presentation.target_scale=target_scale
 	presentation.angle=angle
 	set_process(true)
@@ -420,15 +475,22 @@ func _process(_delta: float) -> void:
 	board_view.exposed=presentation.trace.exposed if stage==2 and not FactoryPalette.low_effects else []
 	board_view.fall_progress=1.0 if FactoryPalette.reduced_motion else clampf((elapsed-160)/230.0,0,1)
 	if stage>=3: board_view.board=presentation.after.board
-	flight.visible=stage==3 and not FactoryPalette.reduced_motion
-	if stage==3:
-		var v=clampf((elapsed-390)/260.0,0,1)
-		flight.position=presentation.origin.lerp(presentation.target,1-pow(1-v,2))
-		flight.scale=Vector2.ONE*lerpf(1,float(presentation.target_scale),v)
+	# Separation at 160 ms used to hide the piece until the fall ended at
+	# 390 ms. Carry the actual cut continuously, rotating around its centre.
+	var carrying=stage==2 or stage==3
+	flight.visible=carrying and not FactoryPalette.reduced_motion
+	if carrying and changed:
+		product_view.landing_slot=presentation.slot_id
+		if FactoryPalette.reduced_motion: product_view.produced=presentation.after.produced
+		product_view.queue_redraw()
+	if flight.visible:
+		var v=smoothstep(0.0,1.0,clampf((elapsed-160)/440.0,0.0,1.0))
+		var scale_factor=lerpf(1.0,float(presentation.target_scale),v)
+		flight.scale=Vector2.ONE*scale_factor
 		flight.rotation=float(presentation.angle)*v
-		if FactoryPalette.reduced_motion and changed:
-			product_view.produced=presentation.after.produced
-			product_view.queue_redraw()
+		var center: Vector2=presentation.origin.lerp(presentation.target,v)
+		var pivot: Vector2=presentation.pivot
+		flight.position=center-pivot.rotated(flight.rotation)*scale_factor
 	# During flight the board is static; reduced motion changes only on stages.
 	if changed or (not FactoryPalette.reduced_motion and stage in [0,2]): board_view.queue_redraw()
 	if stage==4: finish_presentation(true)
@@ -438,6 +500,7 @@ func finish_presentation(completed: bool=false) -> void:
 		if completed: _advance_presentation(CUT_CUES.size())
 		board_view.board=presentation.after.board
 		product_view.produced=presentation.after.produced
+		product_view.landing_slot=""
 		product_view.queue_redraw()
 		board_view.show_press=false
 		board_view.pastel=false
@@ -462,6 +525,7 @@ func request_hint() -> void:
 		if not paid.is_empty():
 			_hint_result({"status":"SOLVED","path":[paid]},session.revision,FactorySolver.state_key(session.state,session.level))
 			return
+	free_hint_intent=app!=null and session.mode=="campaign" and TrackPilot.remaining(app.profile,"hint")>0
 	hint_search.request(session.state,session.level,session.revision)
 	_set_status()
 
@@ -487,6 +551,7 @@ func _hint_result(result: Dictionary, revision: int, state_key: String) -> void:
 			if result.path.is_empty(): return
 			router.cancel()
 			if hint_delivery.is_valid():
+				if free_hint_intent: result.free_only=true
 				var delivered: Dictionary=hint_delivery.call(result,revision,state_key)
 				if not delivered.ok: return
 				hinted_move=delivered.event.get("move",{})

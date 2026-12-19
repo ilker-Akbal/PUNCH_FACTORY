@@ -4,6 +4,7 @@
 #import "godot_storekit2-Swift.h"
 static NSString *ns(const String &s) { return [NSString stringWithUTF8String:s.utf8().get_data()]; }
 void PunchFactoryMobile::_bind_methods() {
+    ClassDB::bind_method(D_METHOD("action","json"),&PunchFactoryMobile::action);
     ClassDB::bind_method(D_METHOD("start","configuration"),&PunchFactoryMobile::start);
     ClassDB::bind_method(D_METHOD("reconcile"),&PunchFactoryMobile::reconcile);
     ClassDB::bind_method(D_METHOD("restore"),&PunchFactoryMobile::restore);
@@ -26,6 +27,7 @@ PunchFactoryMobile::~PunchFactoryMobile() { PunchFactoryProxy *p=proxy;dispatch_
 void PunchFactoryMobile::start(String config) { NSString *v=ns(config);PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p start:v];}); }
 void PunchFactoryMobile::finish(String id) { NSString *v=ns(id);PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p finish:v];}); }
 void PunchFactoryMobile::show_rewarded(String id) { NSString *v=ns(id);PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p showRewarded:v];}); }
+void PunchFactoryMobile::action(String json) { NSString *v=ns(json); PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p action:v];}); }
 void PunchFactoryMobile::reconcile() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p reconcile];}); }
 void PunchFactoryMobile::restore() { PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p restore];}); }
 void PunchFactoryMobile::purchase(String sku) { NSString *v=ns(sku); PunchFactoryProxy *p=proxy;dispatch_async(dispatch_get_main_queue(),^{[p purchase:v];}); }

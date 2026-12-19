@@ -1,11 +1,43 @@
 import Foundation
 import UIKit
 import StoreKit
+import AuthenticationServices
+import CryptoKit
+import Security
+import FirebaseCore
+import FirebaseAuth
+import GoogleSignIn
 @preconcurrency import GoogleMobileAds
 @preconcurrency import UserMessagingPlatform
 
 /// Source integration for Xcode 26 / iOS 26 SDK. Requires a real macOS build and sandbox validation.
-@MainActor @objc(PunchFactoryProxy) final class PunchFactoryProxy: NSObject, FullScreenContentDelegate {
+@MainActor @objc(PunchFactoryProxy) final class PunchFactoryProxy: NSObject, FullScreenContentDelegate, BannerViewDelegate, ASAuthorizationControllerDelegate, ASAuthorizationControllerPresentationContextProviding {
+    private var account: UUID?
+    private var banner: BannerView?
+    private var bannerGeneration = 0
+    private var units = [String:String]()
+    private var interstitial: InterstitialAd?
+    private var allowed = false
+    private var revision = 0
+    private var nonce: String?
+    private var epoch = 0
+    private var authMode = ""
+    private var authAttempt = UUID()
+    #if targetEnvironment(simulator)
+    private var probe = ["consent":0, "adRequest":0, "adsStart":0, "authStart":0]
+    #endif
+    private var authController: ASAuthorizationController?
+    private var observer: NSObjectProtocol?
+    private func adRequest() -> Request {
+        #if targetEnvironment(simulator)
+        probe["adRequest", default:0] += 1
+        #endif
+        let req = Request()
+        let extras = Extras()
+        extras.additionalParameters = ["npa": "1"]
+        req.register(extras)
+        return req
+    }
     private var productID = ""
     @objc var callback: ((String) -> Void)?
     private var packIDs: Set<String> = []
@@ -45,18 +77,27 @@ import StoreKit
             for await result in Transaction.updates { await self?.accept(result) }
         }
         reconcile()
-        guard !adUnit.isEmpty else { return }
+    }
+
+    private func updateConsent() {
+        guard !adUnit.isEmpty, !units.isEmpty else { return }
+        allowed = false
         let parameters = RequestParameters()
-        parameters.isTaggedForUnderAgeOfConsent = (config["under_age"] as? Int) == 1
+
         MobileAds.shared.requestConfiguration.maxAdContentRating = .general
+        MobileAds.shared.requestConfiguration.ageRestrictedTreatment = .unspecified
+        MobileAds.shared.requestConfiguration.publisherPrivacyPersonalizationState = .disabled
         // No ATT request, no IDFA permission requirement, no tracking-for-reward gate.
+        #if targetEnvironment(simulator)
+        probe["consent", default:0] += 1
+        #endif
         ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { [weak self] error in
             Task { @MainActor in
                 guard let self else { return }
                 if error == nil {
                     self.event("overlay", "open")
                     do { try await ConsentForm.loadAndPresentIfRequired(from: self.presenter) }
-                    catch { self.event("consent", "error") }
+                    catch { self.event("overlay","closed"); self.consentResult(true); return }
                     self.event("overlay", "closed")
                 }
                 self.consentResult(error != nil)
@@ -64,11 +105,14 @@ import StoreKit
         }
     }
     private func consentResult(_ failed: Bool) {
-        let allowed = ConsentInformation.shared.canRequestAds
+        allowed = !failed && !units.isEmpty && ConsentInformation.shared.canRequestAds
         event("consent", failed ? "error" : "ready", ["can_request_ads": allowed,
             "privacy_required": ConsentInformation.shared.privacyOptionsRequirementStatus == .required])
         if allowed && !adsInitialized {
             adsInitialized = true
+            #if targetEnvironment(simulator)
+            probe["adsStart", default:0] += 1
+            #endif
             MobileAds.shared.start { [weak self] _ in
                 Task { @MainActor [weak self] in self?.event("ads", "initialized") }
             }
@@ -128,7 +172,8 @@ import StoreKit
         }
         Task {
             do {
-                switch try await product.purchase() {
+                let options: Set<Product.PurchaseOption> = account.map { [.appAccountToken($0)] } ?? []
+                switch try await product.purchase(options: options) {
                 case .success(let result): await accept(result, requested: sku)
                 case .pending: event("purchase", "pending", context)
                 case .userCancelled: event("purchase", "cancelled", context)
@@ -157,7 +202,7 @@ import StoreKit
             }
             let id = String(transaction.id)
             transactions[id] = transaction
-            let receipt: [String: Any] = ["platform": "ios", "id": id, "product": sku,
+            let receipt: [String: Any] = ["platform": "ios", "id": id, "product": sku, "account": transaction.appAccountToken?.uuidString.lowercased() ?? "",
                 "bundle": expectedBundle, "proof": result.jwsRepresentation,
                 "kind": pack ? "consumable" : "legacy", "quantity": transaction.purchasedQuantity,
                 "revoked": transaction.revocationDate != nil]
@@ -170,20 +215,23 @@ import StoreKit
     }
     @objc func loadRewarded() {
         guard !loading, !showing, rewarded == nil else { return }
-        guard adsInitialized, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
+        guard allowed, adsInitialized, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
         loading = true
         Task {
             defer { loading = false }
             do {
-                rewarded = try await RewardedAd.load(with: adUnit, request: Request())
+                rewarded = try await RewardedAd.load(with: adUnit, request: adRequest())
                 rewarded?.fullScreenContentDelegate = self
                 event("ad", "ready")
             } catch { event("ad", "unavailable") }
         }
     }
     @objc func showRewarded(_ id: String) {
-        guard !showing, let ad = rewarded, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
+        guard allowed, !showing, let ad = rewarded, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
         operation = id; showing = true; rewarded = nil
+        let options = ServerSideVerificationOptions()
+        options.customRewardString = id
+        ad.serverSideVerificationOptions = options
         ad.present(from: presenter) { [weak self] in
             Task { @MainActor [weak self] in self?.event("ad", "earned", ["id": id]) }
         }
@@ -191,5 +239,187 @@ import StoreKit
     func adWillPresentFullScreenContent(_ ad: FullScreenPresentingAd) { event("ad", "open", ["id": operation]) }
     func adDidDismissFullScreenContent(_ ad: FullScreenPresentingAd) { showing = false; event("ad", "closed", ["id": operation]) }
     func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) { showing = false; event("ad", "unavailable", ["id": operation]) }
-    @objc func shutdown() { updates?.cancel(); updates = nil; callback = nil }
+    private func hideBanner() {
+        banner?.delegate = nil
+        banner?.removeFromSuperview()
+        banner = nil
+    }
+    func bannerView(_ bannerView: BannerView, didFailToReceiveAdWithError error: Error) {
+        if bannerView === banner {
+            hideBanner()
+            event("banner","failed",["generation":bannerGeneration])
+        }
+    }
+    func bannerViewDidReceiveAd(_ bannerView: BannerView) {
+        if bannerView === banner { event("banner","ready",["generation":bannerGeneration]) }
+    }
+    @objc func action(_ input: String) {
+        guard let cmd = try? JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String:Any],
+              let kind = cmd["action"] as? String, let d = cmd["data"] as? [String:Any] else {return}
+        #if targetEnvironment(simulator)
+        if kind == "privacy_probe" {
+            event("privacy_probe","snapshot",["calls":probe, "step":d["step"] as? String ?? ""])
+            return
+        }
+        #endif
+        switch kind {
+        case "auth":
+            #if targetEnvironment(simulator)
+            probe["authStart", default:0] += 1
+            #endif
+            authAttempt = UUID()
+            epoch = cmd["epoch"] as? Int ?? -1
+            beginAuth(d)
+        case "logout":
+            authAttempt = UUID()
+            epoch = -1
+            authMode = ""
+            revision += 1
+            account = nil
+            nonce = nil
+            let previous = authController
+            authController = nil
+            previous?.cancel()
+            if FirebaseApp.app() != nil { try? Auth.auth().signOut(); GIDSignIn.sharedInstance.signOut() }
+        case "owner": account = UUID(uuidString: d["id"] as? String ?? "")
+        case "consent":
+            guard let items = d as? [String:String], let app = items["app_id"], app == Bundle.main.object(forInfoDictionaryKey:"GADApplicationIdentifier") as? String,
+                  Bundle.main.bundleIdentifier == expectedBundle, items["rewarded"] == adUnit else {return}
+            units = items
+            updateConsent()
+        case "pause_ads":
+            allowed=false; revision += 1; hideBanner(); interstitial=nil; rewarded=nil
+        case "stop_ads":
+            allowed = false; revision += 1; units.removeAll(); hideBanner(); interstitial = nil; rewarded = nil
+        case "hide": hideBanner()
+        case "cancel": revision += 1
+        case "banner":
+            hideBanner()
+            guard allowed, adsInitialized, let root = presenter, let view = root.view, let unit = units["banner"] else {return}
+            bannerGeneration = d["generation"] as? Int ?? 0
+            let size = currentOrientationAnchoredAdaptiveBanner(width: view.safeAreaLayoutGuide.layoutFrame.width)
+            guard size.size.height * view.contentScaleFactor <= CGFloat(d["max_px"] as? Int ?? 0) else {
+                event("banner","failed",["generation":bannerGeneration]);return
+            }
+            let banner = BannerView(adSize:size)
+            banner.translatesAutoresizingMaskIntoConstraints = false
+            banner.adUnitID = unit; banner.rootViewController = root; banner.delegate = self
+            view.addSubview(banner)
+            NSLayoutConstraint.activate([banner.bottomAnchor.constraint(equalTo:view.safeAreaLayoutGuide.bottomAnchor),banner.centerXAnchor.constraint(equalTo:view.safeAreaLayoutGuide.centerXAnchor)])
+            self.banner = banner
+            banner.load(adRequest())
+        case "prepare":
+            guard allowed, adsInitialized, let unit = units["interstitial"] else { event("interstitial","failed"); return }
+            Task {
+                do {
+                    let ad = try await InterstitialAd.load(with:unit,request:adRequest())
+                    guard allowed else {return}
+                    interstitial = ad
+                    event("interstitial","ready")
+                } catch { event("interstitial","failed") }
+            }
+        case "show":
+            guard let id = d["id"] as? String, let slot = d["slot"] as? String else {return}
+            guard allowed, !showing, ConsentInformation.shared.canRequestAds else { event("ad","unavailable",["id":id]);return }
+            operation = id
+            if slot=="interstitial" {
+                guard let ad=interstitial else { event("ad","unavailable",["id":id]);return }
+                interstitial=nil;showing=true;ad.fullScreenContentDelegate=self
+                ad.present(from:presenter)
+            } else {
+                let current=revision
+                Task {
+                    do {
+                        let ad = try await RewardedAd.load(with:units[slot] ?? adUnit,request:adRequest())
+                        guard current==revision, allowed, UIApplication.shared.applicationState == .active else { event("ad","unavailable",["id":id]);return }
+                        rewarded=ad;ad.fullScreenContentDelegate=self
+                        showRewarded(id)
+                    } catch { event("ad","unavailable",["id":id]) }
+                }
+            }
+        default: break
+        }
+    }
+
+    private func beginAuth(_ d:[String:Any]) {
+        guard let provider=d["provider"] as? String, let mode=d["operation"] as? String,
+              ["login","link","reauth","delete"].contains(mode),
+              let file=Bundle.main.path(forResource:"GoogleService-Info",ofType:"plist"),
+              let options=FirebaseOptions(contentsOfFile:file),options.projectID=="punch-factory",
+              options.bundleID==Bundle.main.bundleIdentifier,let root=presenter else { failAuth();return }
+        if FirebaseApp.app()==nil { FirebaseApp.configure(options:options) }
+        authMode=mode
+        if provider=="apple" {
+            var bytes=[UInt8](repeating:0,count:32)
+            guard SecRandomCopyBytes(kSecRandomDefault,32,&bytes)==errSecSuccess else { failAuth();return }
+            let random=Data(bytes).base64EncodedString()
+            nonce=random
+            let req=ASAuthorizationAppleIDProvider().createRequest()
+            req.nonce=SHA256.hash(data:Data(random.utf8)).map { String(format:"%02x",$0) }.joined()
+            let controller=ASAuthorizationController(authorizationRequests:[req])
+            controller.delegate=self;controller.presentationContextProvider=self
+            authController=controller
+            controller.performRequests()
+        } else if let id=options.clientID {
+            GIDSignIn.sharedInstance.configuration=GIDConfiguration(clientID:id)
+            if observer==nil {
+                observer=NotificationCenter.default.addObserver(forName:Notification.Name("PFGoogleCallback"),object:nil,queue:.main) { note in
+                    guard let url=note.object as? URL else {return}
+                    Task { @MainActor in _ = GIDSignIn.sharedInstance.handle(url) }
+                }
+            }
+            let attempt = authAttempt
+            Task {
+                do {
+                    let res=try await GIDSignIn.sharedInstance.signIn(withPresenting:root)
+                    guard attempt == authAttempt else { return }
+                    guard let token=res.user.idToken?.tokenString else {failAuth();return}
+                    await finishAuth(GoogleAuthProvider.credential(withIDToken:token,accessToken:res.user.accessToken.tokenString),code:"",attempt:attempt)
+                } catch { if attempt == authAttempt { failAuth() } }
+            }
+        } else {failAuth()}
+    }
+    func presentationAnchor(for controller:ASAuthorizationController)->ASPresentationAnchor {
+        presenter?.view.window ?? UIWindow()
+    }
+    func authorizationController(controller:ASAuthorizationController,didCompleteWithError error:Error){
+        guard controller === authController else { return }
+        authController=nil
+        failAuth()
+    }
+    func authorizationController(controller:ASAuthorizationController,didCompleteWithAuthorization auth:ASAuthorization){
+        guard controller === authController else { return }
+        authController=nil
+        let attempt=authAttempt
+        guard let cred=auth.credential as? ASAuthorizationAppleIDCredential,let bytes=cred.identityToken,
+              let idToken=String(data:bytes,encoding:.utf8),let secret=nonce else {failAuth();return}
+        nonce=nil
+        let code=String(data:cred.authorizationCode ?? Data(),encoding:.utf8) ?? ""
+        if authMode == "delete" && code.isEmpty { failAuth(); return }
+        Task {await finishAuth(OAuthProvider.appleCredential(withIDToken:idToken,rawNonce:secret,fullName:nil),
+                               code:authMode == "delete" ? code : "",attempt:attempt)}
+    }
+    private func failAuth(){nonce=nil;event("auth","failed",["epoch":epoch])}
+    private func finishAuth(_ credential:AuthCredential,code:String,attempt:UUID) async {
+        guard authAttempt == attempt else { return }
+        let oldUID = Auth.auth().currentUser?.uid
+        let currentMode = authMode
+        do {
+            let result:AuthDataResult
+            if authMode=="login" { result=try await Auth.auth().signIn(with:credential) }
+            else if let user=Auth.auth().currentUser {
+                if authMode=="link" { result=try await user.link(with:credential) }
+                else {result=try await user.reauthenticate(with:credential)}
+            } else { failAuth();return }
+            guard authAttempt == attempt else { return }
+            guard currentMode == "login" || result.user.uid == oldUID else {failAuth();return}
+            let token=try await result.user.getIDToken(forcingRefresh:true)
+            guard authAttempt == attempt else { return }
+            event("auth","ok",["token":token,"code":code,"epoch":epoch])
+        } catch { if authAttempt == attempt {failAuth()} }
+    }
+    @objc func shutdown() {
+        hideBanner();updates?.cancel();updates=nil;callback=nil
+        if let observer {NotificationCenter.default.removeObserver(observer)}
+    }
 }

@@ -1,16 +1,22 @@
 {
   "status": "DRAFT_REQUIRES_PUBLISHER_CONFIRMATION_NOT_SUBMITTED",
-  "reviewed_date": "2026-12-13",
+  "reviewed_date": "2026-12-19",
   "sdk": {
     "android": {
       "Google Play Billing": "9.2.1",
       "Google Mobile Ads Legacy": "25.5.0",
-      "UMP": "4.0.0"
+      "UMP": "4.0.0",
+      "Firebase Auth": "24.0.1",
+      "Credential Manager": "1.5.0",
+      "Google ID": "1.1.1"
     },
     "ios": {
       "StoreKit": "StoreKit 2 / iOS16+",
       "GoogleMobileAds": "13.13.0",
-      "UMP": "3.1.0"
+      "UMP": "3.1.0",
+      "Firebase Auth": "13.3.0",
+      "Google Sign-In": "10.1.0",
+      "validation": "Source pins only, verify Xcode build and merged manifests"
     }
   },
   "sources": [
@@ -18,18 +24,25 @@
     "https://developers.google.com/admob/ios/privacy/data-disclosure",
     "https://developer.android.com/google/play/billing/security",
     "https://developers.google.com/admob/android/privacy",
-    "https://developers.google.com/admob/ios/privacy"
+    "https://developers.google.com/admob/ios/privacy",
+    "https://developers.google.com/admob/android/targeting",
+    "https://developers.google.com/admob/ios/targeting",
+    "https://developers.google.com/admob/android/ssv",
+    "https://developer.apple.com/documentation/signinwithapplerestapi/revoke-tokens",
+    "https://developer.apple.com/support/age-assurance/"
   ],
   "app_services": {
-    "account": false,
-    "cloud_save": false,
+    "account": "Bridges present, remote login disabled",
+    "cloud_save": "Local integration only, no hosted service",
     "separate_analytics": false,
     "crashlytics": false,
     "mediation": false,
-    "forced_ads": false,
-    "interstitial_ads": false,
-    "rewarded_ads": true,
-    "iap_non_consumable": true
+    "forced_ads": "One test interstitial on Continue after four new campaign wins, eligible adults only, 120s common limit. Skip on failure. No lost-level ads.",
+    "interstitial_ads": "official samples only",
+    "rewarded_ads": "4 store options and daily option, disabled without trusted quota and SSV",
+    "iap_non_consumable": "Restore existing entitlement only",
+    "banner": "Home, levels and collection only",
+    "iap_consumables": 6
   },
   "google_play_proposed": {
     "contains_ads": true,
@@ -75,9 +88,9 @@
         "source": "AD_ID / app set ID / applicable Google identifiers"
       }
     ],
-    "purchase_data": "Payment handled by Play; receipt, token and entitlement stored locally by game. No game backend. Confirm store-service form exemptions against final account configuration.",
-    "optional_collection": "Rewarded placement is optional; SDK consent/startup requests may still process network/diagnostic data. Do not declare all network data optional merely because viewing an ad is optional.",
-    "account_deletion": "No developer game account. Device storage controls delete local profile; Google/Apple service/account data follows provider tools."
+    "purchase_data": "Play purchase proof for store settlement. Online verification disabled without credentials. Assess tokens and transaction hashes before enabling.",
+    "optional_collection": "No online login, analytics, crash reporting or marketing in local test. Reassess user ID, provider identifier, payment and cloud history with live deployments.",
+    "account_deletion": "https://ilker-akbal.github.io/punch-factory/tr/delete-account/"
   },
   "apple_proposed": {
     "data_categories": [
@@ -95,54 +108,61 @@
       "App Functionality / fraud prevention"
     ],
     "linked_to_user": "Confirm actual SDK privacy report and final AdMob settings; do not mark all unlinked automatically",
-    "tracking": "No ATT request implemented; no IDFA authorization gate. Confirm ads configuration and SDK merged privacy report before choosing Apple's Tracking answer.",
-    "purchase_history": "StoreKit purchase verification and local entitlement only; no developer server",
+    "tracking": "No tracking, IDFA request or ATT gate intended. Block any tracking data path until store and SDK review.",
+    "purchase_history": "StoreKit 2 and local receipts, account-tagged proof cannot be delivered to guest. No hosted account. Verify with sandbox and aggregated privacy manifest.",
     "privacy_manifest": "The native bridge declares no additional data collection. Review the aggregate of Godot and embedded SDK manifests in the signed Xcode archive before submission.",
-    "sdk_documentation_limit": "The Google Mobile Ads 13.13.0 arm64 privacy manifest lists device ID, advertising data, coarse location, interactions, crash, performance and other diagnostic data. UMP 3.1.0 lists coarse location, performance and interactions. Confirm actual production settings and disclosures before submission."
+    "sdk_documentation_limit": "The Google Mobile Ads 13.13.0 arm64 privacy manifest lists device ID, advertising data, coarse location, interactions, crash, performance and other diagnostic data. UMP 3.1.0 lists coarse location, performance and interactions. Confirm actual production settings and disclosures before submission.",
+    "account_deletion": "https://ilker-akbal.github.io/punch-factory/tr/delete-account/"
   },
   "age_and_content": {
-    "proposed_content": "Abstract toy assembly puzzles; no violence, gambling, user-generated content, chat or location gameplay",
-    "contains_rewarded_ads_and_iap": true,
-    "target_audience": "UNCONFIRMED_BY_PUBLISHER",
-    "child_directed_configuration": "UNCONFIRMED; production build gate blocks until configured",
-    "ad_content_rating": "G requested from SDK; this is not a store age-rating determination",
-    "store_questionnaires": "Not submitted; Google Play and current Apple age-rating questions require publisher answers",
-    "audience_recommendation": {
-      "proposed": "13+ general audience, subject to publisher decision and applicable store questionnaires",
-      "basis": "Abstract puzzles contain no violence, chat, gambling or user-generated content. Optional advertising and purchases need audience-specific configuration and disclosure. This recommendation is not an official rating or a confirmed exclusion of children.",
-      "publisher_approved": false,
-      "applied_to_production": false
-    }
+    "eligible": "Adult only for external links, account and ad SDK. No date of birth. Under-13, teen and unknown play offline. Region rules not released.",
+    "pending": "Age questionnaire, mixed audience, parental checks, store age APIs, Families SDK eligibility and Apple Kids classification require owner review."
   },
   "local_entitlement_limits": {
     "android": "RSA signature + package/product/token/quantity/state checks before grant. Public licensing key absent in this candidate, so purchases are disabled. No server exists; copied/tampered client profiles and authoritative refund/revocation on Android are not solved. Successful empty inventory and network errors do not revoke cached rights.",
     "ios": "StoreKit 2 verifies the transaction and AppTransaction bundle. A durable save precedes finish. Verified revocation clears only premium appearance. Purchase, restore and revocation require Apple sandbox testing.",
-    "ad": "An earned SDK callback commits+50 and date ledger atomically. Save failures retry in the same process. A process crash between SDK earned callback and successful persistence may lose the bonus; a REQUESTED checkpoint is not proof of watching. No ad SSV backend or anti-clock-tamper guarantee.",
+    "ad": "No ad credit from a client event. Server verification pending, no hosted reward. Local server tests use synthetic proof only.",
     "save_integrity": "Local SHA256 detects corruption, not malicious editing by a device owner."
   },
   "missing_publication_inputs": [
-    "legal publisher identity and confirmed target age audience",
-    "verified support email and hosted privacy/support URLs",
-    "production AdMob app/rewarded IDs and configured UMP messages",
-    "registered non-consumable product and store-localized price",
-    "Play licensing public key and Play test accounts/track",
-    "authoritative Android receipt/refund backend if required for release assurance",
-    "project production upload signing/Play App Signing setup",
-    "iOS distribution identity, matched App Store profile, App Store Connect team API access, sandbox testers and final screenshot selection"
+    "Confirm support inbox and retention with owner, update published pages after approval",
+    "No authenticated account/wallet endpoint, SSV registration, production consent messages or live inventory enabled",
+    "Verify Play App Signing, licensing and delivery access, Apple OAuth and revocation, Apple sandbox, iOS manifests and actual device data flows",
+    "Confirm export compliance for TLS/provider SDKs, rights and licenses, app countries, age, App Privacy, in-app purchases, publication mode and sign-in requirements"
   ],
-  "missing_inputs_confirmed_by_user": "2026-12-12: no verified store configuration, support email, published privacy URL or target audience. Do not reuse other projects.",
   "actual_android_permissions": [
     "android.permission.INTERNET",
     "android.permission.VIBRATE",
-    "com.android.vending.BILLING",
     "android.permission.ACCESS_NETWORK_STATE",
-    "com.google.android.gms.permission.AD_ID",
-    "android.permission.ACCESS_ADSERVICES_AD_ID",
-    "android.permission.ACCESS_ADSERVICES_ATTRIBUTION",
-    "android.permission.ACCESS_ADSERVICES_TOPICS",
+    "com.android.vending.BILLING",
+    "com.google.android.providers.gsf.permission.READ_GSERVICES",
+    "android.permission.USE_BIOMETRIC",
+    "android.permission.USE_FINGERPRINT",
     "android.permission.WAKE_LOCK",
     "android.permission.FOREGROUND_SERVICE",
-    "com.ilkerakbal.punchfactory.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
+    "com.ilkerakbal.punchfactory.lab52.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
   ],
-  "actual_android_package_sha256": "a8956886f42b53aeca8a2580415a31dbfc15be7fb0c8ebf955dda25f874bf04c"
+  "actual_android_package_sha256": "fb7fd3a5413c2c9e5cf1f57cf04804faab3c4be8b58faf8d11ccfd64b401b015",
+  "scope": "Local isolated Android preview, release declarations withheld",
+  "android_review": [
+    "Inspect final Play delivery signature, SDK eligibility, country-specific age signals, network and TLS before declaration.",
+    "No AD_ID, AdServices identifiers, coarse or precise location permission and no FirebaseInitProvider or MobileAdsInitProvider in the verified package. Biometric permissions are merged dependencies, no app biometric database.",
+    "Child, teen and declined paths skip consent and social SDK entry. Native store reconciliation remains independent."
+  ],
+  "web": {
+    "tr": {
+      "marketing": "https://ilker-akbal.github.io/punch-factory/tr/",
+      "support": "https://ilker-akbal.github.io/punch-factory/tr/support/",
+      "privacy": "https://ilker-akbal.github.io/punch-factory/tr/privacy/",
+      "delete_account": "https://ilker-akbal.github.io/punch-factory/tr/delete-account/",
+      "report_ad": "https://ilker-akbal.github.io/punch-factory/tr/report-ad/"
+    },
+    "en": {
+      "marketing": "https://ilker-akbal.github.io/punch-factory/en/",
+      "support": "https://ilker-akbal.github.io/punch-factory/en/support/",
+      "privacy": "https://ilker-akbal.github.io/punch-factory/en/privacy/",
+      "delete_account": "https://ilker-akbal.github.io/punch-factory/en/delete-account/",
+      "report_ad": "https://ilker-akbal.github.io/punch-factory/en/report-ad/"
+    }
+  }
 }

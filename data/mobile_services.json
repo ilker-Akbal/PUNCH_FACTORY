@@ -1,14 +1,36 @@
 {
   "environment": "official_test_ads",
   "android_package": "com.ilkerakbal.punchfactory",
-  "ios_bundle": "",
+  "ios_bundle": "com.ilkerakbal.punchfactory",
   "ios_rewarded_unit": "ca-app-pub-3940256099942544/1712485313",
   "play_public_key": "",
   "android_admob_app_id": "ca-app-pub-3940256099942544~3347511713",
   "rewarded_unit": "ca-app-pub-3940256099942544/5224354917",
   "child_directed": -1,
   "under_age": -1,
-  "support_email": "",
+  "support_email": "akbalgames.support@gmail.com",
   "privacy_url": "",
-  "target_audience": "UNCONFIRMED"
+  "target_audience": "UNCONFIRMED",
+  "ad_slots": {
+    "environment": "official_test_ads",
+    "live_traffic": false,
+    "ios": {
+      "app_id": "ca-app-pub-3940256099942544~1458002511",
+      "banner": "ca-app-pub-3940256099942544/2435281174",
+      "interstitial": "ca-app-pub-3940256099942544/4411468910",
+      "rewarded": "ca-app-pub-3940256099942544/1712485313"
+    },
+    "android": {
+      "app_id": "ca-app-pub-3940256099942544~3347511713",
+      "banner": "ca-app-pub-3940256099942544/9214589741",
+      "interstitial": "ca-app-pub-3940256099942544/1033173712",
+      "rewarded": "ca-app-pub-3940256099942544/5224354917"
+    }
+  },
+  "markets": {},
+  "api": "",
+  "accounts": false,
+  "apple_oauth": false,
+  "live_traffic": false,
+  "tracking": false
 }

@@ -1,8 +1,7 @@
-PUNCH FACTORY draft support page
-Contact: [VERIFIED SUPPORT EMAIL]
+PUNCH FACTORY · Support · Local 5.2
 
-If a purchase is missing, connect to the same platform's store account and choose Shop > Restore purchases. Pending payments grant nothing until the store confirms them. Use Retry saving when a save error is shown. Store transactions are not finalized before verified ownership is saved.
+Go to Settings → Support to view help or copy akbalgames.support@gmail.com. Include your device type, game version and the affected level. Use Settings → Report an ad to review a report without tapping the ad.
 
-The Supporter Pack contains room looks only. Rooms unlock through normal game progress. Switching between regular and premium looks is free.
+If an existing purchase is missing, keep your save. Use the same store account and choose Settings → Restore purchases. This checks permanent entitlements and pending store transactions. Spent coins and diamonds are not reissued. Ask for secure verification if the problem persists. Never send passwords, card details, full receipts, identity documents or access tokens.
 
-Game progress is local; store restoration does not recover progress. Include the app version, operating system and error message in a support request. Do not send card details, passwords or complete purchase proofs.
+For data or account deletion, visit https://ilker-akbal.github.io/punch-factory/en/delete-account/. Ownership and scope must be verified. Opening a page or composing a draft does not submit a request. The preview creates no online account. To erase local test data, remove only the preview app's data. Local progress and entitlements may be lost.

@@ -7,6 +7,7 @@ class PunchFactoryMobile : public RefCounted {
     static void _bind_methods();
 public:
     void start(String config);
+    void action(String json);
     void reconcile();
     void restore();
     void purchase(String sku);

@@ -32,7 +32,19 @@ func _ready() -> void:
 		var tile=FactoryButton.create(grid,"",Rect2(0,0,116,100),func(): pass)
 		tile.activated.connect(func():
 			var id=int(tile.get_meta("level_id",0))
-			if id>=1 and id<=app.levels.size(): app.start_level(id))
+			if not is_inside_tree() or app.page.has_node("LockedInfo"):return
+			if id<1 or id>app.levels.size():return
+			if app.store.city and id>int(app.profile.unlocked):
+				if app.store.release_city:app.mobile.privacy.hide_banner()
+				var info=preload("res://scripts/ui/city_locked.gd").new()
+				info.app=app
+				info.item=app.levels[id-1]
+				info.name="LockedInfo"
+				info.owner_grid=self
+				hide()
+				app.page.add_child(info)
+				app.call_deferred("dump_layout")
+			else:app.start_level(id))
 		tiles.append(tile)
 	var gesture={"index":-1,"origin":Vector2.ZERO,"scroll":0,"dragged":false}
 	scroll.gui_input.connect(FactoryLayout._scroll_touch.bind(scroll,gesture))
@@ -60,10 +72,15 @@ func bind_visible() -> void:
 			tile.set_meta("level_id",id)
 			tile.position=Vector2((index%5)*130,(row+index/5)*ROW_HEIGHT)
 			tile.caption="%03d"%id+("✓" if app.profile.completed.has(id) else "")
-			if FactoryAssists.REWARD_IDS.has(id): tile.caption+="\n◇ +2"
+			if FactoryAssists.REWARD_IDS.has(id) and (not app.store.city or not app.profile.assists.campaign_ids.has(id)): tile.caption+="\n◇ +2"
 			tile.caption_label.text=tile.caption
 			tile.primary=id==int(app.profile.unlocked)
-			tile.disabled=id>int(app.profile.unlocked)
+			var locked=id>int(app.profile.unlocked)
+			tile.held=false
+			tile.touch_id=-1
+			tile.disabled=locked and not app.store.city
+			tile.accessibility_name=tile.caption+(" · "+("Locked, view rewards" if app.locale.language=="en" else "Kilitli, ödülü gör") if locked else "")
+			tile.set_meta("locked_detail",app.store.city and locked)
 			tile.queue_redraw()
 	var first=clampi(scroll.scroll_vertical/ROW_HEIGHT*5+1,1,app.levels.size())
 	var last=mini(app.levels.size(),first+ceili(scroll.size.y/ROW_HEIGHT)*5-1)

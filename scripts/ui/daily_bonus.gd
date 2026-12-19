@@ -10,6 +10,9 @@ func _ready() -> void:
 func refresh() -> void:
 	app.call_deferred("dump_layout")
 	for child in get_children(): remove_child(child);child.queue_free()
+	if app.mobile.privacy:
+		app.mobile.privacy.daily(self,day)
+		return
 	var rewarded=app.profile.commerce.ad_rewards.has("rewarded_daily_bonus:"+day)
 	FactoryPalette.label(self,app.t("ad_reward_saved" if rewarded else "ad_offer"),Rect2(0,0,632,82),26,FactoryPalette.INK,true)
 	FactoryPalette.label(self,app.t("ad_note"),Rect2(0,88,632,90),24,FactoryPalette.MUTED,true)

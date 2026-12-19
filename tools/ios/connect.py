@@ -3,16 +3,23 @@ import base64
 import json
 import re
 import time
+import datetime as dt
 from urllib.error import HTTPError
 from urllib.parse import urlencode
-from urllib.request import Request, urlopen
+from urllib.request import Request, HTTPRedirectHandler, build_opener
+
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, *args):
+        return None
+
+# The Authorization header must never follow a redirect.
+urlopen = build_opener(NoRedirect()).open
 
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 API = "https://api.appstoreconnect.apple.com/v1/"
-PREVIOUS = 3
-TARGET = 4
+PREVIOUS = 4
 
 
 def base64url(raw):
@@ -65,8 +72,14 @@ class Connect:
 
     def list(self, route, params):
         url = API + route + "?" + urlencode({"limit": 200, **params})
+        seen = set()
         while url:
+            if url in seen or url.partition('?')[0] != API + route:
+                raise ValueError('Invalid or repeated inventory page')
+            seen.add(url)
             page = self.get(url)
+            if not isinstance(page['data'], list):
+                raise ValueError('Invalid Apple collection')
             yield from page["data"]
             url = page.get("links", {}).get("next")
 
@@ -92,6 +105,10 @@ class Connect:
         if (attrs["version"] != str(number) or attrs["processingState"] != "VALID"
                 or attrs.get("expired") is not False):
             raise RuntimeError(f"Existing active VALID build {number} was not confirmed")
+        if attrs.get("expirationDate"):
+            expiry = dt.datetime.fromisoformat(attrs["expirationDate"].replace("Z","+00:00"))
+            if expiry <= dt.datetime.now(dt.timezone.utc):
+                raise RuntimeError("Prior build expired")
         return rows[0]["id"]
 
     def prior_release(self):
@@ -104,23 +121,45 @@ class Connect:
         uploads = list(self.list(self.app + "/buildUploads", {"filter[platform]":"IOS"}))
         return builds, uploads
 
-    def first_unused(self):
-        builds, uploads = self.inventory()
+    def store_version(self):
+        versions = list(self.list(self.app + '/appStoreVersions',
+                        {'filter[versionString]': self.config['version'], 'filter[platform]':'IOS'}))
+        if len(versions) != 1:
+            raise RuntimeError('Expected a single existing iOS version')
+        row = versions[0]['attributes']
+        if (row.get('platform'), row.get('versionString')) != ('IOS', self.config['version']):
+            raise RuntimeError('Unrelated store version')
+        return row['appStoreState']
+
+    @staticmethod
+    def candidate(builds, uploads):
         return next_number([row["attributes"]["version"] for row in builds] +
                            [row["attributes"]["cfBundleVersion"] for row in uploads])
+
+    def first_unused(self):
+        return self.candidate(*self.inventory())
 
     def inspect_target(self, save):
         # Only safe status fields leave this process, never Apple response bodies.
         builds, uploads = self.inventory()
         versions = [row["attributes"]["version"] for row in builds]
         numbers = [row["attributes"]["cfBundleVersion"] for row in uploads]
-        candidate = next_number(versions + numbers)
-        current = [r for r in builds if r["attributes"]["version"] == str(TARGET)]
-        hits = [r for r in uploads if r["attributes"]["cfBundleVersion"] == str(TARGET)]
-        states = []
-        for row in hits:
+        candidate = self.candidate(builds, uploads)
+        def upload_status(row):
             value = row["attributes"].get("state")
-            states.append(value.get("state") if isinstance(value, dict) else value)
+            return value.get("state") if isinstance(value, dict) else value
+        # Unknown or still pending transfers cannot authorize a new delivery.
+        pending = sum(upload_status(r) not in ("COMPLETE", "FAILED", "INVALID", "CANCELED")
+                      or (upload_status(r) == "COMPLETE" and r["attributes"]["cfBundleVersion"] not in versions)
+                      for r in uploads)
+        pending += sum(r["attributes"].get("processingState") not in ("VALID","FAILED","INVALID")
+                       for r in builds)
+        self.pending_transfers = pending
+        save(pending_transfers=pending)
+        target = getattr(self, "target", candidate)
+        current = [r for r in builds if r["attributes"]["version"] == str(target)]
+        hits = [r for r in uploads if r["attributes"]["cfBundleVersion"] == str(target)]
+        states = [upload_status(row) for row in hits]
         save(builds_checked=len(builds), uploads_checked=len(uploads), next_build=candidate,
              target_builds=len(current), target_uploads=len(hits), target_upload_states=states,
              target_processing=[r["attributes"]["processingState"] for r in current])
@@ -147,6 +186,8 @@ class Connect:
                 if state in ("INVALID", "FAILED"):
                     raise RuntimeError("Apple rejected the uploaded build")
                 if state == "VALID":
+                    if build["attributes"].get("expired") is not False:
+                        raise RuntimeError("Expired or unknown uploaded build")
                     beta = self.get(API + "builds/" + build["id"] + "/buildBetaDetail")["data"]["attributes"]
                     save(processing=state, internal=beta["internalBuildState"], external=beta["externalBuildState"])
                     return build["id"]

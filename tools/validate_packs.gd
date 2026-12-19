@@ -68,6 +68,14 @@ func run() -> void:
 	var shop=app.page.get_child(0)
 	var sku=C.BUNDLE+".coins_500"
 	var gems=C.BUNDLE+".diamonds_10"
+	event("store","ready",{"prices":{},"query":"returned"})
+	expect(app.mobile.prices.is_empty() and not app.mobile.can_buy(sku),"Empty first query cannot buy")
+	app.mobile.refresh_store()
+	expect(app.mobile.store_status=="loading" and app.mobile.prices.is_empty(),"Reconnection clears prices")
+	var six={}
+	for product in FactoryPacks.catalog():six[product]="€1,99"
+	event("store","ready",{"prices":six,"query":"returned"})
+	expect(app.mobile.prices.size()==6,"Six synthetic prices after reconnect")
 	var prices={sku:"€1,99",legacy.product:"x"}
 	event("store","ready",{"prices":prices})
 	expect(app.mobile.prices.size()==1 and not shop.buttons[sku].disabled,"Only fetched SKU can be ordered")
@@ -146,9 +154,31 @@ func run() -> void:
 	expect(not app._commit_profile(bad),"Invalid Diamond balance")
 	expect(app.economy_command({"type":"purchase","item_id":"press","target_tier":1}).ok and app.profile.economy.wallet==coins+400,"Spend purchased currency")
 	await board_checks()
+	# The controlled clock can finish all four sounds in a single tick.
+	# Let the real audio driver release those voices before tearing down.
+	app.sound.suspend(true)
+	await create_timer(.15).timeout
 	app.queue_free()
 	await process_frame
-	FileAccess.open("res://build/test-results/packs.json",FileAccess.WRITE).store_string(JSON.stringify({"checks":checks,"failures":failures,"provider":"isolated callbacks"}, "\t"))
+	await create_timer(.15).timeout
+	var results_dir := ProjectSettings.globalize_path("res://build/test-results")
+	if DirAccess.make_dir_recursive_absolute(results_dir) != OK:
+		printerr("FAIL: Could not create the pack test results directory")
+		quit(1)
+		return
+	var output := FileAccess.open(results_dir.path_join("packs.json"),FileAccess.WRITE)
+	if output == null:
+		printerr("FAIL: Could not open the pack test results file")
+		quit(1)
+		return
+	output.store_string(JSON.stringify({"checks":checks,"failures":failures,"provider":"isolated callbacks"}, "\t"))
+	output.flush()
+	var write_error := output.get_error()
+	output.close()
+	if write_error != OK:
+		printerr("FAIL: Could not save pack test results")
+		quit(1)
+		return
 	print("PACKS ",checks," checks, ",failures.size()," failures")
 	quit(0 if failures.is_empty() else 1)
 

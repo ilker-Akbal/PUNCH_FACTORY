@@ -102,5 +102,5 @@ print(proof)
 PY
 python3 -m pip check
 stage=synthetic-delivery
-python3 tools/ios/test_delivery.py 2>&1 | tee build/ios/evidence/delivery-offline.log
+python3 -m unittest discover -s tools/ios -p 'test_delivery*.py' -v 2>&1 | tee build/ios/evidence/delivery-offline.log
 printf 'PF_DELIVERY_PYTHON=%s\n' "$VIRTUAL_ENV/bin/python3" >> "$GITHUB_ENV"

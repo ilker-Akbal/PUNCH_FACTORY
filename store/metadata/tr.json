@@ -8,6 +8,6 @@
   "release_notes": "Pres artık kesimde iz bırakıyor. Otomatik hedef halkası kaldırıldı. Mağaza, Jeton ve Elmas paketlerini ayrı sekmelerde gösteriyor.",
   "supporter_title": "Destekçi Paketi",
   "supporter_description": "Üç oda stili, makine kaplamaları, pres izi ve oyuncak çerçevesi. Yalnızca görsel.",
-  "reviewer_notes": "Oturum gerekmez. Ana menü → Mağaza → Jetonlar / Elmaslar. Her sekmede üç tüketilebilir ürün var. Eski Destekçi Paketi için Fabrika → Görünümler → Destekçi Paketi. İnceleme öncesi ödeme, reklam ve iletişim bilgilerinin doğrulanması gerekiyor.",
+  "reviewer_notes": "İnceleme öncesi deneme. Giriş zorunlu değil. İlk açılışta yaş aralığı paylaşmadan devam edilebilir. Misafir tüm kampanyayı, fabrikayı ve modları açabilir. Yetişkin görünümünde Mağaza sekmelerinde üçer Jeton ve Elmas ürünü bulunur. Denemede ödeme ve çevrimiçi hesap kapalı. Ayarlar üzerinden eski hakları geri yükleme ve destek sunulur. Yetişkin izni uygunsa Google test banner’ı menü, bölüm listesi ve koleksiyonda, test geçişi her dördüncü yeni bölüm sonrası Devam ile görülebilir. Ortak bekleme 120 saniye. Mağaza ve günlük isteğe bağlı ödüller sunucu doğrulaması olmadan başlatılmaz. Ayarlar → Hesap ve gizlilik → Reklam tercihleri veya Reklam bildir. Ödeme ve hesap erişimi açılırsa inceleme öncesi yeniden doğrulayın.",
   "publication_status": "DRAFT_NOT_SUBMITTED"
 }

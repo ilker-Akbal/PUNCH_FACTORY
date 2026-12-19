@@ -6,6 +6,8 @@ var sequence = 0
 var failed = false
 var language = ""
 var service_events: Array = []
+var probes = {}
+var audience = ""
 var hint_attempts: Array = []
 const STATUS = "user://pf-ios-check.json"
 const ACK = "user://pf-ios-next.txt"
@@ -15,6 +17,12 @@ func _ready() -> void:
 
 func service_event(encoded: String) -> void:
 	var data = JSON.parse_string(encoded)
+	if data is Dictionary and data.get("kind")=="privacy_probe":
+		var counters={}
+		for k in data.calls:
+			if data.calls[k] is float or data.calls[k] is int:
+				counters[k]=0 if data.calls[k]==0 else 1
+		probes[data.step]=counters
 	if data is Dictionary and data.get("kind") in ["store", "consent", "ads", "ad"]:
 		# Record availability only, never receipts, identifiers or SDK payloads.
 		service_events.append([data.kind, data.get("status", "unknown")])
@@ -39,6 +47,7 @@ func status(step: String) -> void:
 		"diamonds":app.profile.assists.wallet,"music":app.sound.music.playing,
 		"store":app.mobile.store_status,"query":app.mobile.query_result,
 		"store_prices":app.mobile.prices,"store_callbacks":app.mobile.store_queries,"ads":app.mobile.ad_status,"events":service_events,
+		"audience":app.profile.audience.group,"probes":probes,
 		"hint_attempts":hint_attempts,
 		"renderer":RenderingServer.get_current_rendering_method(),
 		"audio_driver":AudioServer.get_driver_name(),"version":Engine.get_version_info().string}))
@@ -51,8 +60,63 @@ func check(label: String, ok: bool) -> void:
 		status("failed")
 		push_error("PF iOS validation failed: " + label)
 
+func check_safe_area() -> void:
+	if OS.get_name()!="iOS":return
+	var physical=Vector2(DisplayServer.screen_get_size())
+	var area=DisplayServer.get_display_safe_area()
+	check("reported safe area",physical.x>0 and physical.y>0 and area.size.x>0 and area.size.y>0)
+	if failed:return
+	var ratio=app.size/physical
+	var safe=Rect2(Vector2(area.position)*ratio,Vector2(area.size)*ratio)
+	var slot=app.mobile.privacy.banner_height
+	safe.size.y-=slot
+	var content=Rect2(app.canvas.position,Vector2(720,1280)*app.canvas.scale)
+	check("safe canvas "+app.current_screen,safe.grow(1.0).encloses(content))
+	check("no banner above board",slot==0 or app.current_screen in AdPolicy.BANNER)
+
+func quiet(step: String) -> void:
+	check_safe_area()
+	check("protected profile "+step,not app.mobile.privacy.started and not app.mobile.privacy.consent and not app.mobile.privacy.can_offer())
+	if OS.get_name()!="iOS" or failed:return
+	app.mobile.privacy.native_call("privacy_probe",{"step":step})
+	var deadline=Time.get_ticks_msec()+8000
+	while not probes.has(step) and Time.get_ticks_msec()<deadline:await get_tree().process_frame
+	check("no SDK starts or requests "+step,probes.get(step,{})=={"consent":0,"adRequest":0,"adsStart":0,"authStart":0})
+	for entry in service_events:check("no unexpected callback "+step,entry[0]=="store")
+
+func private_session() -> void:
+	var first=app.current_screen=="age"
+	if first:
+		await quiet("undecided")
+		if failed:return
+		app.mobile.privacy.choose(audience)
+	check("private choice",app.current_screen=="home" and app.profile.audience.group==audience)
+	await quiet("home")
+	if failed:return
+	var large=app.profile.duplicate(true)
+	large.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true},true)
+	check("save accessibility",app._commit_profile(large))
+	app._apply_settings()
+	app.show_shop()
+	check("shop gated",app.current_screen=="choices")
+	await quiet("store")
+	app.show_home()
+	app.notification(NOTIFICATION_APPLICATION_PAUSED)
+	await get_tree().create_timer(0.25).timeout
+	await quiet("paused")
+	app.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await get_tree().create_timer(0.9).timeout
+	await quiet("resumed")
+	if failed:return
+	app.start_level(1)
+	check("free play",app.current_screen=="game")
+	await quiet("game")
+	if not failed:status("protected_first" if first else "protected_reopen")
+
 func capture(step: String) -> void:
 	await get_tree().create_timer(0.55).timeout
+	check_safe_area()
+	if failed:return
 	status(step)
 	while not failed:
 		if FileAccess.file_exists(ACK) and FileAccess.get_file_as_string(ACK).strip_edges() == str(sequence):
@@ -108,30 +172,41 @@ func check_paid_hint() -> void:
 	check("delivered hint costs two", not app.game.hinted_move.is_empty() and app.profile.assists.wallet == 7)
 
 func extra_screens(original: Dictionary) -> void:
-	# Isolate the belt purchase and late levels from the first five real wins.
+	# Isolate the city purchase and late levels from the first five real wins.
 	# The earned balances and stock below go through production transactions.
 	var p=original.duplicate(true)
 	for n in range(2,300):
 		p=FactoryEconomy.completion(p,n,app.levels).profile
-		if n not in [34,200,299]: continue
+		if n not in [15,34,40,80,200,299]: continue
 		var snapshot=p.duplicate(true)
+		snapshot.ad_progress=AdPolicy.initial(snapshot.completed)
 		snapshot.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true},true)
 		check("late fixture "+str(n),app._commit_profile(snapshot))
 		if failed: return
 		app._apply_settings()
-		if n==34:
+		if n==15:
+			for balance in [1200,900,500,0]:
+				var step=app.transactions.build_circuit(app.profile,CircuitBook.quote(app.profile.economy))
+				check("single city step "+str(balance),step.ok and step.profile.economy.wallet==balance)
+				if failed:return
+				app.profile=step.profile
 			app.show_factory()
-			var buttons=app.page.find_children("*","FactoryButton",true,false).filter(func(item):return item.caption.begins_with(app.t("line_up")))
-			check("one line upgrade",buttons.size()==1 and not buttons[0].disabled)
-			if failed: return
-			buttons[0].activated.emit()
-			check("upgrade quote without charge",app.profile.economy.wallet==3300 and app.page.has_node("Checkout"))
-			await capture("line_quote")
-			app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
-			var e=app.profile.economy
-			check("only missing parts",e.wallet==3100 and FactoryProduction.belt(e.owned)==1 and
-				e.production.operations.back().parts==["material_rack","work_light"])
-			await capture("line_upgraded")
+			check("next world unpurchased",CircuitBook.count(app.profile.economy)==4 and CircuitBook.quote(app.profile.economy).step==4)
+		elif n in [40,80]:
+			app.start_level(n+1)
+			check("practice "+str(n+1),app.current_screen=="practice")
+			check_safe_area()
+		elif n==34:
+			app.show_factory()
+			var hub=app.page.get_node("CircuitHub")
+			check("city quote without charge",hub.shown_offer.cost==300 and app.profile.economy.wallet==3400 and not hub.shown_button.disabled)
+			await capture("city_quote")
+			var offer=hub.shown_offer.duplicate(true)
+			var ticket=hub.sequence
+			hub.purchase(0,offer,ticket)
+			hub.purchase(0,offer,ticket)
+			check("single paid build",app.profile.economy.wallet==3100 and CircuitBook.count(app.profile.economy)==1)
+			await capture("city_upgraded")
 		else:
 			app.start_level(n+1)
 			check("play "+str(n+1),app.current_screen=="game" and app.session.level.id==n+1 and app.profile.unlocked==n+1)
@@ -145,6 +220,15 @@ func run() -> void:
 	language = app.profile.settings.language
 	if OS.get_name() == "iOS" and app.mobile.native != null:
 		app.mobile.native.mobile_event.connect(service_event, CONNECT_DEFERRED)
+	audience=OS.get_environment("PF_IOS_AUDIENCE")
+	if audience in ["child","teen","unknown"]:
+		await private_session()
+		return
+	if app.current_screen=="age":
+		check("neutral start",app.profile.audience.group=="unset")
+		await quiet("undecided")
+		if failed:return
+		app.mobile.privacy.choose("adult")
 	await get_tree().create_timer(1.5).timeout
 	check("home", app.current_screen == "home")
 	check("renderer", RenderingServer.get_current_rendering_method() == "gl_compatibility")
@@ -182,16 +266,12 @@ func run() -> void:
 	app.show_factory()
 	check("factory",app.current_screen=="factory" and app.profile.economy.wallet==100)
 	await capture("factory")
-	app.show_customize()
-	check("customize",app.current_screen=="customize")
-	await capture("customize")
-	var workshop=app.page.get_child(0)
-	var purchase=workshop.purchase_button
-	purchase.activated.emit()
-	purchase.activated.emit()
-	check("awaiting confirmation",app.profile.economy.wallet==100)
-	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
-	check("single committed upgrade",app.profile.economy.wallet==0 and app.profile.economy.owned.press==1)
+	var hub=app.page.get_node("CircuitHub")
+	hub.city()
+	check("city free",hub.map_open and app.profile.economy.wallet==100)
+	await capture("city")
+	hub.select(0)
+	check("locked quote",hub.shown_button.disabled and hub.shown_offer.cost==300 and app.profile.economy.wallet==100)
 	await capture("factory_after")
 	app.show_collection()
 	check("collection",app.profile.economy.collection.has("robot") and app.page.find_children("*","ScrollContainer",true,false).is_empty())
@@ -213,10 +293,13 @@ func run() -> void:
 	# before the separate earned-currency and cold-relaunch assertions.
 	var original=app.profile.duplicate(true)
 	var board_profile=original.duplicate(true)
+	board_profile.economy.erase("circuits")
 	for n in range(2,35): board_profile=FactoryEconomy.completion(board_profile,n,app.levels).profile
+	CircuitBook.attach(board_profile.economy)
+	board_profile.ad_progress=AdPolicy.initial(board_profile.completed)
 	check("level 35 fixture",app._commit_profile(board_profile))
 	app.start_level(35)
-	check("press without auto targets",app.current_screen=="game" and app.session.level.id==35 and app.game.board_view.press_tier==1 and not "markers" in app.game.board_view and app.game.board_view.preview_cells.is_empty())
+	check("press without auto targets",app.current_screen=="game" and app.session.level.id==35 and app.game.board_view.press_tier==0 and not "markers" in app.game.board_view and app.game.board_view.preview_cells.is_empty())
 	await capture("level35")
 	var practice=app.levels[34].solution[0]
 	var before=app.profile.active.duplicate(true)
@@ -236,7 +319,7 @@ func run() -> void:
 	app.assists.rescue_button.activated.emit()
 	app.page.get_node("Checkout").get_child(0).get_child(-1).activated.emit()
 	check("rescue",app.current_screen=="game" and app.session.state.produced.size()==1)
-	check("stock rescue only",FactoryProduction.stock(app.profile.economy,"rescue")==2 and app.profile.economy.wallet==3300)
+	check("stock rescue only",FactoryProduction.stock(app.profile.economy,"rescue")==2 and app.profile.economy.wallet==3400)
 	await capture("rescued")
 	app.show_home()
 	await extra_screens(original)
@@ -246,18 +329,18 @@ func run() -> void:
 	app.show_home()
 	if OS.get_name() == "iOS" and app.mobile.config.environment == "official_test_ads":
 		# Exercise the native load path with the official unit. Swift enforces UMP.
-		app.mobile.load_ad()
+		app.mobile.privacy.place(app.mobile.privacy.generation)
 	# Reach level 6 through the game's own completion transactions.
 	for id in range(2,6):
 		app.start_level(id)
 		for move in app.levels[id-1].solution:
 			await cut(move)
 		check("completed " + str(id), app.current_screen == "result")
-	check("milestone", app.profile.assists.wallet == 10 and FactoryProduction.stock(app.profile.economy,"trial")==1)
-	await capture("shipment")
+	check("milestone", app.profile.assists.wallet == 10 and FactoryProduction.stock(app.profile.economy,"trial")==0)
+	await capture("milestone")
 	app.start_level(6)
 	check("game diamond balance", app.game.diamond_label.text=="10")
-	check("game controls",app.game.find_children("*","FactoryButton",true,false).size()==5 and app.game.pause_button.accessibility_name==app.t("pause") and app.game.pause_button.icon=="pause" and not app.game.pause_button.caption_label.visible)
+	check("game controls",app.game.find_children("*","FactoryButton",true,false).size()==4 and not is_instance_valid(app.game.trial_button) and app.game.pause_button.accessibility_name==app.t("pause") and app.game.pause_button.icon=="pause" and not app.game.pause_button.caption_label.visible)
 	await capture("puzzle")
 	app.show_pause()
 	check("compact pause",app.page.find_children("*","FactoryButton",true,false).size()==4)

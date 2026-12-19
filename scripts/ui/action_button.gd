@@ -9,6 +9,9 @@ var icon=""
 var disabled: bool = false:
 	set(value):
 		disabled = value
+		if value:
+			held = false
+			touch_id = -1
 		queue_redraw()
 var held: bool = false
 var touch_id: int = -1
@@ -31,7 +34,7 @@ func _ready() -> void:
 	apply_theme()
 
 func _notification(what: int) -> void:
-	if what==NOTIFICATION_SCROLL_BEGIN:
+	if what==NOTIFICATION_SCROLL_BEGIN or what==NOTIFICATION_APPLICATION_FOCUS_OUT or (what==NOTIFICATION_VISIBILITY_CHANGED and not is_visible_in_tree()):
 		held=false
 		touch_id=-1
 		queue_redraw()
@@ -59,6 +62,11 @@ func _draw() -> void:
 	draw_style_box(FactoryPalette.box(color,FactoryPalette.CORNER,FactoryPalette.INK if primary else FactoryPalette.LINE,2),Rect2(Vector2.ZERO,size))
 	if primary and not disabled:
 		draw_line(Vector2(20,6),Vector2(size.x-20,6),Color(1,1,1,.22),3,true)
+	if get_meta("locked_detail",false):
+		var at=Vector2(17,19)
+		draw_arc(at,5,PI,TAU,12,FactoryPalette.INK,2.6,true)
+		draw_style_box(FactoryPalette.box(FactoryPalette.INK,3),Rect2(at-Vector2(8,1),Vector2(16,12)))
+		draw_circle(at+Vector2(0,4),2,Color("ffdf83"),true,-1,true)
 	if not icon.is_empty(): _draw_icon()
 	if has_focus(): draw_style_box(FactoryPalette.box(Color.TRANSPARENT,18,FactoryPalette.INK,2),Rect2(Vector2(3,3),size-Vector2(6,6)))
 	if is_instance_valid(caption_label):
@@ -115,7 +123,10 @@ func _on_gui_input(event: InputEvent) -> void:
 	if disabled: return
 	if event is InputEventScreenTouch:
 		recent_touch = Time.get_ticks_msec()
-		if event.pressed and touch_id == -1:
+		if event.canceled and touch_id==event.index:
+			touch_id=-1
+			held=false
+		elif not event.canceled and event.pressed and touch_id == -1:
 			touch_id = event.index
 			held = true
 		elif not event.pressed and event.index == touch_id:

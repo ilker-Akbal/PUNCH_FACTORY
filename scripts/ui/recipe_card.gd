@@ -7,12 +7,31 @@ var remaining: int = 0
 var selected: bool = false
 var places=-1
 var turns: Array=[]
+var can_turn := false
+var timing: Array=[]
 var locale: FactoryLocale
 
 func _ready() -> void:
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# Some early recipes allow four numeric rotations of a solid square.
+	# Compare cell positions AND colours, leaving the authored recipe intact.
+	var first: Array = []
+	for turn in recipe.get("rotations",[]):
+		var cells = FactoryRules.rotated_cells(recipe,int(turn))
+		var signature: Array[int] = []
+		for cell in cells:
+			signature.append((int(cell[1])*FactoryRules.BOARD_SIZE+int(cell[0]))*256+int(cell[2]))
+		signature.sort()
+		if first.is_empty(): first=signature
+		elif first!=signature:
+			can_turn=true
+			break
 
 func _draw() -> void:
+	if not timing.is_empty():
+		timing.append(Time.get_ticks_usec())
+		print("PF_TURN_US ",JSON.stringify(timing))
+		timing=[]
 	var rect = Rect2(Vector2.ZERO,size)
 	draw_style_box(FactoryPalette.box(Color(0.08,0.18,0.2,0.1),18),Rect2(Vector2(0,5),size))
 	draw_style_box(FactoryPalette.box((Color("fff2ca") if selected else Color.WHITE) if remaining>0 else Color("e6ebe4"),18,FactoryPalette.INK if selected else FactoryPalette.LINE,3 if selected else 2),rect)

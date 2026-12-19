@@ -11,7 +11,12 @@ func _init(persistence: SaveStore, campaign: Array) -> void:
 	levels=campaign
 
 func complete(profile: Dictionary,level_id: int) -> Dictionary:
-	return _commit_result(profile,Economy.completion(profile,level_id,levels))
+	var result=Economy.completion(profile,level_id,levels)
+	if store.release_city and result.ok:
+		var outcome=AdPolicy.advance(profile.ad_progress,"campaign",level_id,result.event.get("first_completion",false))
+		result.profile.ad_progress=outcome.state
+		result.event.interstitial=outcome.trigger
+	return _commit_result(profile,result)
 
 func command(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 	var result=Economy.command(profile,command_data,levels)
@@ -55,7 +60,9 @@ func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 	var already_paid=kind=="hint" and ctx.paid_hints.has(key)
 	if kind=="hint" and not already_paid and (command_data.get("status")!="SOLVED" or not command_data.get("path") is Array or not FactoryAssists.proof_valid(active,data,command_data.path)):
 		return _reject(profile,"hint_not_deliverable")
-	var cost=0 if already_paid else (FactoryAssists.UNDO_COST if kind=="undo" else FactoryAssists.HINT_COST)
+	var grant=mode=="campaign" and not already_paid and TrackPilot.remaining(profile,kind)>0
+	if command_data.get("free_only",false) and not already_paid and not grant: return _reject(profile,"stale_helper")
+	var cost=0 if already_paid or grant else (FactoryAssists.UNDO_COST if kind=="undo" else FactoryAssists.HINT_COST)
 	if int(profile.assists.wallet)<cost: return _reject(profile,"not_enough_diamonds")
 	var candidate=profile.duplicate(true)
 	if mode!="campaign":
@@ -75,15 +82,25 @@ func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 		if operation!=ctx.id+":hint:"+key: return _reject(profile,"invalid_helper")
 		candidate.assists.attempts[mode].paid_hints[key]=move
 	elif operation!=ctx.id+":undo:"+str(ctx.serial): return _reject(profile,"invalid_helper")
-	if cost>0:
+	if cost>0 or grant:
 		candidate.assists.wallet-=cost
 		candidate.assists.operations[operation]={"kind":kind,"attempt":ctx.id,"state_key":key,"cost":cost}
+		if grant:
+			if CircuitBook.present(profile):
+				if not CircuitBook.mark_free(candidate.economy,kind,operation): return _reject(profile,"stale_helper")
+			else: candidate.assists.operations[operation].track_at=profile.completed.size()
 	candidate.assists.attempts[mode].assisted=true
 	return _commit_result(profile,{"ok":true,"changed":candidate!=profile,"profile":candidate,"event":{"diamonds_spent":cost,"move":move,"reused":already_paid},"error":""})
 
+func build_circuit(p: Dictionary, offer: Dictionary) -> Dictionary:
+	if not store.circuits or not CircuitBook.present(p): return _reject(p,"stale_helper")
+	var candidate=CircuitBook.build(p,offer)
+	if candidate.is_empty(): return _reject(p,"stale_helper")
+	return commit(p,candidate)
+
 func produce(p: Dictionary, offer: Dictionary) -> Dictionary:
 	var kind=offer.get("kind","")
-	if kind not in ["upgrade","trial","rescue"] or offer!=FactoryProduction.quote(p,kind): return _reject(p,"stale_helper")
+	if TrackPilot.isolated(p) or kind not in ["upgrade","trial","rescue"] or offer!=FactoryProduction.quote(p,kind): return _reject(p,"stale_helper")
 	return _settle(p,offer,p.duplicate(true),{})
 
 func trial(p: Dictionary, offer: Dictionary, move: Dictionary) -> Dictionary:

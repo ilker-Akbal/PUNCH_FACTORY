@@ -1,0 +1,102 @@
+{
+  "pilot_title": {
+    "tr": "Oyuncak yarış pisti",
+    "en": "Toy racetrack"
+  },
+  "pilot_build": {
+    "tr": "Pisti kur · %d Jeton",
+    "en": "Build track · %d Coins"
+  },
+  "pilot_confirm": {
+    "tr": "Onayla · %d Jeton",
+    "en": "Confirm · %d Coins"
+  },
+  "pilot_cancel": {
+    "tr": "Vazgeç",
+    "en": "Cancel"
+  },
+  "pilot_price": {
+    "tr": "Pist için %d Jeton harcansın mı?",
+    "en": "Spend %d Coins on the track?"
+  },
+  "pilot_perks": {
+    "tr": "Şimdi 1 ücretsiz ipucu.\nHer 5 yeni bölümde 1 geri alma.",
+    "en": "One free hint now.\nOne undo per 5 new levels."
+  },
+  "pilot_late": {
+    "tr": "1 ücretsiz ipucu. Geri alma için\n5 yeni bölüm kalmadı.",
+    "en": "One free hint. Fewer than 5 levels\nremain, so no undo can be earned."
+  },
+  "pilot_car": {
+    "tr": "2. bölümde arabayı üret",
+    "en": "Build the car in level 2"
+  },
+  "pilot_short": {
+    "tr": "%d Jeton eksik",
+    "en": "Need %d more Coins"
+  },
+  "pilot_credit": {
+    "tr": "Eski yatırım · %d Jeton",
+    "en": "Previous investment · %d Coins"
+  },
+  "pilot_progress": {
+    "tr": "Sonraki geri alma için %d yeni bölüm",
+    "en": "%d new levels until the next undo"
+  },
+  "pilot_end": {
+    "tr": "Yeni geri alma için yeterli bölüm kalmadı.",
+    "en": "Not enough levels left for another undo."
+  },
+  "pilot_again": {
+    "tr": "Arabaya dokun, bir tur daha at!",
+    "en": "Tap the car for another lap!"
+  },
+  "pilot_built": {
+    "tr": "Pist hazır!",
+    "en": "Track complete!"
+  },
+  "pilot_free": {
+    "tr": "Ücretsiz · 1 hak",
+    "en": "Free · 1 use"
+  },
+  "pilot_cached": {
+    "tr": "Ücretsiz",
+    "en": "Free"
+  },
+  "pilot_earned": {
+    "tr": "+1 ücretsiz geri alma",
+    "en": "+1 free undo"
+  },
+  "pilot_old": {
+    "tr": "Önceki hakların",
+    "en": "Your previous unlocks"
+  },
+  "pilot_skins": {
+    "tr": "Eski görünümler",
+    "en": "Previous styles"
+  },
+  "pilot_legacy_trial": {
+    "tr": "Eski hak\nProva",
+    "en": "Legacy\nTryout"
+  },
+  "pilot_legacy_rescue": {
+    "tr": "Eski hak · Kurtar",
+    "en": "Legacy · Rescue"
+  },
+  "pilot_ready": {
+    "tr": "Yarış pistini artık kurabilirsin!",
+    "en": "Your racetrack is ready to build!"
+  },
+  "pilot_balance": {
+    "tr": "İpucu  × %d     Geri al  × %d",
+    "en": "Hint  × %d     Undo  × %d"
+  },
+  "pilot_level": {
+    "tr": "Bölüm %d",
+    "en": "Level %d"
+  },
+  "pilot_center": {
+    "tr": "Pistte tur atılıyor",
+    "en": "Lap in progress"
+  }
+}

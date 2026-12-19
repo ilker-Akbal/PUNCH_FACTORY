@@ -3,7 +3,7 @@ extends Control
 var levels: Array = []
 var products: Array = []
 var locale=FactoryLocale.new()
-var store=SaveStore.new()
+var store=SaveStore.new("user://progress.json",false,false,false,true)
 var profile: Dictionary
 var session=FactorySession.new()
 var sound: FactorySound
@@ -23,12 +23,20 @@ var mode_controller
 var settings_source="home"
 var mobile
 var assists
+var next_build_after=0
+var skip_until_reopen={}
 var last_back_request_ms: int = -1000
 
 func _ready() -> void:
 	texture_repeat=CanvasItem.TEXTURE_REPEAT_ENABLED
 	levels=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	products=JSON.parse_string(FileAccess.get_file_as_string("res://data/products.json"))
+	if CityDiscovery.enabled():
+		store=SaveStore.new(CityDiscovery.SAVE,true,true,true)
+	elif CircuitBook.enabled():
+		store=SaveStore.new(CircuitBook.SAVE,true,true)
+	elif TrackPilot.enabled():
+		store=SaveStore.new(TrackPilot.SAVE,true)
 	profile=store.load_profile(levels)
 	transactions=load("res://scripts/services/profile_transactions.gd").new(store,levels)
 	mode_controller=load("res://scripts/services/mode_controller.gd").new(self)
@@ -83,6 +91,8 @@ func _layout() -> void:
 	call_deferred("dump_layout")
 
 func _fit_canvas(safe: Rect2) -> void:
+	if mobile and mobile.privacy and mobile.privacy.banner_height>0:
+		safe.size.y-=mobile.privacy.banner_height
 	var factor=minf(safe.size.x/720.0,safe.size.y/1280.0)
 	if OS.get_name() in ["Android","iOS"]:
 		var physical=DisplayServer.screen_get_size()
@@ -101,7 +111,13 @@ func _notification(what: int) -> void:
 	if what==NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(sound):
 		sound.suspend(current_screen in ["pause","mode_pause","settings"] or (mobile!=null and mobile.overlay))
 		if mobile!=null: mobile.resume()
+	if is_instance_valid(mobile) and store.release_city:
+		if what==NOTIFICATION_APPLICATION_PAUSED:mobile.privacy.background()
+		elif what==NOTIFICATION_APPLICATION_RESUMED:mobile.privacy.foreground()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
+		if current_screen=="age":return
+		if current_screen in ["account","delete","link","report","choices","support","looks","merge"]:show_settings(settings_source);return
+		if current_screen=="earn":show_shop();return
 		if mobile!=null and mobile.overlay: return
 		# Some Android back dispatch paths deliver a second request for one key
 		# gesture. Keep that gesture from pausing and then leaving the pause page.
@@ -109,7 +125,14 @@ func _notification(what: int) -> void:
 		if OS.is_debug_build(): print("PF_BACK:",JSON.stringify({"screen":current_screen,"gap_ms":now-last_back_request_ms}))
 		if now-last_back_request_ms<250: return
 		last_back_request_ms=now
+		if current_screen=="practice" and page.has_node("Practice"):
+			page.get_node("Practice").leave()
+			return
+		if current_screen=="levels" and page.has_node("LockedInfo"):
+			page.get_node("LockedInfo").cancel()
+			return
 		if page.has_node("Checkout"): dismiss_cost()
+		elif current_screen=="factory" and page.get_child_count()>0 and page.get_child(0).has_method("cancel_quote") and page.get_child(0).cancel_quote(): return
 		elif current_screen=="customize": show_factory()
 		elif current_screen=="licenses": show_settings(settings_source)
 		elif current_screen=="game" and game.trial_active(): game.end_trial()
@@ -129,6 +152,7 @@ func _apply_settings() -> void:
 func _new_page(name: String) -> void:
 	if name!="loss" and assists!=null: assists.cancel_search()
 	current_screen=name
+	if is_instance_valid(mobile) and store.release_city:mobile.privacy.page_change(name)
 	if is_instance_valid(game):
 		game.cancel_hint()
 		game.input_enabled=false
@@ -162,6 +186,9 @@ func button(text: String,rect: Rect2,action: Callable,primary: bool=false) -> Fa
 	return FactoryButton.create(page,text,rect,action,primary)
 
 func show_home() -> void:
+	if store.release_city and profile.audience.group=="unset":
+		mobile.privacy.age_screen()
+		return
 	_new_page("home")
 	FactoryMenus.home(self)
 	if int(profile.assists.get("restarted_id",0))>0:
@@ -183,6 +210,9 @@ func show_modes() -> void:
 	mode_controller.hub()
 
 func show_shop() -> void:
+	if store.release_city and profile.audience.group!="adult":
+		mobile.privacy.parent_notice()
+		return
 	_new_page("shop")
 	var screen=load("res://scripts/ui/shop_screen.gd").new()
 	screen.app=self
@@ -190,11 +220,23 @@ func show_shop() -> void:
 
 func show_factory() -> void:
 	_new_page("factory")
+	if CircuitBook.present(profile):
+		var circuits=load("res://scripts/ui/city_hub.gd" if store.city else "res://scripts/ui/circuit_hub.gd").new()
+		circuits.name="CircuitHub"
+		circuits.app=self
+		page.add_child(circuits)
+		return
+	if TrackPilot.active(profile):
+		var track=load("res://scripts/ui/track_screen.gd").new()
+		track.app=self
+		page.add_child(track)
+		return
 	var hub=load("res://scripts/ui/factory_hub.gd").new()
 	hub.app=self
 	page.add_child(hub)
 
 func show_customize(room_id: String="assembly") -> void:
+	if CircuitBook.present(profile): return
 	factory_room=room_id
 	_new_page("customize")
 	var screen=load("res://scripts/ui/factory_screen.gd").new()
@@ -314,12 +356,41 @@ func show_pause() -> void:
 	_new_page("pause")
 	FactoryMenus.pause(self)
 
+func _offer_training() -> bool:
+	if not store.city or session.mode!="campaign" or session.busy or not session.state.get("produced",[]).is_empty(): return false
+	if profile.completed.has(int(session.level.id)) or CityDiscovery.skills(session.level).is_empty(): return false
+	var seen=profile.get("lessons",{}).duplicate()
+	seen.merge(skip_until_reopen,true)
+	if seen.size()>=2: return false
+	seen.merge(CityDiscovery.mastered(levels,profile.completed),true)
+	var pending=CityDiscovery.pending(session.level,seen,session.mode,true)
+	if pending.is_empty(): return false
+	_new_page("practice")
+	var exercise=preload("res://scripts/ui/city_lesson.gd").new()
+	exercise.name="Practice"
+	exercise.kind=pending.front()
+	exercise.en=locale.language=="en"
+	exercise.updated.connect(func(): call_deferred("dump_layout"))
+	exercise.closed.connect(_practice_closed.bind(exercise),CONNECT_ONE_SHOT)
+	page.add_child(exercise)
+	return true
+
+func _practice_closed(kind:String,_success:bool,source):
+	if current_screen!="practice" or not is_instance_valid(source) or source.get_parent()!=page: return
+	var candidate=profile.duplicate(true)
+	candidate.lessons[kind]=true
+	var failed=not _commit_profile(candidate)
+	if failed: skip_until_reopen[kind]=true
+	show_game()
+	if failed: _set_save_status(true)
+
 func show_game() -> void:
 	if not assists.prepare(): return
 	session.undo_handler=assists.undo
 	if assists.failed():
 		assists.show_loss()
 		return
+	if _offer_training(): return
 	_new_page("game")
 	game=FactoryGameScreen.new()
 	game.app=self

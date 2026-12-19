@@ -105,7 +105,7 @@ func _select_item(id: String) -> void:
 	selected_item=id
 	previous_tier=-1
 	target_tier=mini(3,int(app.profile.economy.owned.get(id,0))+1)
-	_tab("upgrade")
+	_tab("look" if TrackPilot.active(app.profile) else "upgrade")
 
 func _preview_next() -> void:
 	_select_item(selected_item)
@@ -130,7 +130,7 @@ func _detail(economy: Dictionary) -> void:
 	var bought=owned>=target_tier
 	var cost=FactoryEconomy.price(selected_item,target_tier)
 	var job=FactoryEconomy.contract(selected_item,target_tier)
-	if tab=="skins":
+	if tab=="skins" or TrackPilot.active(app.profile):
 		label(app.t("f_owned_tier",[owned]),Rect2(46,722,308,60))
 		label(app.t("f_tier_installed",[equipped]),Rect2(366,722,308,60))
 		for i in 4:
@@ -139,7 +139,7 @@ func _detail(economy: Dictionary) -> void:
 			var b=button(str(tier),Rect2(52+i*156,955,146,108),func(): _command({"type":"equip","item_id":selected_item,"tier":tier}),tier==equipped)
 			b.disabled=tier>owned
 			appearance_buttons[tier]=b
-		button(app.t("back"),Rect2(32,1126,656,118),func(): _tab("upgrade"))
+		button(app.t("back"),Rect2(32,1126,656,118),func(): _tab("look" if TrackPilot.active(app.profile) else "upgrade"))
 		return
 	var before=previous_tier if previous_tier>=0 and bought else equipped
 	label(app.t("tier_before" if previous_tier>=0 else "tier_active",[before]),Rect2(46,711,299,54))
@@ -171,16 +171,20 @@ func _looks(economy: Dictionary) -> void:
 	label(app.t(look.name_key),Rect2(36,578,648,88),28)
 	var details=app.t("orders_short",[app.profile.completed.size(),look.required_completed])+" · "+app.t("tool_price",[look.price])
 	if not owned and economy.wallet<look.price: details+=" · "+app.t("short_b4",[look.price-economy.wallet])
+	if TrackPilot.active(app.profile): details=app.t("pilot_old")
 	label(details,Rect2(36,680,648,82),22)
 	var captured=room_id
 	room_look_buttons[""]=button(app.t("room_look_default"),Rect2(32,786,270,114),func(): _command({"type":"equip_room_look","room_id":captured,"look_id":""}),equipped.is_empty())
 	room_look_buttons[look.id]=button(app.t(look.name_key),Rect2(316,786,372,114),func(): _command({"type":"equip_room_look","room_id":captured,"look_id":look.id}),equipped==look.id)
 	room_look_buttons[look.id].disabled=not owned
-	if not owned:
+	if not owned and not TrackPilot.active(app.profile):
 		room_look_purchase_button=button(app.t("f_buy",[look.price]),Rect2(32,932,656,118),func():
 			app.confirm_cost(app.t(look.name_key),app.t("looks"),app.t("pay_now",[look.price]),int(look.price),_command.bind({"type":"purchase_room_look","look_id":look.id})),true)
 		room_look_purchase_button.disabled=app.profile.completed.size()<look.required_completed or economy.wallet<look.price
-	button(app.t("back"),Rect2(32,1110,656,118),func(): _tab("upgrade"))
+	if TrackPilot.active(app.profile):
+		button(app.t("pilot_skins"),Rect2(32,1110,656,118),func(): _tab("skins"))
+	else:
+		button(app.t("back"),Rect2(32,1110,656,118),func(): _tab("upgrade"))
 
 func _supporter() -> void:
 	var owned=FactoryCommerce.owns(app.profile)

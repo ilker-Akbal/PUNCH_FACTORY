@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "transport": "HTTPS, no redirects or credentials in logs. Loopback test process only binds 127.0.0.1:8752.",
+  "base": "/v1/",
+  "authentication": "Authorization Bearer Firebase ID token for punch-factory. A server-issued eligible_adult claim is mandatory. Anonymous writes and client-supplied ownership, prices and amounts are rejected.",
+  "maxBytes": 131071,
+  "contentType": "application/json",
+  "errors": {
+    "400": "Unverified callback. No credit.",
+    "403": "Request denied. Do not finish, consume, grant or debit. Reconcile before retry."
+  },
+  "POST": {
+    "session": {
+      "request": [],
+      "response": [
+        "account (UUID)",
+        "wallet",
+        "built",
+        "provider",
+        "apple_linked (fresh Apple authorization required for deletion)",
+        "progress"
+      ]
+    },
+    "sync": {
+      "request": [],
+      "response": [
+        "wallet",
+        "built"
+      ]
+    },
+    "purchase": {
+      "request": [
+        "platform (ios or android)",
+        "proof (StoreKit 2 JWS or Play purchase token)"
+      ],
+      "response": [
+        "verified",
+        "product",
+        "transaction (SHA-256)",
+        "wallet"
+      ],
+      "replay": "A purchase digest belongs to one verified owner. Reject stale delivery after refund. Repeated valid proof can settle only after a durable checkpoint."
+    },
+    "spend": {
+      "request": [
+        "command (32 lowercase hex)",
+        "action.city_step (0..35)"
+      ],
+      "response": [
+        "wallet",
+        "built"
+      ],
+      "replay": "Same command ID and step. New ID for a prior step rejected.",
+      "scope": "Only a server-priced city step. The 150-coin race test calls the trusted ledger directly. No arbitrary client amounts."
+    },
+    "progress": {
+      "request": [],
+      "response": [
+        "rev",
+        "state"
+      ]
+    },
+    "merge": {
+      "request": [
+        "rev",
+        "choice (local, remote, rollback)",
+        "snapshot.completed",
+        "snapshot.settings",
+        "snapshot.board"
+      ],
+      "response": [
+        "rev",
+        "state"
+      ],
+      "replay": "Expected revision and legal board replay. Balances excluded."
+    },
+    "quota": {
+      "request": [],
+      "response": [
+        "now_s",
+        "utc_day",
+        "used",
+        "valid",
+        "series",
+        "next_fullscreen_s",
+        "remaining (UTC total including outstanding reservations)",
+        "reset_s (next UTC midnight)"
+      ]
+    },
+    "reserve": {
+      "request": [
+        "platform",
+        "slot",
+        "day (only daily_bonus, otherwise empty)"
+      ],
+      "response": [
+        "ticket"
+      ],
+      "authorization": "Additional server ads_allowed claim and approved UTC daily record for daily_bonus."
+    },
+    "cancel": {
+      "request": [
+        "ticket"
+      ],
+      "response": [
+        "cancelled"
+      ],
+      "policy": "Only independently proved unshown impressions can release the reservation."
+    },
+    "delete": {
+      "request": [
+        "code (fresh Apple grant if linked)"
+      ],
+      "response": [
+        "deleted"
+      ],
+      "authorization": "Fresh provider authentication within 300 s. Unconfigured Apple revocation is denied before locking. Provider errors after a verified request keep deletion queued with the account locked."
+    }
+  },
+  "GET": {
+    "ssv": "Original Google-signed query, no reconstruction. Production requires its authorized unit list. Offline integration uses separate Test database, synthetic test/ IDs and a process-local verifier only."
+  },
+  "operations": [
+    "Use separate private directories per environment. No public database or raw credentials in backups.",
+    "Delivery and refunds require store credentials. Apple notifications must be signed. Requery Play status after provider notifications.",
+    "Approval needed for retention and account ownership checks. Do not activate until the secure endpoint, aged-user eligibility and revocation are verified.",
+    "Detached purchase and reward digests remain for 180 days. A UID digest fences stale authentication for 24 hours. Run Book.pending with trusted UTC for expiry. Backups require separate retention and recovery controls.",
+    "The loopback launcher has no production mode, no Apple revocation signer, and cannot authorize live SSV. Set up a reviewed HTTPS service and verified account/ads claims before enabling these paths."
+  ],
+  "wire": "Exact request keys, application/json with Content-Length. Duplicate keys rejected. Any denied or ambiguous response must leave the receipt unfinished."
+}

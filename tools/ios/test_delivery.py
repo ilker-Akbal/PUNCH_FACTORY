@@ -41,10 +41,13 @@ class DeliveryChecks(unittest.TestCase):
         pwd = os.urandom(16).hex()
         p12 = pkcs12.serialize_key_and_certificates(None, key, cert, None, ser.BestAvailableEncryption(pwd.encode()))
         ent = {'application-identifier': TEAM+'.'+BUNDLE, 'com.apple.developer.team-identifier': TEAM,
-               'get-task-allow': False, 'beta-reports-active': True}
+               'get-task-allow': False, 'beta-reports-active': True, 'com.apple.developer.applesignin':['Default']}
         profile = dict(ExpirationDate=now+dt.timedelta(hours=1), TeamIdentifier=[TEAM], Entitlements=ent,
                        DeveloperCertificates=[cert.public_bytes(ser.Encoding.DER)], Platform=['iOS'], UUID=str(uuid.uuid4()))
         self.assertEqual(validate_identity(profile, p12, pwd), cert)
+        for wrong in (None, [], ["Other"], "Default"):
+            with self.assertRaises(RuntimeError):
+                validate_identity(dict(profile, Entitlements={**ent, "com.apple.developer.applesignin":wrong}), p12, pwd)
         with self.assertRaises(ValueError):
             validate_identity(profile, p12, pwd + 'wrong')
         wrapped, one_time = wrap_for_import(p12, pwd)
@@ -114,21 +117,22 @@ class DeliveryChecks(unittest.TestCase):
         client = Connect.__new__(Connect)
         client.config = CONFIG
         client.app = 'apps/'+CONFIG['app_id']
-        old = dict(id='prior',attributes=dict(version='3',processingState='VALID',expired=False))
+        old = dict(id='prior',attributes=dict(version='4',processingState='VALID',expired=False))
         with patch.object(client,'verify_existing'), patch.object(client,'list',return_value=iter([old])) as listing:
             self.assertEqual(client.prior_release(),'prior')
-            self.assertEqual(listing.call_args.args[1]['filter[version]'],'3')
+            self.assertEqual(listing.call_args.args[1]['filter[version]'],'4')
         for bad in [dict(expired=True),dict(processingState='PROCESSING'),dict(version='2')]:
             with patch.object(client,'verify_existing'), patch.object(client,'list',return_value=[
                     dict(old,attributes={**old['attributes'],**bad})]), self.assertRaises(RuntimeError):
                 client.prior_release()
         state = {}
         with patch.object(client,'inventory',return_value=([old],[])):
-            self.assertEqual(client.inspect_target(state.update),4)
+            self.assertEqual(client.inspect_target(state.update),5)
+            client.target=5
         for status in ('FAILED','PROCESSING','COMPLETE'):
-            upload = dict(attributes=dict(cfBundleVersion='4', state=dict(state=status)))
+            upload = dict(attributes=dict(cfBundleVersion='5', state=dict(state=status)))
             with patch.object(client,'inventory',return_value=([old],[upload])):
-                self.assertEqual(client.inspect_target(state.update),5)
+                self.assertEqual(client.inspect_target(state.update),6)
                 self.assertEqual(state['target_upload_states'],[status])
         with patch.object(client,'inventory',return_value=([old],[dict(attributes=dict(cfBundleVersion=None))])):
             with self.assertRaises(ValueError):
@@ -139,7 +143,7 @@ class DeliveryChecks(unittest.TestCase):
         client.config = CONFIG
         client.app = 'apps/'+CONFIG['app_id']
         def builds(status):
-            return [dict(id='dummy',attributes=dict(processingState=status,version='5'))]
+            return [dict(id='dummy',attributes=dict(processingState=status,version='5',expired=False))]
         events = {}
         beta = dict(data=dict(attributes=dict(internalBuildState='READY_FOR_BETA_TESTING',
                                               externalBuildState='READY_FOR_BETA_SUBMISSION')))
@@ -332,7 +336,8 @@ class InternalBetaChecks(unittest.TestCase):
         self.client.app = 'apps/'+CONFIG['app_id']
         self.events = {}
         self.client.prior_release = lambda: 'old'
-        self.client.release = lambda number: 'new' if number==4 else 'old'
+        self.client.target = 7
+        self.client.release = lambda number: 'new' if number==7 else 'old'
         self.client.get = lambda url: {'data':{'attributes':{'internalBuildState':'IN_BETA_TESTING'}}}
         self.groups = [{'id':'ext','attributes':{'isInternalGroup':False}},
                        {'id':'int','attributes':{'isInternalGroup':True,'hasAccessToAllBuilds':False}}]
@@ -364,7 +369,7 @@ class InternalBetaChecks(unittest.TestCase):
 
     def run_beta(self):
         with patch.object(beta_api,'write',side_effect=self.write), patch('internal_beta.time.sleep'):
-            beta_api.configure(self.client,4,'new','old','fixture.product',self.events.update)
+            beta_api.configure(self.client,7,'new','old','fixture.product',self.events.update)
 
     def test_manual_internal_and_bilingual_update(self):
         self.run_beta()
@@ -387,13 +392,16 @@ class InternalBetaChecks(unittest.TestCase):
 
     def test_target_and_group_before_upload(self):
         from preflight import inspect
+        self.client.config = CONFIG
+        self.client.pending_transfers = 0
+        self.client.store_version = lambda:'PREPARE_FOR_SUBMISSION'
         from verify import ROOT
         items = json.loads((ROOT/'data/store_catalog.json').read_text())['consumables']
         catalog = [dict(attributes=dict(productId=i['id'],inAppPurchaseType='CONSUMABLE')) for i in items]
         self.client.list = lambda route, params: iter(catalog) if route.endswith('inAppPurchasesV2') else self.rows(route,params)
-        for candidate in (3,4,5):
+        for candidate in (3,4,5,8):
             with patch.object(self.client,'inspect_target',return_value=candidate):
-                if candidate==4:
+                if candidate>4:
                     self.assertEqual(inspect(self.client,self.events.update),('old','betaGroups/int/relationships/'))
                     self.assertTrue(self.events['eligible'])
                 else:
@@ -401,7 +409,7 @@ class InternalBetaChecks(unittest.TestCase):
                         inspect(self.client,self.events.update)
                     self.assertFalse(self.events['eligible'])
         self.assigned.clear()
-        with patch.object(self.client,'inspect_target',return_value=4), self.assertRaises(RuntimeError):
+        with patch.object(self.client,'inspect_target',return_value=7), self.assertRaises(RuntimeError):
             inspect(self.client,self.events.update)
         self.assertFalse(self.writes)
 

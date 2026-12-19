@@ -4,6 +4,7 @@ signal changed
 const Commerce=preload("res://scripts/core/commerce.gd")
 var app
 var native
+var privacy
 var config: Dictionary
 var prices: Dictionary={}
 var pending: Dictionary={}
@@ -26,6 +27,12 @@ func _ready() -> void:
 	config=JSON.parse_string(FileAccess.get_file_as_string("res://data/mobile_services.json"))
 	config.pack_ids=FactoryPacks.catalog().keys()
 	config.product_id=Commerce.product_id("ios" if OS.get_name()=="iOS" else "android")
+	# The local pilot has no live commerce or ads.
+	if app.store.release_city:
+		privacy=preload("res://scripts/services/privacy.gd").new()
+		privacy.setup(self)
+		add_child(privacy)
+	elif TrackPilot.enabled() or CircuitBook.enabled() or (app and CircuitBook.present(app.profile)): return
 	if OS.get_name()=="Android" and Engine.has_singleton("PunchFactoryMobile"):
 		native=Engine.get_singleton("PunchFactoryMobile")
 	elif OS.get_name()=="iOS" and ClassDB.class_exists("PunchFactoryMobile"):
@@ -34,12 +41,13 @@ func _ready() -> void:
 		store_status="loading"
 		native.mobile_event.connect(_native_event,CONNECT_DEFERRED)
 		native.start(JSON.stringify(config))
+		if privacy:privacy.call_deferred("begin")
 
 func resume() -> void:
 	if native!=null: native.reconcile()
 
 func can_buy(sku: String) -> bool:
-	return native!=null and store_status=="ready" and prices.has(sku) and FactoryPacks.catalog().has(sku) \
+	return (privacy==null or privacy.allow_purchase()) and native!=null and store_status=="ready" and prices.has(sku) and FactoryPacks.catalog().has(sku) \
 		and not pending.has(sku) and not purchase_busy and receipt_retries.is_empty()
 
 func purchase(sku: String) -> void:
@@ -66,15 +74,20 @@ func restore() -> void:
 	native.restore()
 
 func privacy_options() -> void:
+	if privacy:
+		if not privacy.adult() or not privacy_required:return
+		privacy.suspend_ads()
 	if native!=null: native.privacy_options()
 
 func load_ad() -> void:
+	if privacy:return
 	if native==null or ad_busy: return
 	ad_status="loading"
 	changed.emit()
 	native.load_rewarded()
 
 func watch(day: String) -> void:
+	if privacy:return
 	if native==null or ad_busy or ad_status!="ready" or not earned_retry.is_empty(): return
 	if app.current_screen!="mode_result" or app.mode_controller.selected!="daily": return
 	var daily: Dictionary=app.profile.modes.daily
@@ -119,6 +132,10 @@ func _save_receipt(receipt: Dictionary) -> void:
 	if not pack and (receipt.get("kind","legacy")!="legacy" or not Commerce.valid_receipt(receipt)):
 		note="invalid_purchase"
 		return
+	if pack and not str(receipt.get("account","")).is_empty():
+		# A tagged transaction can never fall through into a guest's local balance.
+		if privacy:privacy.deliver_owned(receipt)
+		return
 	var key=FactoryPacks.identity(platform,receipt.id)
 	var result=FactoryPacks.deliver(app.profile,receipt) if pack else Commerce.receipt(app.profile,receipt)
 	if not result.ok:
@@ -149,7 +166,8 @@ func _native_event(encoded: String) -> void:
 	var event=JSON.parse_string(encoded)
 	if not event is Dictionary: return
 	var status=str(event.get("status","unavailable"))
-	if OS.is_debug_build(): print("PF_MOBILE:",JSON.stringify({"kind":event.get("kind",""),"status":status,"code":event.get("code"),"can_request_ads":event.get("can_request_ads"),"privacy_required":event.get("privacy_required")}))
+	if OS.is_debug_build(): print("PF_MOBILE:",JSON.stringify({"kind":event.get("kind",""),"status":status,"can_request_ads":event.get("can_request_ads"),"privacy_required":event.get("privacy_required")}))
+	if privacy and privacy.handle(event):return
 	match str(event.get("kind","")):
 		"store":
 			store_queries+=1

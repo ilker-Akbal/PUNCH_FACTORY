@@ -15,8 +15,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
-from connect import Connect, TARGET
-from preflight import inspect
+from connect import Connect
+from preflight import inspect, validate_reservation, expected_number
 from internal_beta import configure
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
@@ -65,7 +65,8 @@ def validate_identity(profile, p12, password):
     ent = profile['Entitlements']
     require(ent['application-identifier'] == TEAM + '.' + BUNDLE and ent['com.apple.developer.team-identifier'] == TEAM,
             'Provisioning profile belongs to another app or team')
-    require(ent.get('beta-reports-active') is True and not ent.get('get-task-allow') and
+    require(ent.get('com.apple.developer.applesignin') == ['Default'], 'Sign in with Apple entitlement required')
+    require(ent.get('beta-reports-active') is True and ent.get('get-task-allow') is False and
             not profile.get('ProvisionsAllDevices') and 'ProvisionedDevices' not in profile, 'App Store profile required')
     require(certificate.public_bytes(serialization.Encoding.DER) in profile['DeveloperCertificates'],
             'Distribution certificate is absent from provisioning profile')
@@ -97,11 +98,18 @@ def verify_signature(tmp, app, number, kind, uuid, certificate):
     run('codesign','--verify','--deep','--strict',app,label='Signature check')
     ent = plistlib.loads(run('codesign','-d','--entitlements',':-',app,label='Signed entitlements'))
     require(ent['application-identifier'] == TEAM + '.' + BUNDLE and
-            ent.get('com.apple.developer.team-identifier') == TEAM and not ent.get('get-task-allow'),
+            ent.get('com.apple.developer.team-identifier') == TEAM and ent.get('get-task-allow') is False and
+            ent.get('com.apple.developer.applesignin') == ['Default'],
             'Incorrect signed entitlements')
     verify_signing_leaf(tmp, app, certificate)
     embedded = plistlib.loads(run('security','cms','-D','-i',app/'embedded.mobileprovision',label='Read embedded profile'))
-    require(embedded['UUID']==uuid, 'Embedded profile changed')
+    require(embedded['UUID']==uuid and embedded['TeamIdentifier']==[TEAM] and
+            certificate.public_bytes(serialization.Encoding.DER) in embedded['DeveloperCertificates'] and
+            embedded['Entitlements'].get('com.apple.developer.applesignin')==['Default'] and
+            embedded['Entitlements']['application-identifier']==ent['application-identifier'] and
+            embedded['Entitlements'].get('get-task-allow') is False and
+            'ProvisionedDevices' not in embedded and not embedded.get('ProvisionsAllDevices'),
+            'Embedded profile changed')
     save(**{kind + '_signature_verified': True})
 
 
@@ -137,7 +145,18 @@ def archive_export(tmp, number, profile_id, certificate):
     return ipa
 
 
+def reviewed_number(state, source, raw):
+    number = expected_number(raw)
+    if (not source or state.get('source') != source or state.get('eligible') is not True
+            or state.get('app_id') != CONFIG['app_id'] or state.get('version') != CONFIG['version']
+            or state.get('pending_transfers') != 0 or state.get('target') != number):
+        raise RuntimeError('Missing or mismatched TestFlight preflight')
+    return number
+
+
 def deliver(tmp, values):
+    approved = reviewed_number(json.loads((EVIDENCE/'apple-preflight.json').read_text()),
+                               os.getenv('GITHUB_SHA'), os.getenv('PF_EXPECTED_BUILD'))
     def decode(name):
         return base64.b64decode(''.join(values[name].split()), validate=True)
     key_id, issuer = values['ASC_KEY_ID'], values['ASC_ISSUER_ID']
@@ -152,17 +171,18 @@ def deliver(tmp, values):
     private = decode('ASC_PRIVATE_KEY_BASE64')
     (tmp/('AuthKey_'+key_id+'.p8')).write_bytes(private)
     client = Connect(CONFIG,key_id,issuer,private)
-    previous_id, group = inspect(client, save)
-    number = TARGET
+    previous_id, group = inspect(client, save, approved)
+    number = client.target
     save(build=number,existing_record_verified=True,processing='NOT_UPLOADED')
     payload, transfer_password = wrap_for_import(p12, password)
     stages = []
     try:
         with signing_chain(tmp, payload, transfer_password, fingerprint, stages, profile=(mobile, profile['UUID'])):
+            validate_reservation(client, save, approved)
             ipa = archive_export(tmp,number,profile['UUID'],certificate)
     finally:
         save(keychain=stages)
-    require(client.inspect_target(save) == number, 'Apple build inventory changed. Do not upload.')
+    validate_reservation(client, save, approved)
     save(upload_attempted=True, processing='UPLOAD_UNCONFIRMED')
     try:
         run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,

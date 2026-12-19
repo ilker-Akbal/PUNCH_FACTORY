@@ -214,7 +214,13 @@ static func validate(economy: Dictionary, completed: Array, levels: Array, purch
 		if not eligible.is_empty() or seen_rooms.size()!=book.rooms.size(): return false
 		var extra=FactoryProduction.audited_spend(economy,valid_ids.size())
 		if extra<0: return false
-		spent+=extra
+		var track_cost=TrackPilot.audited_cost(economy,valid_ids.size())
+		if track_cost<0: return false
+		var circuit=CircuitBook.audit(economy,valid_ids.size())
+		if circuit.is_empty(): return false
+		spent+=extra+track_cost+circuit.spent
+		earned+=circuit.coins
+	elif economy.has("circuits") or economy.has("track"): return false
 	if not _integer(economy.get("wallet")) or int(economy.wallet) < 0 or int(economy.wallet) != earned + purchased - spent: return false
 	if not _integer(economy.get("migration_version")) or int(economy.migration_version) != 1: return false
 	var legacy = economy.get("legacy_grant")
@@ -294,6 +300,11 @@ static func completion(profile: Dictionary, level_id: int, levels: Array) -> Dic
 		var n=result.completed.size()
 		event.boxes=(n-1)%5+1
 		event.shipment=("trial" if n%10==5 else "rescue") if n%5==0 else ""
+		if TrackPilot.active(result):
+			event.erase("boxes")
+			event.erase("shipment")
+			event.track_undo=TrackPilot.awarded(result,"undo",n)>TrackPilot.awarded(result,"undo",n-1)
+		CircuitBook.first_win(economy,event)
 		event.machine_bonus=machine_bonus(economy)
 	result.unlocked = maxi(int(result.get("unlocked", 1)), mini(int(catalog().campaign_level_count), level_id + 1))
 	result.active = {}
@@ -303,6 +314,8 @@ static func completion(profile: Dictionary, level_id: int, levels: Array) -> Dic
 
 static func command(profile: Dictionary, action: Dictionary, levels: Array) -> Dictionary:
 	if not _valid_profile(profile, levels): return _failure(profile, "invalid_profile")
+	if CircuitBook.present(profile) and action.get("type") in ["equip","equip_room_look"]: return _failure(profile,"invalid_command")
+	if TrackPilot.isolated(profile) and action.get("type") in ["purchase","purchase_room_look"]: return _failure(profile,"invalid_command")
 	var result: Dictionary = profile.duplicate(true)
 	result.economy=with_room_look_defaults(result.economy)
 	var economy: Dictionary = result.economy

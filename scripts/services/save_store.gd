@@ -12,6 +12,10 @@ const CONTENT_VERSION := "1.0.0"
 const LEVEL_COUNT := 300
 const Presentation = preload("res://scripts/services/presentation_settings.gd")
 
+var pilot=false
+var circuits=false
+var city=false
+var release_city=false
 var path: String
 var last_load_source := "new"
 var last_recovery := ""
@@ -25,11 +29,24 @@ var _level_by_id: Dictionary = {}
 var _validated_economy: Dictionary = {}
 var _validated_assists: Dictionary = {}
 
-func _init(save_path: String = "user://progress.json") -> void:
+func _init(save_path: String = "user://progress.json", is_pilot: bool=false, use_circuits: bool=false,use_city: bool=false,production:bool=false) -> void:
+	release_city=production
+	if production:
+		assert(not is_pilot and not use_circuits and not use_city and save_path not in [TrackPilot.SAVE,CircuitBook.SAVE,CityDiscovery.SAVE])
+		path=ProjectSettings.globalize_path(save_path)
+		city=true
+		circuits=true
+		return
+	city=use_city
+	circuits=use_circuits or city
+	if city and save_path in ["user://progress.json",TrackPilot.SAVE,CircuitBook.SAVE]: save_path=CityDiscovery.SAVE
+	pilot=is_pilot or circuits
+	if circuits and save_path in ["user://progress.json",TrackPilot.SAVE]: save_path=CircuitBook.SAVE
+	if pilot and save_path=="user://progress.json": save_path=TrackPilot.SAVE
 	path = ProjectSettings.globalize_path(save_path)
 
 func fresh_profile() -> Dictionary:
-	return {
+	var value={
 		"schema_version": SCHEMA_VERSION,
 		"content_version": CONTENT_VERSION,
 		"completed": [], "unlocked": 1, "active": {}, "active_signature": "",
@@ -39,6 +56,14 @@ func fresh_profile() -> Dictionary:
 		"assists": FactoryAssists.fresh(),
 		"settings": Presentation.normalize({"language":"tr" if OS.get_locale_language()=="tr" else "en"})
 	}
+	if release_city:
+		value.audience={"version":1,"group":"unset"}
+		value.ad_progress=AdPolicy.initial([])
+	if city: value.lessons={}
+	if circuits:
+		CircuitBook.attach(value.economy)
+		return value
+	return TrackPilot.enroll(value) if pilot else value
 
 func load_profile(levels: Array) -> Dictionary:
 	_levels = levels
@@ -59,6 +84,7 @@ func load_profile(levels: Array) -> Dictionary:
 		last_load_source = "new"
 		return fresh_profile()
 	var result := _sanitize_profile(raw)
+	if release_city and not raw.has("ad_progress"):last_recovery="city_migrated"
 	# An ACTIVE Rush checkpoint belongs to the previous process. It cannot
 	# resume stale time; clean PAUSED snapshots retain exactly their remainder.
 	var interrupted := Modes.interrupt_active(result)
@@ -105,6 +131,9 @@ func load_profile(levels: Array) -> Dictionary:
 func save_profile(profile: Dictionary) -> bool:
 	last_error = ""
 	last_saved_profile = {}
+	if release_city and (not CircuitBook.present(profile) or not _privacy_valid(profile)):
+		last_error="invalid_release_state"
+		return false
 	if not _current_assists_valid(profile):
 		last_error = "invalid_assists_snapshot"
 		return false
@@ -164,6 +193,10 @@ func save_profile(profile: Dictionary) -> bool:
 	if not backup_verified_and_replaced and _read_usable_document(path + ".bak").is_empty():
 		if DirAccess.copy_absolute(path,path+".bak.tmp") == OK and not _read_usable_document(path+".bak.tmp").is_empty():
 			DirAccess.rename_absolute(path+".bak.tmp",path+".bak")
+	# The primary is already committed. Mirror pilot receipts before presenting
+	# the project so recovery cannot normally revert a purchase or spent use.
+	if (pilot or release_city) and not confirm_delivery(document):
+		push_warning("Pilot primary committed, backup refresh unavailable")
 	last_saved_profile = document.duplicate(true)
 	return true
 
@@ -186,6 +219,9 @@ func complete_level(profile: Dictionary, level_id: int) -> Dictionary:
 
 func _sanitize_profile(raw: Dictionary) -> Dictionary:
 	var result := fresh_profile()
+	if city and raw.get("lessons") is Dictionary:
+		for key in [CityDiscovery.MIXED,CityDiscovery.STACK]:
+			if raw.lessons.get(key) is bool and raw.lessons[key]: result.lessons[key]=true
 	if raw.get("settings") is Dictionary:
 		result.settings = Presentation.normalize(raw.settings)
 		var preferences: Dictionary = raw.settings
@@ -224,7 +260,15 @@ func _sanitize_profile(raw: Dictionary) -> Dictionary:
 		result.assists=_normalize_numbers(raw.assists)
 	elif _is_phase1(raw) or _is_phase2(raw) or _is_phase3(raw) or _is_schema4(raw) or _is_schema5(raw):
 		result.assists=FactoryAssists.migrate(result)
+	if release_city:
+		CircuitBook.attach(result.economy)
+		result.ad_progress=_normalize_numbers(raw.get("ad_progress",AdPolicy.initial(result.completed)))
+		result.audience=_normalize_numbers(raw.get("audience",result.audience))
 	return result
+
+func _privacy_valid(p:Dictionary)->bool:
+	var a=p.get("audience")
+	return a is Dictionary and a.size()==2 and a.get("version") in [1,2] and a.get("group") in ["unset","child","teen","unknown","adult"] and p.get("completed") is Array and AdPolicy.valid(p.get("ad_progress"),p.completed)
 
 func _campaign_limit(raw: Dictionary) -> int:
 	if _is_phase1(raw): return 30
@@ -240,7 +284,7 @@ func _is_schema5(raw: Dictionary) -> bool:
 
 func _current_assists_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false
-	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
+	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),raw.economy.get("track"),raw.economy.get("circuits"),FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
 	if _validated_assists.has(key): return true
 	var valid=FactoryAssists.validate(raw)
 	if valid: _remember_valid(_validated_assists,key)
@@ -291,6 +335,8 @@ func _remember_valid(cache: Dictionary,key: String) -> void:
 
 func _current_economy_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return false
+	if TrackPilot.active(raw)!=(pilot and not circuits):return false
+	if not release_city and CircuitBook.present(raw)!=circuits:return false
 	var purchased=FactoryPacks.total(raw,"coins")
 	var key=JSON.stringify([raw.schema_version,raw.content_version,raw.completed,raw.economy,purchased],"",true).sha256_text()
 	if _validated_economy.has(key): return true
@@ -304,6 +350,10 @@ func _current_economy_valid(raw: Dictionary) -> bool:
 func _read_usable_document(source: String) -> Dictionary:
 	var raw := _read_document(source)
 	if raw.is_empty(): return {}
+	if release_city:
+		if CircuitBook.present(raw) or raw.has("audience") or raw.has("ad_progress"):
+			if not CircuitBook.present(raw) or not _privacy_valid(_normalize_numbers(raw)):return {}
+	if pilot and (raw.get("schema_version")!=SCHEMA_VERSION or not raw.get("economy") is Dictionary or not TrackPilot.isolated(raw)): return {}
 	if _is_phase1(raw) or _is_phase2(raw): return raw
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return {}
 	if _is_schema6(raw) or raw.schema_version==SCHEMA_VERSION:

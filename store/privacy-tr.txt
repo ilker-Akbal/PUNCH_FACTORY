@@ -1,15 +1,15 @@
-PUNCH FACTORY — Gizlilik metni taslağı / 12 Aralık 2026
-Yayın öncesi [YAYINCI YASAL ADI], [DESTEK E-POSTASI] ve [GİZLİLİK URL'Sİ] doldurulmalıdır. Bu dosya yayımlanmış bir politika değildir.
+PUNCH FACTORY 5.2 · Yerel deneme için gizlilik metni · 19 Aralık 2026
 
-Oyun hesabı ve bulut kaydı yoktur. Bölüm ilerlemesi, fabrika, tercihler, yerel rekorlar, günlük ödül kimlikleri ve satın alma hakkı cihazın uygulama alanında saklanır. Uygulama verilerini silmek veya oyunu kaldırmak yerel ilerlemeyi silebilir. Mağazadan geri yükleme yalnız doğrulanmış Destekçi Paketi hakkını getirir; Jetonları veya bölüm ilerlemesini getirmez.
+İlker Akbal, PUNCH FACTORY’nin geliştiricisidir. Gizlilik ve veli talepleri için akbalgames.support@gmail.com adresine yazabilirsin. Bu metin yerel test davranışını açıklar. Mağazada yayımlanmamıştır.
 
-Oyun çekirdeği çevrimdışı çalışır. Satın alma ve geri yükleme Google Play/Apple StoreKit hizmetleriyle; isteğe bağlı ödüllü reklam ve gizlilik seçimleri Google Mobile Ads/UMP ile internet üzerinden yürütülür. Ödeme bilgileri oyun tarafından alınmaz. Satın alma kanıtı ve işlem kimliği, tekrar hak vermeyi önlemek için yerel kayıtta tutulur.
+Çevrimdışı oyun
+Misafir tüm bölümlere erişebilir. Bölüm, tahta, şehir, hak, satın alma işlem özeti, bakiye ve tercihler oyunun cihazdaki korumalı alanında tutulur. Kayıt ve kurtarma kopyası uygulama verilerini silene kadar kalır. Test uygulaması kendi kayıt alanını kullanır. Tam doğum tarihi istenmez. İlk açılışta seçtiğin yaş aralığı ve tercih sürümü cihazda kalır. Çocuk, genç veya yaşını paylaşmayan kullanıcıya reklam ve sosyal giriş açılmaz. Yetişkin bağlantıları ve ödeme ekranı bu profillerde kapalıdır.
 
-Oyuna ayrı analiz, Crashlytics, hesap, reklam aracılık ağı veya bulut kayıt hizmeti eklenmemiştir. Bununla birlikte reklam SDK'sı IP adresi ve bundan çıkarılabilen yaklaşık konum, cihaz/uygulama tanımlayıcıları, reklam etkileşimleri ve tanılama/performance verileri işleyebilir; bunlar reklam, ölçüm ve sahtekârlık önleme amaçlarıyla Google'a veya ilgili reklam hizmetlerine aktarılabilir. SDK'ların varsayılan veri işleme davranışı, reklam kişiselleştirilmemiş olsa da tamamen ortadan kalkmaz.
+Reklam tercihleri
+Android denemesi yetişkin seçildiğinde izin durumunu Google UMP ile sorgular. Google Mobile Ads yalnız uygun izin sonucunda resmî test birimlerini kullanır. Genel kitle filtresi uygulanır. Oyun kişiselleştirme veya uygulamalar arası izleme istemez. Google, izin ve reklam iletimi, güvenlik ve tanı için ağ adresi, yaklaşık bölge, cihaz ve uygulama bilgileri ile etkileşim verilerini işleyebilir. Hassas konum izni istenmez. Ayarlar → Hesap ve gizlilik → Reklam tercihleri ile yeni istekleri durdurabilirsin. Reklam bildir bölümünde bir ileti taslağını görebilir ve göndermeden kapatabilirsin.
 
-Gerekli bölgelerde Google UMP gizlilik formu sunulur. UMP reklam istemeye izin vermeden reklam yüklenmez. Gerekli olduğunda Ayarlar ve Mağaza sayfalarında reklam gizlilik seçenekleri bulunur. iOS'ta ATT izni istenmez ve ödülün koşulu değildir. UMP seçimi ATT izni yerine geçmez. Temel günlük ödül reklamdan bağımsızdır.
+Hesap, ödeme ve dış hizmetler
+Yerel denemede uzaktan giriş, bakiye aktarımı, ücretli satın alma ve çevrimiçi reklam ödülü kapalıdır. Mağaza bağlantısı bekleyen işlem ve ürün uygunluğunu sorgulayabilir. Satın alma geçmişinin yönetimi ilgili mağazaya aittir. Bir web bağlantısını açarsan GitHub Pages, destek için yazarsan e-posta hizmeti ağ veya ileti verilerini işleyebilir. Bağlantılara oyuncu kimliği eklenmez. Sağlayıcılar farklı ülkelerde işlem yapabilir.
 
-Yerel veriler cihazın uygulama depolama ayarlarından silinebilir. Google/Apple hesap ve hizmet verileri için ilgili sağlayıcının gizlilik ve silme araçları kullanılır. Yayıncıya veri talepleri [DESTEK E-POSTASI] üzerinden iletilecektir. Hedef yaş kitlesi ve çocuklara yönelik reklam ayarları yayıncı tarafından henüz doğrulanmamıştır; yayın öncesi bu bölüm ve mağaza beyanları kesinleştirilmelidir.
-
-Google gizlilik: https://policies.google.com/privacy
-Apple gizlilik: https://www.apple.com/legal/privacy/
+Hakların
+Kayıt işleme amacı oyun hizmeti, destek amacı taleplerin çözümü, güvenlik amacı sahtekârlık ve mükerrer teslimi önlemektir. İzin gereken işlemler için tercih geri çekilebilir. Erişim, düzeltme, itiraz veya silme için ilgili platformu bildir. Şifre, ödeme bilgisi, kimlik belgesi ve çocuklara ait kişisel ayrıntı gönderme. Bu metin için hukuki dayanak, aktarım şartları ve destek iletilerinin saklama süresi yayın öncesinde geliştirici tarafından doğrulanmalıdır.

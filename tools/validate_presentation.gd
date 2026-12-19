@@ -132,6 +132,9 @@ func run() -> void:
 	# Dispatch real viewport events through the fixed factory controls.
 	root.size=Vector2i(720,1280)
 	app.size=Vector2(720,1280)
+	# The previous resize exercise used PRESET_TOP_LEFT. Headless windows
+	# can retain its old horizontal offset after switching to portrait.
+	app.position=Vector2.ZERO
 	app._layout()
 	for origin in ["blank","button","room"]:
 		app.show_customize("assembly")
@@ -157,6 +160,8 @@ func run() -> void:
 	var selector=app.page.get_child(0)
 	selector.scroll_to_level(1)
 	await process_frame
+	var grid_bounds=selector.scroll.get_global_rect()
+	check("Both swipe endpoints are on the level list",grid_bounds.has_point(Vector2(312,916)) and grid_bounds.has_point(Vector2(312,516)))
 	await scroll_swipe(Vector2(312,916),Vector2(312,516))
 	check("Only level grid scrolls without selecting",app.current_screen=="levels" and selector.scroll.scroll_vertical>10)
 	app.queue_free()

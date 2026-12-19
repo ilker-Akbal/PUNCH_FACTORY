@@ -1,5 +1,7 @@
 """Check the built app itself, including its actual Mach-O platform and bundled resources."""
 import hashlib
+import os
+from client import validate as validate_descriptor
 import json
 import plistlib
 import subprocess
@@ -22,7 +24,24 @@ def verify(app, kind, number):
     }
     for key, target in expected.items():
         if plist.get(key) != target:
-            raise ValueError(f"Unexpected {key}: {plist.get(key)!r}, expected {target!r}")
+            raise ValueError(f"Unexpected metadata field {key}")
+    assert plist.get('FirebaseAppDelegateProxyEnabled') is False and plist.get('FIREBASE_ANALYTICS_COLLECTION_DEACTIVATED') is True
+    assert sorted(row['SKAdNetworkIdentifier'] for row in plist['SKAdNetworkItems'])==json.loads((ROOT/'native/ios/skadnetwork.json').read_text())['ids']
+    descriptor=app/'GoogleService-Info.plist'
+    if os.environ.get("PF_IOS_FIREBASE_PLIST"):
+        if not descriptor.is_file() or descriptor.is_symlink():
+            raise ValueError("Missing configured client")
+        if plistlib.loads(descriptor.read_bytes()) != plistlib.loads(Path(os.environ["PF_IOS_FIREBASE_PLIST"]).read_bytes()):
+            raise ValueError("Packaged descriptor changed")
+    elif kind in ("archive", "ipa"):
+        raise ValueError("Signed build requires the verified client")
+    if descriptor.exists():
+        validate_descriptor(descriptor.read_bytes())
+        client=plistlib.loads(descriptor.read_bytes())
+        if plist.get('PFGoogleRedirectScheme')!=client.get('REVERSED_CLIENT_ID'):
+            raise ValueError("Invalid callback routing")
+        assert client['PROJECT_ID']=='punch-factory' and client['BUNDLE_ID']==CONFIG['bundle_id']
+        assert client['REVERSED_CLIENT_ID'] in [s for obj in plist['CFBundleURLTypes'] for s in obj['CFBundleURLSchemes']]
     assert sorted(plist["UIDeviceFamily"]) == [1, 2]
     assert set(plist["CFBundleLocalizations"]) == {"tr", "en"}
     assert all(plist[k]["CFBundlePrimaryIcon"]["CFBundleIconName"] for k in ("CFBundleIcons","CFBundleIcons~ipad"))
@@ -45,6 +64,7 @@ def verify(app, kind, number):
     pins = {p['identity']: p['state']['version'] for p in versions['pins']}
     assert pins['swift-package-manager-google-mobile-ads'] == CONFIG['google_mobile_ads']
     assert pins['swift-package-manager-google-user-messaging-platform'] == CONFIG['ump']
+    assert pins['firebase-ios-sdk']==CONFIG['firebase'] and pins['googlesignin-ios']==CONFIG['google_signin']
     result = dict(kind=kind, identity=expected, architectures=archs, families=plist['UIDeviceFamily'],
                   sdk=plist['DTSDKName'], privacy_manifests=manifests, packages=pins,
                   executable_sha256=hashlib.sha256(binary).hexdigest(), pck_sha256=hashlib.sha256(pck).hexdigest())

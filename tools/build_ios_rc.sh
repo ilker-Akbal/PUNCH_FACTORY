@@ -27,9 +27,8 @@ find "$out/xcode" -name libgodot.a -exec lipo -info {} \; | tee "$evidence/templ
 xcodebuild -project "$project" -scheme PunchFactory -sdk "$sdk" \
   -destination "$destination" -configuration Release -derivedDataPath "$out/Derived" \
   -clonedSourcePackagesDirPath "$cache/packages" CODE_SIGNING_ALLOWED=NO ARCHS="$arch" \
-  ONLY_ACTIVE_ARCH=NO build > "$evidence/build-$kind.log" 2>&1 || {
-  grep -m 30 -E 'error:|could not|failed' "$evidence/build-$kind.log" || true
-  tail -40 "$evidence/build-$kind.log"
+  CURRENT_PROJECT_VERSION="$number" MARKETING_VERSION="$(python3 -c 'import json; print(json.load(open("native/ios/application.json"))["version"])')" ONLY_ACTIVE_ARCH=NO build > "$evidence/build-$kind.log" 2>&1 || {
+  echo "Xcode $kind failed. Private build diagnostics remain on the temporary runner."
   exit 1
 }
 app="$out/Derived/Build/Products/Release-$sdk/PunchFactory.app"

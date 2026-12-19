@@ -1,15 +1,15 @@
-PUNCH FACTORY — Draft privacy policy / 12 December 2026
-Before publication, supply [LEGAL PUBLISHER NAME], [SUPPORT EMAIL] and [PRIVACY URL]. This file is not a published policy.
+PUNCH FACTORY 5.2 · Local preview privacy notice · 19 December 2026
 
-There is no game account or cloud save. Campaign progress, factory choices, settings, local records, daily reward identities and purchase entitlement are stored in the app's private device storage. Clearing app data or uninstalling may erase local progress. Restore purchases retrieves verified Supporter Pack ownership only, not Coins or campaign progress.
+İlker Akbal develops PUNCH FACTORY. Contact akbalgames.support@gmail.com for privacy and parental requests. This notice describes the local preview and has not been submitted to a store.
 
-Core play works offline. Purchases and restoration use Google Play/Apple StoreKit. Optional rewarded ads and privacy choices use Google Mobile Ads/UMP over the internet. The game does not receive payment card details. Purchase proof and transaction identifiers are retained locally to avoid duplicate grants.
+Offline play
+Guests can play every level. Progress, the current board, city, entitlements, purchase digests, balances and preferences stay in the app’s local storage. The save and recovery copy remain until app data is removed. The preview uses separate storage. We do not request a date of birth. Your age group and preference version stay on this device. Children, teens and people who decline to share an age group play without ads or social sign-in. Purchases and external links are blocked for these profiles.
 
-No separate analytics, Crashlytics, account, mediation network or cloud-save service is integrated. Advertising SDKs may nevertheless process IP addresses and approximate location inferred from them, device/app identifiers, advertising interactions and diagnostic/performance data. These may be transmitted to Google or related advertising services for ads, measurement and fraud prevention. Non-personalized ads do not eliminate all default SDK data processing.
+Ad choices
+The Android preview consults Google UMP for adults. Google Mobile Ads uses official test units only when the consent check permits requests. A general-audience filter applies. The game requests no personalization or cross-app tracking. Google may process IP addresses, approximate region, device and app details, interactions and diagnostics for consent, ad delivery and security. No precise location permission is requested. Go to Settings → Account & privacy → Ad choices to stop requests. Report an ad lets you review an email draft before deciding whether to send it.
 
-Google UMP presents privacy forms where required. Ads are not requested unless UMP permits them. Settings and Shop show ad privacy choices when the SDK requires an entry point. On iOS, ATT permission is not requested or required for rewards. UMP choices do not substitute for ATT authorization. The base daily reward is independent of ads.
+Account, purchases and external services
+Online sign-in, balance transfers, payments and online ad rewards are disabled in the preview. The store connection may query pending transactions and product availability. The relevant store manages purchase history. GitHub Pages may process network information when you open a link. The email provider handles messages you choose to send. No player identifier is added to website links. Providers may process data in other countries.
 
-Local data can be removed using the device's app-storage controls. Use Google/Apple privacy and deletion tools for their account/service data. Publisher requests will be handled through [SUPPORT EMAIL]. The intended age audience and child-directed advertising configuration have not yet been confirmed by the publisher; finalize this section and store disclosures before publication.
-
-Google privacy: https://policies.google.com/privacy
-Apple privacy: https://www.apple.com/legal/privacy/
+Your choices
+Local storage supports gameplay. Support uses correspondence to resolve requests. Security checks prevent fraud and duplicate delivery. Consent can be withdrawn where required. For access, correction, objections or deletion, include your platform. Do not send passwords, payment details, identity documents or children's personal information. The publisher must confirm legal bases, transfer safeguards and support retention before publication.
