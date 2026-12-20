@@ -55,6 +55,7 @@ static func command(profile: Dictionary, data: Dictionary, campaign: Array = [])
 		if run.status != "PAUSED": return _reject(profile, "run_active")
 		if mode=="rush" and int(run.remaining_ms)<=0: return _reject(profile,"timer_expired")
 		run.active=Rules.new_state(run.level)
+		if mode=="daily" and run.has("daily_moves"):run.daily_moves[int(run.order_index)-1].clear()
 		_assist(run)
 	elif kind == "checkpoint":
 		pass
@@ -78,6 +79,8 @@ static func command(profile: Dictionary, data: Dictionary, campaign: Array = [])
 			var recipe := str(data.get("recipe", ""))
 			if not Rules.can_cut(run.active, run.level, recipe, anchor, int(data.rotation)): return _reject(profile, "invalid_move")
 			run.active = Rules.cut(run.active, run.level, recipe, anchor, int(data.rotation))
+			if mode=="daily" and run.has("daily_moves"):
+				run.daily_moves[int(run.order_index)-1].append({"recipe":recipe,"x":anchor.x,"y":anchor.y,"rotation":int(data.rotation)})
 			if Rules.is_complete(run.active):
 				if not _complete_order(run, event): return _reject(profile, "generation_failed")
 				if run.status == "COMPLETE":
@@ -90,11 +93,13 @@ static func command(profile: Dictionary, data: Dictionary, campaign: Array = [])
 		elif kind == "undo":
 			if run.active.history.is_empty(): return _reject(profile, "nothing_to_undo")
 			run.active = Rules.undo(run.active)
+			if mode=="daily" and run.has("daily_moves"):run.daily_moves[int(run.order_index)-1].pop_back()
 			_assist(run)
 		elif kind == "hint":
 			if str(data.get("status", "")) == "SOLVED": _assist(run)
 		elif kind == "restart":
 			run.active = Rules.new_state(run.level)
+			if mode=="daily" and run.has("daily_moves"):run.daily_moves[int(run.order_index)-1].clear()
 			_assist(run)
 	else:
 		return _reject(profile, "invalid_command")
@@ -136,6 +141,9 @@ static func _start(original: Dictionary, candidate: Dictionary, mode: String, da
 	if mode == "daily":
 		run.day = day
 		run.orders = orders
+		# These are the accepted actions, never a client assertion of eligibility.
+		# Runs from older versions keep their unconditional offline reward.
+		run.daily_moves=[[],[],[]]
 	if mode == "rush":
 		run.remaining_ms = RUSH_DURATION_MS
 		run.score = 0
@@ -245,6 +253,12 @@ static func _valid_run(run: Dictionary, mode: String, active_validator: Callable
 	if mode == "daily":
 		if run.status not in ["ACTIVE", "PAUSED", "COMPLETE"] or not run.get("day") is String or not valid_day(run.day): return false
 		if run.seed != run.day: return false
+		if run.has("daily_moves"):
+			if not run.daily_moves is Array or run.daily_moves.size()!=3:return false
+			for moves in run.daily_moves:
+				if not moves is Array or moves.size()>Generator.MAX_CUTS:return false
+				for move in moves:
+					if not move is Dictionary or move.size()!=4 or not FactoryAssists.valid_move_shape(move):return false
 		if not run.get("orders") is Array or run.orders.size() != 3 or int(run.order_index) > 3: return false
 		var templates: Array = []
 		for index in range(3):

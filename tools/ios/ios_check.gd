@@ -76,7 +76,7 @@ func check_safe_area() -> void:
 
 func quiet(step: String) -> void:
 	check_safe_area()
-	check("protected profile "+step,not app.mobile.privacy.started and not app.mobile.privacy.consent and not app.mobile.privacy.can_offer())
+	check("protected profile "+step,not app.mobile.sdk_started and not app.mobile.privacy.started and not app.mobile.privacy.consent and not app.mobile.privacy.can_offer())
 	if OS.get_name()!="iOS" or failed:return
 	app.mobile.privacy.native_call("privacy_probe",{"step":step})
 	var deadline=Time.get_ticks_msec()+8000
@@ -192,10 +192,14 @@ func extra_screens(original: Dictionary) -> void:
 				app.profile=step.profile
 			app.show_factory()
 			check("next world unpurchased",CircuitBook.count(app.profile.economy)==4 and CircuitBook.quote(app.profile.economy).step==4)
+			var first=app.page.get_node("CircuitHub")
+			first.select(0)
+			check("night race track",first.index==0 and not first.map_open)
+			await capture("night_track")
 		elif n in [40,80]:
 			app.start_level(n+1)
 			check("practice "+str(n+1),app.current_screen=="practice")
-			check_safe_area()
+			await capture("practice"+str(n+1))
 		elif n==34:
 			app.show_factory()
 			var hub=app.page.get_node("CircuitHub")
@@ -284,6 +288,7 @@ func run() -> void:
 		check("StoreKit query completed",app.mobile.query_result in ["returned","failed"])
 	var shop=app.page.get_child(0)
 	if OS.get_name()=="iOS":
+		check("sandbox service ready",app.mobile.config.accounts and app.mobile.config.apple_oauth and app.mobile.privacy.remote.available)
 		check("catalog only",app.mobile.store_channel=="catalog" and not OS.has_feature("ios_sandbox_iap"))
 	for currency in ["coins","diamonds"]:
 		shop.select(currency)

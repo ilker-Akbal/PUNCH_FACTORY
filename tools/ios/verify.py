@@ -34,6 +34,29 @@ def check_store_resources(pck, kind):
     return digest
 
 
+def privacy_inventory(app, manifests):
+    # Union by category and purpose. Keep component sources to explain
+    # conflicts. A declaration does not prove an SDK sent a network request.
+    linked, domains, reasons, tracking = {}, set(), {}, []
+    for path in sorted(manifests):
+        data = plistlib.loads((app / path).read_bytes())
+        if data.get('NSPrivacyTracking') is True:
+            tracking.append(path)
+        domains.update(data.get('NSPrivacyTrackingDomains', []))
+        for row in data.get('NSPrivacyCollectedDataTypes', []):
+            name = row['NSPrivacyCollectedDataType']
+            item = linked.setdefault(name, dict(linked=False, tracking=False, purposes=[], sources=[]))
+            item['linked'] |= row.get('NSPrivacyCollectedDataTypeLinked') is True
+            item['tracking'] |= row.get('NSPrivacyCollectedDataTypeTracking') is True
+            item['sources'].append(path)
+            item['purposes'] = sorted(set(item['purposes']).union(row.get('NSPrivacyCollectedDataTypePurposes', [])))
+        for row in data.get('NSPrivacyAccessedAPITypes', []):
+            category = row['NSPrivacyAccessedAPIType']
+            reasons[category] = sorted(set(reasons.get(category, [])).union(row.get('NSPrivacyAccessedAPITypeReasons', [])))
+    return dict(manifest_count=len(manifests), declared_data=linked, required_reasons=reasons,
+                tracking_sources=tracking, tracking_domains=sorted(domains))
+
+
 def verify(app, kind, number):
     plist = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
@@ -80,15 +103,14 @@ def verify(app, kind, number):
     for framework in ("GoogleMobileAds", "UserMessagingPlatform"):
         root = f"Frameworks/{framework}.framework"
         assert f"{root}/PrivacyInfo.xcprivacy" in manifests and (app / root / framework).is_file()
-    for path in manifests:
-        plistlib.loads((app / path).read_bytes())
+    inventory = privacy_inventory(app, manifests)
     versions = json.loads((EVIDENCE / f"packages-{'simulator' if kind == 'simulator' else 'device'}.json").read_text())
     pins = {p['identity']: p['state']['version'] for p in versions['pins']}
     assert pins['swift-package-manager-google-mobile-ads'] == CONFIG['google_mobile_ads']
     assert pins['swift-package-manager-google-user-messaging-platform'] == CONFIG['ump']
     assert pins['firebase-ios-sdk']==CONFIG['firebase'] and pins['googlesignin-ios']==CONFIG['google_signin']
     result = dict(kind=kind, identity=expected, architectures=archs, families=plist['UIDeviceFamily'],
-                  sdk=plist['DTSDKName'], privacy_manifests=manifests, packages=pins,
+                  sdk=plist['DTSDKName'], privacy_manifests=manifests, privacy_inventory=inventory, packages=pins,
                   executable_sha256=hashlib.sha256(binary).hexdigest(), pck_sha256=pck_digest)
     (EVIDENCE / f"{kind}.json").write_text(json.dumps(result, indent=2))
     print(f"Verified {kind}: {expected['CFBundleIdentifier']} {CONFIG['version']} ({number}) {plist['DTSDKName']}")

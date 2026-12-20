@@ -15,7 +15,9 @@ var pause_pending: bool = false
 var finishing: bool = false
 var cover: Panel
 var last_event: Dictionary = {}
-var hud_stamp: String = ""
+var hud_tenth := -1
+var hud_score := -1
+var hud_assisted := false
 var warning_second: int = -1
 
 func _init(owner) -> void:
@@ -120,9 +122,12 @@ func tick() -> void:
 	if not in_game() or selected!="rush" or loading: return
 	if app.current_screen in ["game","loss"]:
 		var remaining=clock.checkpoint()
-		var stamp="%d/%d/%s"%[remaining/100,int(run_data().score),str(run_data().assisted)]
-		if stamp!=hud_stamp:
-			hud_stamp=stamp
+		var run=run_data()
+		var tenth=int(remaining)/100
+		if tenth!=hud_tenth or int(run.score)!=hud_score or run.assisted!=hud_assisted:
+			hud_tenth=tenth
+			hud_score=int(run.score)
+			hud_assisted=run.assisted
 			if is_instance_valid(app.game) and is_instance_valid(app.game.mode_label): app.game.mode_label.text=hud()
 		var second=ceili(remaining/1000.0)
 		if second>0 and second<=10 and second!=warning_second:

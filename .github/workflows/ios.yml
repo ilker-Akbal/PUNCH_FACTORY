@@ -41,6 +41,8 @@ jobs:
     env:
       # This image also includes Xcode 16. Select the iOS 26 SDK for the whole job.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+      PF_SANDBOX_API: https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/
+      PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
     # Leave room for one cold-boot recovery and Apple's processing window.
     timeout-minutes: 210
     steps:

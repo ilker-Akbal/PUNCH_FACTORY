@@ -16,6 +16,7 @@ var pilot=false
 var circuits=false
 var city=false
 var release_city=false
+var account_owner=""
 var sandbox_source: SaveStore
 var sandbox_blocked=false
 var path: String
@@ -149,6 +150,10 @@ func load_profile(levels: Array) -> Dictionary:
 	return result
 
 func save_profile(profile: Dictionary) -> bool:
+	if not FactoryPacks.Costs.belongs(profile,account_owner):
+		last_saved_profile={}
+		last_error="wrong_owner"
+		return false
 	last_error = ""
 	last_saved_profile = {}
 	if sandbox_blocked:
@@ -307,7 +312,7 @@ func _is_schema5(raw: Dictionary) -> bool:
 
 func _current_assists_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false
-	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),raw.economy.get("track"),raw.economy.get("circuits"),FactoryPacks.total(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
+	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),raw.economy.get("track"),raw.economy.get("circuits"),FactoryPacks.accounted(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
 	if _validated_assists.has(key): return true
 	var valid=FactoryAssists.validate(raw)
 	if valid: _remember_valid(_validated_assists,key)
@@ -360,7 +365,7 @@ func _current_economy_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return false
 	if TrackPilot.active(raw)!=(pilot and not circuits):return false
 	if not release_city and CircuitBook.present(raw)!=circuits:return false
-	var purchased=FactoryPacks.total(raw,"coins")
+	var purchased=FactoryPacks.accounted(raw,"coins")
 	var key=JSON.stringify([raw.schema_version,raw.content_version,raw.completed,raw.economy,purchased],"",true).sha256_text()
 	if _validated_economy.has(key): return true
 	var completed := _valid_completed(raw.completed)
@@ -372,7 +377,7 @@ func _current_economy_valid(raw: Dictionary) -> bool:
 
 func _read_usable_document(source: String) -> Dictionary:
 	var raw := _read_document(source)
-	if raw.is_empty(): return {}
+	if raw.is_empty() or not FactoryPacks.Costs.belongs(raw,account_owner):return {}
 	if release_city:
 		if CircuitBook.present(raw) or raw.has("audience") or raw.has("ad_progress"):
 			if not CircuitBook.present(raw) or not _privacy_valid(_normalize_numbers(raw)):return {}

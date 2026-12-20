@@ -23,9 +23,9 @@ from test_backend import DAY, SKU, UNITS
 class Identity:
     def verify(self, token):
         uid, provider = {'A':('one','apple'), 'G':('one','google'), 'B':('two','google'),
-                         'old':('one','apple'), 'optout':('one','google')}[token]
-        return dict(uid=uid, auth_time=DAY-(301 if token=='old' else 0), eligible_adult=True,
-                    ads_allowed=token!='optout', firebase={'sign_in_provider':provider+'.com'})
+                         'lost':('one','apple'), 'old':('one','apple'), 'optout':('one','google')}[token]
+        return dict(uid=uid, auth_time=DAY-(301 if token=='old' else 0), eligible_adult=token!='lost',
+                    ads_allowed=token not in ('lost','optout'), firebase={'sign_in_provider':provider+'.com'})
 
     def erase(self, uid, code):
         if code!='fresh': raise ValueError('blocked')
@@ -149,6 +149,12 @@ class LocalService(unittest.TestCase):
                 self.assertEqual(self.callback(t,slot,platform).status_code,200)
                 self.now+=120
             self.now+=86400
+
+    def test_deletion_does_not_require_marketing_or_age_grants(self):
+        self.buy()
+        for path in ('session','sync','quota','spend'):
+            self.assertEqual(self.post(path,'lost').status_code,403)
+        self.assertTrue(self.post('delete','lost',code='fresh').json()['deleted'])
 
     def test_deletion_fences_and_retention(self):
         self.buy()

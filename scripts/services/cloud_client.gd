@@ -25,7 +25,7 @@ func numbers(v):
 		for k in v:v[k]=numbers(v[k])
 	return v
 func send(path:String,data:Dictionary):
-	if not available or token=="" or path not in ["session","delete","sync","reserve","cancel","quota","purchase","spend","merge","progress"]:return false
+	if not available or token=="" or path not in ["session","delete","sync","reserve","cancel","quota","purchase","spend","merge","progress","daily"]:return false
 	var r=HTTPRequest.new()
 	r.timeout=12
 	r.max_redirects=0

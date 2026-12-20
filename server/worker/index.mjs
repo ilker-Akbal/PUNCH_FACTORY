@@ -1,0 +1,247 @@
+import {randomUUID, randomBytes} from 'node:crypto'
+import {Buffer} from 'node:buffer'
+import {price,products,offers,validate,verifyDaily,fields,requireValid as check} from './game.mjs'
+import {digest,identify,purchase,refundNotification,revokeApple,signedReward} from './providers.mjs'
+import layout from './placements.json' with {type:'json'}
+
+const currencies=['coins','diamonds','hint','undo']
+const statement=(db,sql,...args)=>args.length?db.prepare(sql).bind(...args):db.prepare(sql)
+const first=(db,sql,...args)=>statement(db,sql,...args).first()
+const execute=(db,sql,...args)=>statement(db,sql,...args).run()
+const unix=()=>Math.floor(Date.now()/1000)
+const day=t=>Math.floor(t/86400)
+const match=(s,pat)=>typeof s==='string' && pat.test(s)
+export const entry=(db,ref,uid,asset,delta,kind,subject,t)=>
+  statement(db,'INSERT INTO ledger VALUES(?,?,?,?,?,?,?) ON CONFLICT(reference) DO NOTHING',ref,uid,asset,delta,kind,subject,t)
+
+export async function balances(db,uid){
+  const {results}=await statement(db,'SELECT currency,sum(delta) n FROM ledger WHERE owner=? GROUP BY currency',uid).all()
+  const wallet=Object.fromEntries(currencies.map(k=>[k,0]))
+  for(const row of results)wallet[row.currency]=Math.max(0,row.n)
+  const {n:built}=await first(db,"SELECT count(*) n FROM ledger WHERE owner=? AND kind='city'",uid)
+  return {wallet,built}
+}
+export async function settle(db,uid,fact,t){
+  const {product,transaction,revoked}=fact
+  const pack=products.get(product)
+  check(pack && match(transaction,/^[0-9a-f]{64}$/) && typeof revoked==='boolean')
+  const key='ios:'+transaction
+  if(revoked){
+    const paid=await first(db,'SELECT * FROM ledger WHERE reference=? AND owner=? AND subject=?',key,uid,product)
+    check(paid)
+    await entry(db,'refund:'+key,uid,pack.currency,-pack.amount,'refund',product,t).run()
+  }else{
+    await entry(db,key,uid,pack.currency,pack.amount,'purchase',product,t).run()
+  }
+  const reversal=await first(db,'SELECT 1 FROM ledger WHERE reference=?','refund:'+key)
+  return {verified:!reversal,product,transaction,...await balances(db,uid)}
+}
+export async function spend(db,uid,command,action,t){
+  check(match(command,/^[a-f0-9]{32}$/))
+  const key='spend:'+uid+':'+command
+  if(Object.hasOwn(action,'city_step')){
+    fields(action,['city_step'])
+    const step=action.city_step
+    await entry(db,key,uid,'coins',-price(step),'city','city:'+step,t).run()
+  }else{
+    fields(action,['helper','fund','binding'])
+    const {helper,fund,binding}=action
+    check(['hint','undo'].includes(helper) && [helper,'diamonds'].includes(fund) && match(binding,/^[0-9a-f]{64}$/))
+    const cost=fund==='diamonds'&&helper==='hint'?2:1
+    await entry(db,key,uid,fund,-cost,'assist',helper+':'+binding,t).run()
+  }
+  return {command,...await balances(db,uid)}
+}
+export async function quota(db,uid,t) {
+  const used=Object.fromEntries(Object.keys(offers).map(k=>[k,0]))
+  const {results}=await statement(db,'SELECT slot,count(*) n FROM tickets WHERE owner=? AND bucket=? GROUP BY slot',uid,day(t)).all()
+  for(const row of results)used[row.slot]=row.n
+  const days=await statement(db,'SELECT day FROM daily WHERE owner=? EXCEPT SELECT series FROM tickets WHERE owner=?',uid,uid).all()
+  const row=await first(db,'SELECT cooldown FROM players WHERE owner=? AND deleting=0',uid)
+  return {valid:true,now_s:t,utc_day:day(t),used,reset_s:(day(t)+1)*86400,series:days.results.map(x=>x.day),
+    remaining:6-results.reduce((n,row)=>n+row.n,0),next_fullscreen_s:row.cooldown}
+}
+export async function reserve(db,uid,data,t){
+  fields(data,['slot','day','platform'])
+  check(Object.hasOwn(offers,data.slot) && ['ios','android'].includes(data.platform))
+  const daily=data.slot==='daily_bonus'
+  check(daily?match(data.day,/^\d{4}-\d\d-\d\d$/):data.day==='')
+  const ticket=randomBytes(32).toString('base64url')
+  await execute(db,'INSERT INTO tickets VALUES(?,?,?,?,?,?,?,NULL)',digest(ticket),uid,data.slot,data.platform,day(t),t,daily?data.day:null)
+  return {ticket}
+}
+export async function award(db,event,t) {
+  const pairs=[]
+  for(const platform of ['ios','android'])for(const [slot,offer] of Object.entries(offers)){
+    if(layout[platform][slot].split('/')[1]===event.unit) pairs.push({platform,slot,offer})
+  }
+  check(pairs.length===1)
+  const {platform,slot,offer}=pairs[0]
+  check(event.item===offer.item && event.quantity===offer.qty && Number.isSafeInteger(event.at) && event.at<=t+60)
+  // Only an explicitly marked, signed panel probe can succeed without a ticket.
+  if(event.ticket==='pf_panel_check')return {accepted:true,credited:false}
+  check(match(event.ticket,/^[\w-]{43}$/))
+  const ticket=digest(event.ticket)
+  const row=await first(db,'SELECT * FROM tickets WHERE ticket=? AND platform=? AND slot=?',ticket,platform,slot)
+  check(row && row.created-60<=event.at && event.at<=row.created+3600)
+  // D1 batches are transactional. A reused event or a different event on a
+  // settled ticket aborts the entire batch (unique constraint + trigger).
+  await db.batch([
+    statement(db,'UPDATE tickets SET event=? WHERE ticket=?',event.event,ticket),
+    statement(db,`INSERT INTO ledger SELECT ?,owner,?,?,'reward',?,? FROM tickets
+      WHERE ticket=? AND event=? ON CONFLICT(reference) DO NOTHING`,event.event,offer.credit,offer.qty,ticket,t,ticket,event.event)
+  ])
+  check(await first(db,'SELECT 1 FROM ledger WHERE reference=? AND subject=? AND owner=?',event.event,ticket,row.owner))
+  return {accepted:true}
+}
+function progress(row){return {rev:row.revision,state:row.progress?JSON.parse(row.progress):{}}}
+export async function merge(db,uid,row,data){
+  fields(data,['rev','choice','snapshot'])
+  check(data.rev===row.revision && ['local','remote','rollback'].includes(data.choice))
+  validate(data.snapshot)
+  const old=progress(row).state
+  const selected=data.choice==='local'?data.snapshot:data.choice==='remote'?old:JSON.parse(row.previous||'null')
+  check(selected?.completed)
+  const state={...selected,completed:[...new Set([...(old.completed||[]),...data.snapshot.completed])].sort((a,b)=>a-b)}
+  validate(state)
+  const text=JSON.stringify(state)
+  check(Buffer.byteLength(text)<120000)
+  const result=await execute(db,`UPDATE players SET previous=progress,progress=?,revision=revision+1
+    WHERE owner=? AND revision=? AND deleting=0`,text,uid,row.revision)
+  check(result.meta.changes===1)
+  return {rev:row.revision+1,state}
+}
+export async function eraseLocal(db,uid,t){
+  await db.batch([
+    statement(db,`INSERT OR REPLACE INTO fences SELECT reference,? FROM ledger WHERE owner=? AND kind IN ('purchase','reward','refund')`,t+180*86400,uid),
+    statement(db,'INSERT OR REPLACE INTO fences VALUES(?,?)','uid:'+uid,t+86400),
+    statement(db,'DELETE FROM players WHERE owner=? AND deleting=1',uid)
+  ])
+}
+export async function cleanup(db,t){
+  // Do not release yesterday's quota or recycle spent tickets. The payment
+  // ledger is retained until deletion. Never purge an unresolved deletion.
+  await db.batch([
+    statement(db,'DELETE FROM fences WHERE expires<=?',t),
+    statement(db,'DELETE FROM daily WHERE day<?',new Date((t-31*86400)*1000).toISOString().slice(0,10)),
+    statement(db,'DELETE FROM tickets WHERE created<?',t-32*86400)
+  ])
+}
+export async function command(env,id,path,data,t){
+  const db=env.DB, uid=id.owner
+  // Revoked eligibility denies every business operation. Only the same
+  // freshly authenticated Firebase identity can request erasure.
+  if(path==='session' && id.eligible!==true){
+    fields(data,[])
+    check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
+    const player=await first(db,"SELECT handle FROM players WHERE owner=?",uid)
+    return {delete_only:true,account:player?.handle||randomUUID(),provider:id.provider,apple_linked:!!id.apple}
+  }
+  check(path==='delete'||id.eligible===true)
+  if(path==='session'){
+    fields(data,[])
+    await execute(db,`INSERT INTO players(owner,handle,created)
+      SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)
+      ON CONFLICT(owner) DO NOTHING`,uid,randomUUID(),t,'uid:'+uid,t)
+  }
+  const row=await first(db,'SELECT * FROM players WHERE owner=?',uid)
+  if(path==='session' && row?.deleting)return {delete_only:true,account:row.handle,provider:id.provider,apple_linked:!!id.apple}
+  check(path==='delete'||(row && !row.deleting))
+  switch(path){
+    case 'session':return {account:row.handle,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),...await balances(db,uid)}
+    case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row)}
+    case 'progress':fields(data,[]);return progress(row)
+    case 'merge':return merge(db,uid,row,data)
+    case 'daily':
+      fields(data,['day','orders'])
+      check(id.ads && env.SCOPE==='Production')
+      verifyDaily(data.day,data.orders,t)
+      await execute(db,'INSERT OR IGNORE INTO daily(owner,day) VALUES(?,?)',uid,data.day)
+      return quota(db,uid,t)
+    case 'quota':fields(data,[]);check(id.ads);return quota(db,uid,t)
+    case 'reserve':check(id.ads && env.SCOPE==='Production');return reserve(db,uid,data,t)
+    case 'cancel':
+      fields(data,['ticket'])
+      check(await first(db,'SELECT 1 FROM tickets WHERE owner=? AND ticket=?',uid,digest(data.ticket)))
+      return {cancelled:false}
+    case 'purchase':
+      fields(data,['platform','proof'])
+      check(data.platform==='ios')
+      return settle(db,uid,await purchase(env,data.proof,row.handle),t)
+    case 'spend':
+      fields(data,['command','action'])
+      return spend(db,uid,data.command,data.action,t)
+    case 'delete':
+      fields(data,['code'])
+      check(t-id.authTime>=0 && t-id.authTime<=300 && typeof data.code==='string' && data.code.length<=8192)
+      check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
+      if(id.apple) await revokeApple(env,id.apple,data.code)
+      await execute(db,'UPDATE players SET deleting=1 WHERE owner=?',uid)
+      await id.erase()
+      await eraseLocal(db,uid,t)
+      return {deleted:true}
+    default:throw Error('operation')
+  }
+}
+// JSON.parse would otherwise silently overwrite duplicate (also escaped) keys.
+export function strictJSON(text){
+  const doc=JSON.parse(text)
+  const stack=[]
+  for(const token of text.matchAll(/"(?:[^"\\]|\\.)*"\s*:?[ \t]*|[{}\[\]]/g)){
+    const t=token[0].trim()
+    if(t==='{'||t==='['){check(stack.length<24);stack.push(new Set())}
+    else if(t==='}'||t===']')stack.pop()
+    else if(t.endsWith(':')){
+      const name=JSON.parse(t.slice(0,-1))
+      check(!stack.at(-1).has(name) && !['__proto__','constructor','prototype'].includes(name))
+      stack.at(-1).add(name)
+    }
+  }
+  return doc
+}
+const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+export default {
+  async fetch(request,env){
+    const url=new URL(request.url), t=unix()
+    const callback=url.pathname==='/v1/ssv'
+    try{
+      check(request.url.startsWith('https://') || ['localhost','127.0.0.1'].includes(url.hostname))
+      check(['Production','Sandbox'].includes(env.SCOPE))
+      const db=env.DB
+      if(callback){
+        check(request.method==='GET' && env.SCOPE==='Production')
+        const event=await signedReward(request.url.slice(request.url.indexOf('?')+1))
+        check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        return json(await award(db,event,t))
+      }
+      if(request.method==='GET' && url.pathname==='/v1/health'){
+        check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        return json({service:'punch-factory',version:1,scope:env.SCOPE,db:true,
+          identity:!!env.FIREBASE_WEB_API_KEY,appleRevocation:!!env.APPLE_SIGN_IN_P8,
+          store:!!(env.IAP_PRIVATE_KEY && env.IAP_ISSUER_ID && env.IAP_KEY_ID)})
+      }
+      check(request.method==='POST' && /^\/v1\/[a-z]+$/.test(url.pathname) && !url.search)
+      const n=Number(request.headers.get('content-length'))
+      check(n>0 && n<=131071 && /^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))
+      const text=await request.text()
+      check(Buffer.byteLength(text)===n)
+      const body=strictJSON(text)
+      if(url.pathname==='/v1/apple'){
+        fields(body,['signedPayload'])
+        const {handle,fact}=await refundNotification(env,body.signedPayload)
+        check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        const player=await first(db,'SELECT owner FROM players WHERE handle=? AND deleting=0',handle)
+        check(player)
+        await settle(db,player.owner,fact,t)
+        return json({accepted:true})
+      }
+      const id=await identify(env,request.headers.get('Authorization'))
+      check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+      return json(await command(env,id,url.pathname.slice(4),body,t))
+    }catch{return json({error:'operation_denied'},callback?400:403)}
+  },
+  async scheduled(_,env){
+    check((await first(env.DB,'SELECT name FROM realm'))?.name===env.SCOPE)
+    await cleanup(env.DB,unix())
+  }
+}

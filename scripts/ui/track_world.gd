@@ -36,9 +36,12 @@ func _ready() -> void:
 	visibility_changed.connect(_activity)
 	refresh(installed,false)
 
+func _plate_path() -> String:
+	return "res://assets/track/circuit.png" if installed else "res://assets/track/site.png"
+
 func refresh(built: bool, launch: bool) -> void:
 	installed=built
-	plate.texture=load("res://assets/track/circuit.png" if installed else "res://assets/track/site.png")
+	plate.texture=load(_plate_path())
 	mouse_filter=MOUSE_FILTER_STOP if installed and not still else MOUSE_FILTER_IGNORE
 	if installed: _pose(0)
 	else:

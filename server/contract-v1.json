@@ -2,7 +2,7 @@
   "version": 1,
   "transport": "HTTPS, no redirects or credentials in logs. Loopback test process only binds 127.0.0.1:8752.",
   "base": "/v1/",
-  "authentication": "Authorization Bearer Firebase ID token for punch-factory. A server-issued eligible_adult claim is mandatory. Anonymous writes and client-supplied ownership, prices and amounts are rejected.",
+  "authentication": "Firebase ID token for punch-factory. Server-issued eligible_adult for all gameplay and wallet operations. A fresh identity may delete its own account without ad or adult grants. An unapproved session can only show deletion and logout. No client-supplied eligibility, prices or totals.",
   "maxBytes": 131071,
   "contentType": "application/json",
   "errors": {
@@ -44,14 +44,15 @@
     "spend": {
       "request": [
         "command (32 lowercase hex)",
-        "action.city_step (0..35)"
+        "action.city_step (0..35) OR action.{helper, fund, binding}"
       ],
       "response": [
         "wallet",
-        "built"
+        "built",
+        "command"
       ],
-      "replay": "Same command ID and step. New ID for a prior step rejected.",
-      "scope": "Only a server-priced city step. The 150-coin race test calls the trusted ledger directly. No arbitrary client amounts."
+      "replay": "Same owner, command, action, binding and price only. Conflicting calls rejected atomically.",
+      "scope": "Workers v1 prices 36 steps and validates hint/undo against rights or 2/1 diamonds. The 150-coin race exercises trusted ledger statements only."
     },
     "progress": {
       "request": [],
@@ -115,6 +116,16 @@
         "deleted"
       ],
       "authorization": "Fresh provider authentication within 300 s. Unconfigured Apple revocation is denied before locking. Provider errors after a verified request keep deletion queued with the account locked."
+    },
+    "daily": {
+      "request": [
+        "day",
+        "orders (three ordered cut paths)"
+      ],
+      "response": [
+        "quota fields"
+      ],
+      "scope": "Rebuild UTC template choices and replay every move on the server. Offline base reward is independent."
     }
   },
   "GET": {
@@ -123,9 +134,9 @@
   "operations": [
     "Use separate private directories per environment. No public database or raw credentials in backups.",
     "Delivery and refunds require store credentials. Apple notifications must be signed. Requery Play status after provider notifications.",
-    "Approval needed for retention and account ownership checks. Do not activate until the secure endpoint, aged-user eligibility and revocation are verified.",
     "Detached purchase and reward digests remain for 180 days. A UID digest fences stale authentication for 24 hours. Run Book.pending with trusted UTC for expiry. Backups require separate retention and recovery controls.",
-    "The loopback launcher has no production mode, no Apple revocation signer, and cannot authorize live SSV. Set up a reviewed HTTPS service and verified account/ads claims before enabling these paths."
+    "The loopback launcher has no production mode, no Apple revocation signer, and cannot authorize live SSV. Set up a reviewed HTTPS service and verified account/ads claims before enabling these paths.",
+    "Use server/worker/review.mjs only in an administrative process. Pass an OAuth access token and an independently reviewed decision over protected stdin. The public Worker never receives admin credentials. Denials invalidate previous sessions. Keep both deployment scopes and databases distinct."
   ],
   "wire": "Exact request keys, application/json with Content-Length. Duplicate keys rejected. Any denied or ambiguous response must leave the receipt unfinished."
 }

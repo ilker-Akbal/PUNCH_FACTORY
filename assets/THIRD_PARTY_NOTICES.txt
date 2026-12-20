@@ -1,4 +1,4 @@
-PUNCH FACTORY 1.0.0-rc1 - THIRD-PARTY NOTICES
+PUNCH FACTORY 1.0.0 - THIRD-PARTY NOTICES
 
 This game uses Godot Engine 4.7.2.stable.official.ed1daf0bf.
 The complete upstream Godot license and copyright/license index follow.

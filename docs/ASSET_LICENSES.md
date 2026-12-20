@@ -1,6 +1,6 @@
 # Varlıklar, kaynaklar ve lisans bilgileri
 
-İnceleme tarihi: 12 Aralık 2026. Harici stok görsel, ücretli varlık paketi, indirilen ses örneği veya ek font dosyası kullanılmadı. Mağaza tanıtım PNG'leri özgün çizimlerden üretildi; tipografi yerel Arial ile rasterleştirildi, font dosyası dağıtılmadı.
+İnceleme tarihi: 21 Aralık 2026. Harici stok görsel, ücretli varlık paketi, indirilen ses örneği veya ek font dosyası kullanılmadı. Mağaza tanıtım PNG'leri özgün çizimlerden üretildi; tipografi yerel Arial ile rasterleştirildi, font dosyası dağıtılmadı.
 
 | İçerik | Kaynak | Durum |
 |---|---|---|
@@ -12,6 +12,10 @@
 | Yazı gösterimi | Godot'un yerleşik yazı tipi ve metin sistemi | Projeye ayrıca font dosyası kopyalanmadı; motorun üçüncü taraf lisansları geçerlidir |
 
 Yeni özgün ses varlıkları CC0-1.0 ile sağlanır; bildirim `assets/THIRD_PARTY_NOTICES.txt` içinde paketlenir. Diğer özgün proje içeriği için ayrıca bir açık kaynak dağıtım lisansı seçilmedi. Godot'un lisansı, oyun içeriğine kendiliğinden uygulanmaz.
+
+## Oyuncak Şehri
+
+Build 5 ve 5.1 paketlerindeki 42 şehir, 50 pist görseli, simge ve 12 ses kaynağı aynı dosyalarla eşleşti. Yarış sahnesi ve şehir parçaları için proje içinde `tools/render_track.py`, `tools/render_circuit.py` ve `tools/bake_city_map.gd` bulunur. Bu karşılaştırma kaynakların sürekliliğini gösterir. Dışarıdan sağlanan çizim ve modellerin hak sahipliğini yayıncı teyit etmelidir.
 
 ## Godot Engine
 
@@ -25,8 +29,8 @@ Android SDK, JDK ve emülatör geliştirme araçlarıdır; proje sanat veya ses 
 
 ## Mobil hizmetler
 
-Android adayında Google Play Billing 9.2.1, Google Mobile Ads 25.5.0 ve UMP 4.0.0 doğrudan kullanılır. Yerel köprü `native/android/PunchFactoryMobile.java` proje kodudur. Google SDK'ları Godot MIT lisansı kapsamında değildir; Google Android SDK/Play ve Mobile Ads kullanım koşulları geçerlidir. Bağımlılıkların POM lisansları ve arşivlerindeki LICENSE/NOTICE dosyaları paket envanterinde ayrıca saklanır. Firebase, Crashlytics veya reklam aracılık adaptörü eklenmedi.
+Android adayında Google Play Billing 9.2.1, Google Mobile Ads 25.5.0 ve UMP 4.0.0 doğrudan kullanılır. Yerel köprü `native/android/PunchFactoryMobile.java` proje kodudur. Google SDK'ları Godot MIT lisansı kapsamında değildir; Google Android SDK/Play ve Mobile Ads kullanım koşulları geçerlidir. Bağımlılıkların POM lisansları ve arşivlerindeki LICENSE/NOTICE dosyaları paket envanterinde ayrıca saklanır. Firebase Auth 24.0.1, AndroidX Credentials 1.5.0 ve Google ID 1.1.1 hesap akışını sağlar. Firebase Analytics ve Crashlytics bu sürüme dahil edilmedi.
 
-iOS kaynak projesinin Xcode iskeleti [Godot StoreKit2 v0.2](https://github.com/godot-sdk-integrations/godot-storekit2/tree/v0.2) MIT lisansından uyarlanmıştır; tam lisans `native/ios/LICENSE` dosyasındadır. İşlem köprüsü doğrulama, kalıcı kayıt sonrası finish ve uzlaştırma akışı için değiştirildi. Kaynakta GoogleMobileAds 13.13.0 ve UMP 3.1.0 sabitlendi; macOS üzerinde derlenmedi. İncelenen Poing/Billing eklenti indirmeleri `.local/mobile-upstream` altında araştırma girdisidir ve oyuncu paketine dahil edilmez.
+iOS kaynak projesinin Xcode iskeleti [Godot StoreKit2 v0.2](https://github.com/godot-sdk-integrations/godot-storekit2/tree/v0.2) MIT lisansından uyarlanmıştır; tam lisans `native/ios/LICENSE` dosyasındadır. İşlem köprüsü doğrulama, kalıcı kayıt sonrası finish ve uzlaştırma akışı için değiştirildi. Google Mobile Ads 13.13.0, UMP 3.1.0, Firebase Auth 13.3.0 ve Google Sign-In 10.1.0 macOS üzerinde derlendi. Firebase iOS ve Google Sign-In açık kaynak kodu Apache-2.0 kapsamındadır. Google hizmetlerinin ayrı kullanım koşulları geçerlidir. Bildirimler `assets/MOBILE_NOTICES.txt` dosyasında bulunur. İncelenen Poing/Billing eklenti indirmeleri `.local/mobile-upstream` altında araştırma girdisidir ve oyuncu paketine dahil edilmez.
 
 Kaynak koşullar: [Mobile Ads SDK](https://developers.google.com/admob/android/sdk), [Google API koşulları](https://developers.google.com/terms), [Android SDK lisansı](https://developer.android.com/studio/terms).

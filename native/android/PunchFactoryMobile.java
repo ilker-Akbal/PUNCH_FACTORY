@@ -54,10 +54,14 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         } catch(JSONException e) { throw new IllegalStateException(e); }
     }
     private void ui(Runnable r) { Activity a=getActivity(); if(a!=null) a.runOnUiThread(r); }
+    private boolean accountsEnabled;
     @UsedByGodot public void start(String configuration) { ui(()-> {
-        if(started) return; started=true;
+        if(started) return;
         try {
             JSONObject c=new JSONObject(configuration);
+            if(!c.optBoolean("adult_allowed",false))return;
+            started=true;
+            accountsEnabled=c.optBoolean("accounts",false) && !c.optBoolean("tracking",true) && c.optString("api").startsWith("https://");
             PRODUCT=c.getString("product_id");
             JSONArray ids=c.getJSONArray("pack_ids");
             for(int i=0;i<ids.length();i++) packs.add(ids.getString(i));
@@ -196,10 +200,10 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         try{
             JSONObject cmd=new JSONObject(text),d=cmd.getJSONObject("data");
             switch(cmd.getString("action")){
-                case "auth":authenticate(d,cmd.getInt("epoch"));break;
+                case "auth":if(started && accountsEnabled && "adult".equals(d.optString("audience")))authenticate(d,cmd.getInt("epoch"));break;
                 case "logout":account="";if(auth!=null)auth.signOut();break;
                 case "owner":account=d.optString("id");break;
-                case "consent":consentStart(d);break;
+                case "consent":if(started)consentStart(d);break;
                 case "pause_ads":revision++;allowed=false;transition=null;hide();break;
                 case "stop_ads":revision++;allowed=false;transition=null;slots=null;hide();break;
                 case "hide":hide();break;

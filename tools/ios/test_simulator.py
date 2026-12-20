@@ -180,13 +180,13 @@ class CheckpointTests(unittest.TestCase):
     def records(self):
         # Independent checkpoints for the simulator-only profile branches.
         steps = ('home tutorial result factory city factory_after collection shop_coins '
-                 'shop_diamonds level35 trial rescue rescued city_quote city_upgraded level201 '
+                 'shop_diamonds level35 trial rescue rescued night_track city_quote city_upgraded practice41 practice81 level201 '
                  'level300 milestone puzzle pause loss hint accessible relaunch restored complete').split()
         records = []
         for i, step in enumerate(steps):
-            completed = [0,0,1,1,1,1,1,1,1,34,34,34,34,34,34,200,299][i] if i<17 else 5
-            coins = completed*100 - (300 if step=='city_upgraded' else 0)
-            diamonds = {0:8,1:8,34:20,200:88,299:126,5:10}[completed] if i<21 else 7
+            completed = [0,0,1,1,1,1,1,1,1,34,34,34,34,15,34,34,40,80,200,299][i] if i<20 else 5
+            coins = completed*100 - {'city_upgraded':300,'night_track':1500}.get(step,0)
+            diamonds = {0:8,1:8,15:14,34:20,40:24,80:40,200:88,299:126,5:10}[completed] if i<24 else 7
             stock = (3,3) if 9<=i<=12 else (0,0)
             journal = []
             if 10<=i<=12:
@@ -195,10 +195,11 @@ class CheckpointTests(unittest.TestCase):
             if step=='rescued':
                 journal.append(['rescue',0,0,1])
                 stock = (2,2)
-            records.append(dict(step=step, sequence=i+1 if i<24 else i-23, schema=7, failed=False,
+            records.append(dict(step=step, sequence=i+1 if i<27 else i-26, schema=7, failed=False,
                 checks=[dict(passed=True)], obsolete=[], completed=completed, journal=journal,
-                large=13<=i<=16 or i>=22, belt=0, coins=coins,
-                trial=stock[0],rescue=stock[1],diamonds=diamonds,level=completed+1,screen='game'))
+                large=13<=i<=19 or i>=25, belt=0, coins=coins,
+                trial=stock[0],rescue=stock[1],diamonds=diamonds,level=completed+1,
+                screen='practice' if step.startswith('practice') else 'factory' if step=='night_track' else 'game'))
         return records
 
     def test_contract(self):
@@ -210,8 +211,8 @@ class CheckpointTests(unittest.TestCase):
                 sim.verify_records(invalid)
 
     def test_wrong_currency_stock_and_unverified_steps(self):
-        for index,key,value in [(2,'coins',0),(11,'trial',3),(12,'rescue',3),(14,'coins',3400),
-                                (16,'level',301),(21,'diamonds',9),(24,'sequence',25),
+        for index,key,value in [(2,'coins',0),(11,'trial',3),(12,'rescue',3),(13,'coins',500),(13,'screen','home'),(15,'coins',3400),
+                                (16,'screen','game'),(19,'level',301),(24,'diamonds',9),(27,'sequence',28),
                                 (3,'obsolete',['Info']),(0,'checks',[dict(passed=False)])]:
             rows=self.records()
             rows[index][key]=value

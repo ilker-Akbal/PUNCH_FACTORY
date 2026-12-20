@@ -397,7 +397,7 @@ static func command(profile: Dictionary, action: Dictionary, levels: Array) -> D
 	return _success(profile, result, event)
 
 static func _valid_profile(profile: Dictionary, levels: Array) -> bool:
-	return profile.get("economy") is Dictionary and profile.get("completed") is Array and validate(profile.economy, profile.completed, levels,FactoryPacks.total(profile,"coins"))
+	return profile.get("economy") is Dictionary and profile.get("completed") is Array and validate(profile.economy, profile.completed, levels,FactoryPacks.accounted(profile,"coins"))
 
 static func _success(before: Dictionary, after: Dictionary, event: Dictionary) -> Dictionary:
 	return {"ok":true,"changed":before != after,"profile":after,"event":event,"error":""}

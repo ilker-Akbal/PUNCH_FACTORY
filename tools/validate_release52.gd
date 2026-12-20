@@ -10,6 +10,7 @@ func _initialize():call_deferred("run")
 func run():
 	var lv=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	upgrade_build4(lv)
+	online_costs(lv)
 	var path="user://test52-"+str(Time.get_ticks_usec())+"/save.json"
 	var old=SaveStore.new(path)
 	var p=old.load_profile(lv)
@@ -82,6 +83,16 @@ func run():
 	check(not "Sign in with Apple" in captions and not "Sign in with Google" in captions,"hide unavailable sign in")
 	service.earn()
 	check(app.current_screen=="account" and not service.can_offer() and not service.offers_visible(),"no verification, no award")
+	service.banner_height=178.0
+	service.banner_reserved=true
+	service.handle({"kind":"banner","status":"failed","generation":service.generation-1})
+	check(service.banner_reserved and service.banner_height>0,"ignore obsolete failure")
+	service.handle({"kind":"banner","status":"failed","generation":service.generation})
+	check(not service.banner_reserved and service.banner_height==0,"failed banner gives space back")
+	app.completion_event.interstitial=true
+	var instant=Time.get_ticks_msec()
+	service.purchase_cooldown()
+	check(service.next_ms>=instant+120000 and not app.completion_event.has("interstitial"),"no ad after purchase")
 	service.withdraw()
 	check(not service.offers_visible() and service.adult() and adult_store.load_profile(lv).audience.version==2,"withdraw persistent")
 	service.handle({"kind":"consent","status":"ready","can_request_ads":true})
@@ -110,6 +121,13 @@ func run():
 	service.handle({"kind":"auth","status":"ok","epoch":old_epoch,"token":"stale-fixture"})
 	check(service.remote.token.is_empty() and service.user=="","ignore old session events")
 	service.busy=""
+	service.reply("session",true,{"delete_only":true,"account":"12345678-1234-1234-1234-123456789012","provider":"google","apple_linked":false})
+	check(service.delete_only and not service.allow_purchase() and not service.can_offer(),"withdrawn grant cannot spend")
+	service.sync_screen()
+	check(app.current_screen=="account","restricted session cannot merge")
+	service.delete_screen()
+	check(app.current_screen=="delete" and app.profile==guest,"delete path without advertising consent")
+	service.clear_session()
 	app.sound.suspend(true)
 	await create_timer(.35).timeout
 	app.queue_free()
@@ -170,3 +188,52 @@ func upgrade_build4(lv):
 			check(upgrade.save_profile(current) and upgrade.confirm_delivery(current),"commit migration")
 			first=upgrade.load_profile(lv)
 		else:check(current==first,"no second investment or refund")
+
+func online_costs(levels):
+	var path="user://costs-%d/profile.json"%Time.get_ticks_usec()
+	var storage=SaveStore.new(path,false,false,false,true)
+	storage.account_owner="account-one".sha256_text()
+	var t=ProfileTransactions.new(storage,levels)
+	var p=storage.load_profile(levels)
+	p.audience.group="adult"
+	for i in range(1,4):
+		p=t.complete(p,i).profile
+	var level=levels[3]
+	p.active=FactoryRules.new_state(level)
+	FactoryAssists.sync(p,levels,"campaign")
+	check(storage.save_profile(p),"funded save initial")
+	var coins=p.economy.wallet
+	var diamonds=p.assists.wallet
+	for kind in ["hint","undo"]:
+		if kind=="undo":
+			var move=level.solution[0]
+			p.active=FactoryRules.cut(p.active,level,move.recipe,Vector2i(move.x,move.y),move.rotation)
+			FactoryAssists.sync(p,levels)
+		var ctx=p.assists.attempts.campaign
+		var key=FactorySolver.state_key(p.active,level)
+		var op=ctx.id+(":hint:"+key if kind=="hint" else ":undo:"+str(ctx.serial))
+		var request={"type":kind,"mode":"campaign","serial":ctx.serial,"attempt":ctx.id,"state_key":key,"operation":op,"status":"SOLVED","path":level.solution}
+		var id=FactoryPacks.Costs.command(storage.account_owner,op)
+		p.commerce.outbox={"id":id,"fund":"diamonds"}
+		check(storage.save_profile(p),"pending command "+kind)
+		p=storage.load_profile(levels)
+		check(not t.assist(p,request,"bad").ok,"reject wrong command")
+		var result=t.assist(p,request,id)
+		check(result.ok and result.profile.assists.wallet==diamonds and not result.profile.commerce.has("outbox"),"account expense "+kind)
+		if not result.ok:return
+		p=result.profile
+		check(t.assist(p,request,id).profile==p,"no second account expense")
+	var paid=FactoryPacks.Costs.build(p,storage.account_owner,CircuitBook.quote(p.economy))
+	check(not paid.is_empty() and paid.economy.wallet==coins and storage.save_profile(paid),"online city does not spend local coins")
+	if paid.is_empty():return
+	check(FactoryPacks.total(paid,"coins")==0 and FactoryPacks.total(paid,"diamonds")==0,"no fabricated store receipts")
+	check(FactoryPacks.Costs.amount(paid,"coins")==300 and FactoryPacks.Costs.amount(paid,"diamonds")==3,"matches exact confirmed costs")
+	var saved=storage.last_saved_profile.duplicate(true)
+	check(storage.load_profile(levels)==saved and storage.confirm_delivery(saved),"primary and backup")
+	var bad=saved.duplicate(true)
+	bad.commerce.funded.expenses["city:1"]="wrong"
+	check(not storage.save_profile(bad),"reject altered debit")
+	storage.account_owner="other".sha256_text()
+	check(not storage.save_profile(saved),"no other account")
+	storage.account_owner=""
+	check(not storage.save_profile(saved),"no import into guest")

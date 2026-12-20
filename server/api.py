@@ -24,7 +24,7 @@ def application(db,identity,stores,verifier,units,scope,clock=time.time,game=Non
         if path in ('session','sync','progress','quota'):
             check(not data,'unexpected_payload')
         check(not {"uid","amount","owner","balance","credential","now"} & data.keys(),"unexpected_fields")
-        check(claims.get("eligible_adult") is True,"eligibility_not_verified")
+        check(path=="delete" or claims.get("eligible_adult") is True,"eligibility_not_verified")
         book=chain()
         try:
             if path=='session':

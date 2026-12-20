@@ -25,6 +25,8 @@ class Provider extends RefCounted:
 	var finishes=[]
 	var forbidden=0
 	var early=false
+	var starts=[]
+	func start(raw):starts.append(JSON.parse_string(raw).get("adult_allowed"))
 	func reconcile():refreshes+=1
 	func action(raw):
 		var cmd=JSON.parse_string(raw)
@@ -178,6 +180,9 @@ func ages():
 			shop.select(tab)
 			for sku in PRODUCTS[tab]:tap(shop.buttons[sku])
 		privacy.begin()
+		mobile.start_services()
+		mobile.resume()
+		check(fake.starts.is_empty() and not mobile.sdk_started,"no protected store initialization")
 		privacy.auth("apple","login")
 		privacy.auth("google","login")
 		mobile.privacy_options()
@@ -187,6 +192,7 @@ func ages():
 	app.profile.audience.group="adult"
 	privacy.begin()
 	check(privacy.enable_test,"official test mode selected by production code")
+	check(fake.starts==[true],"one adult initialization")
 	open_shop()
 
 func retry(language):

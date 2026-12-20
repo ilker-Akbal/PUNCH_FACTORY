@@ -232,7 +232,7 @@
     "en": "100 Coins saved. One bonus per day after a full ad."
   },
   "ad_unavailable": {
-    "tr": "Reklam hazır değil. Ödülün korundu.",
+    "tr": "Reklam yüklenemedi. Ödülün korundu.",
     "en": "Ad unavailable. Your reward is safe."
   },
   "product_owned": {
@@ -296,8 +296,8 @@
     "en": "You own this pack."
   },
   "shop_verification_unavailable": {
-    "tr": "Doğrulama hazır değil. Alım kapalı.",
-    "en": "Verification unavailable. Buying is off."
+    "tr": "Mağazaya ulaşılamadı. Yenile.",
+    "en": "Store unavailable. Refresh."
   },
   "shop_invalid_purchase": {
     "tr": "Alım doğrulanamadı. Hak verilmedi.",

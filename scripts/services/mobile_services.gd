@@ -23,6 +23,7 @@ var active_operation=""
 var earned_retry=""
 var receipt_retries: Dictionary={}
 var purchase_busy=false
+var sdk_started=false
 var shield: ColorRect
 
 func _ready() -> void:
@@ -42,12 +43,26 @@ func _ready() -> void:
 	elif OS.get_name()=="iOS" and ClassDB.class_exists("PunchFactoryMobile"):
 		native=ClassDB.instantiate("PunchFactoryMobile")
 	if native!=null:
-		store_status="loading"
 		native.mobile_event.connect(_native_event,CONNECT_DEFERRED)
-		native.start(JSON.stringify(config))
 		if privacy:privacy.call_deferred("begin")
+		else:start_services()
 	elif needs_environment():
 		store_environment="failed"
+
+func start_services():
+	if sdk_started or native==null or (privacy and (not privacy.active or not privacy.adult())):return
+	sdk_started=true
+	store_status="loading"
+	config.adult_allowed=privacy==null or privacy.adult()
+	native.start(JSON.stringify(config))
+
+func sandbox_cloud()->bool:
+	if not OS.has_feature("verified_sandbox_cloud") or not OS.has_feature("ios_sandbox_iap"):return false
+	if config.get("accounts")!=true or config.get("apple_oauth")!=true or config.get("ios_store")!="sandbox":return false
+	if config.get("live_traffic")!=false or config.get("tracking")!=false or config.get("environment")!="official_test_ads":return false
+	var pattern=RegEx.new()
+	pattern.compile("^https://punch-factory-sandbox[.][a-z0-9-]+[.]workers[.]dev/v1/$")
+	return config.get("api") is String and pattern.search(config.api)!=null
 
 func channel_for(platform:String, sandbox_build:bool, production_build:bool) -> String:
 	if platform!="iOS":
@@ -55,7 +70,7 @@ func channel_for(platform:String, sandbox_build:bool, production_build:bool) -> 
 	if sandbox_build==production_build or config.get("ios_bundle")!=FactoryPacks.BUNDLE:
 		return "catalog"
 	if sandbox_build and config.get("ios_store")=="sandbox" and app.store.sandbox_source!=null \
-			and config.get("accounts")==false and config.get("apple_oauth")==false and config.get("api")=="":
+			and (sandbox_cloud() or (config.get("accounts")==false and config.get("apple_oauth")==false and config.get("api")=="")):
 		return "sandbox"
 	if production_build and config.get("ios_store")=="production" and app.store.sandbox_source==null:
 		return "production"
@@ -65,7 +80,7 @@ func needs_environment() -> bool:
 	return store_channel in ["sandbox","production"]
 
 func resume() -> void:
-	if native==null:return
+	if native==null or (privacy and not privacy.adult()):return
 	if needs_environment():
 		store_environment="checking"
 		store_status="loading"
@@ -84,6 +99,7 @@ func purchase(sku: String) -> void:
 	if not can_buy(sku): return
 	if needs_environment() and not privacy.native_call("authorize_purchase",{"product":sku,"audience":app.profile.audience.group,"guest":privacy.local_guest()}):
 		return
+	if privacy:privacy.purchase_cooldown()
 	purchase_busy=true
 	active_sku=sku
 	_set_overlay(true)
@@ -101,6 +117,7 @@ func refresh_store() -> void:
 	resume()
 
 func restore() -> void:
+	if privacy and (not privacy.adult() or not privacy.active):return
 	if native==null: note="unavailable"; changed.emit(); return
 	note="restoring"
 	changed.emit()
@@ -156,6 +173,7 @@ func _commit(result: Dictionary) -> bool:
 	return true
 
 func _save_receipt(receipt: Dictionary) -> void:
+	if privacy and not privacy.adult():return
 	var platform=receipt.get("platform")
 	var bundle=str(config.android_package if platform=="android" else config.ios_bundle)
 	if (OS.get_name() in ["Android","iOS"] and platform!=OS.get_name().to_lower()) or bundle!=FactoryPacks.BUNDLE or receipt.get("bundle")!=bundle:
@@ -173,8 +191,7 @@ func _save_receipt(receipt: Dictionary) -> void:
 				or (pack and receipt.get("ownership")!="purchased"):
 			note="invalid_purchase"
 			return
-		if store_channel=="sandbox" and (privacy==null or not privacy.local_guest() or app.store.sandbox_source==null \
-				or receipt.get("account")!="" or app.store.sandbox_blocked):
+		if store_channel=="sandbox" and (privacy==null or not privacy.sandbox_owner(receipt.get("account"))):
 			note="invalid_purchase"
 			return
 	if not pack and (receipt.get("kind","legacy")!="legacy" or not Commerce.valid_receipt(receipt)):
@@ -206,6 +223,7 @@ func _save_receipt(receipt: Dictionary) -> void:
 
 func _close_purchase(sku: String) -> void:
 	if purchase_busy and (sku.is_empty() or sku==active_sku):
+		if privacy:privacy.purchase_cooldown()
 		purchase_busy=false
 		active_sku=""
 		_set_overlay(false)

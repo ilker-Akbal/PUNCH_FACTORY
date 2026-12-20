@@ -2,6 +2,7 @@ class_name FactoryPacks
 extends RefCounted
 ## Only the verified native callback can initiate delivery. A purchase token is
 ## needed live for consumption, not for persistence: retain its SHA-256 identity.
+const Costs=preload("res://scripts/services/account_costs.gd")
 const BUNDLE="com.ilkerakbal.punchfactory"
 static var _products: Dictionary={}
 
@@ -32,6 +33,12 @@ static func total(profile: Dictionary,currency: String) -> int:
 		if entry.get("quantity")!=1: return -1
 		if currency==pack.currency: amount+=int(pack.amount)
 	return amount
+
+static func accounted(profile:Dictionary,currency:String)->int:
+	var purchased=total(profile,currency)
+	if purchased<0:return -1
+	var used=Costs.amount(profile,currency)
+	return -1 if used<0 else purchased+used
 
 static func valid(r: Dictionary) -> bool:
 	if r.get("platform") not in ["ios","android"] or r.get("bundle")!=BUNDLE: return false

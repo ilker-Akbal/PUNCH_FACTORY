@@ -17,7 +17,7 @@
  "premium_locked":{"tr":"Oda açıldığında kullanılabilir","en":"Available when this room unlocks"},
  "shop_offline":{"tr":"Oyun çevrimdışı oynanır. Mağaza ve isteğe bağlı reklamlar internet gerektirir.","en":"Play the game offline. The store and optional ads require internet."},
  "shop_unavailable":{"tr":"Mağaza şu anda kullanılamıyor. Fiyat alınamadıysa satın alma kapalıdır.","en":"The store is currently unavailable. Buying is disabled without a store price."},
- "shop_verification_unavailable":{"tr":"Mağaza doğrulama yapılandırması hazır değil. Satın alma kapalı.","en":"Store verification is not configured. Purchases are disabled."},
+ "shop_verification_unavailable":{"tr":"Mağazaya ulaşılamadı. Yeniden dene.","en":"Store unavailable. Try refreshing."},
  "shop_ready":{"tr":"Fiyat mağazadan alındı.","en":"Price supplied by the store."},
  "shop_loading":{"tr":"Mağaza ürün bilgisi yükleniyor…","en":"Loading store product information…"},
  "shop_purchase_starting":{"tr":"Mağaza ödeme ekranı açılıyor…","en":"Opening the store purchase screen…"},
@@ -39,8 +39,8 @@
  "ad_loading":{"tr":"Reklam yükleniyor…","en":"Loading ad…"},
  "ad_note":{"tr":"100 Jetonluk günlük ödülünüz zaten kaydedildi. Ek 50 Jeton, bu UTC gününün serisi için yalnızca tamamlanan reklamdan bir kez verilir.","en":"Your 100-Coin daily reward is already saved. An additional 50 Coins is awarded once for this UTC day's series, only after a completed ad."},
  "ad_reward_saved":{"tr":"Ek 50 Jeton kaydedildi.","en":"Additional 50 Coins saved."},
- "ad_unavailable":{"tr":"Reklam şu anda hazır değil. Günlük ödülünüz etkilenmez.","en":"No ad is ready right now. Your daily reward is unaffected."},
+ "ad_unavailable":{"tr":"Reklam yüklenemedi. Günlük ödülün korunuyor.","en":"Ad did not load. Your daily reward is safe."},
  "privacy_options":{"tr":"Reklam gizlilik seçenekleri","en":"Ad privacy choices"},
  "privacy_policy":{"tr":"Gizlilik politikası","en":"Privacy policy"},
- "privacy_pending":{"tr":"Gizlilik ve destek yayın bilgileri henüz yapılandırılmadı.","en":"Published privacy and support details are not configured yet."}
+ "privacy_pending":{"tr":"Gizlilik ve destek sayfalarını ayarlardan açabilirsin.","en":"Open privacy and support from Settings."}
 }

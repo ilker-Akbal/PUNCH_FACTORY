@@ -36,7 +36,7 @@ func mode(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 			result.profile.assists.attempts[mode_id].rotations=command_data.rotations.duplicate()
 	return _commit_result(profile,result)
 
-func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
+func assist(profile: Dictionary,command_data: Dictionary,online_command:String="") -> Dictionary:
 	var mode=str(command_data.get("mode",""))
 	var kind=str(command_data.get("type",""))
 	if mode not in FactoryAssists.MODES or kind not in ["undo","hint"]: return _reject(profile,"invalid_helper")
@@ -63,7 +63,10 @@ func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 	var grant=mode=="campaign" and not already_paid and TrackPilot.remaining(profile,kind)>0
 	if command_data.get("free_only",false) and not already_paid and not grant: return _reject(profile,"stale_helper")
 	var cost=0 if already_paid or grant else (FactoryAssists.UNDO_COST if kind=="undo" else FactoryAssists.HINT_COST)
-	if int(profile.assists.wallet)<cost: return _reject(profile,"not_enough_diamonds")
+	var funded=not online_command.is_empty()
+	if funded:
+		if store.account_owner=="" or mode!="campaign" or cost==0 or online_command!=FactoryPacks.Costs.command(store.account_owner,operation):return _reject(profile,"stale_helper")
+	elif int(profile.assists.wallet)<cost: return _reject(profile,"not_enough_diamonds")
 	var candidate=profile.duplicate(true)
 	if mode!="campaign":
 		var run: Dictionary=profile.modes[mode]
@@ -83,7 +86,8 @@ func assist(profile: Dictionary,command_data: Dictionary) -> Dictionary:
 		candidate.assists.attempts[mode].paid_hints[key]=move
 	elif operation!=ctx.id+":undo:"+str(ctx.serial): return _reject(profile,"invalid_helper")
 	if cost>0 or grant:
-		candidate.assists.wallet-=cost
+		if funded:FactoryPacks.Costs.remember(candidate,store.account_owner,operation)
+		else:candidate.assists.wallet-=cost
 		candidate.assists.operations[operation]={"kind":kind,"attempt":ctx.id,"state_key":key,"cost":cost}
 		if grant:
 			if CircuitBook.present(profile):

@@ -148,7 +148,7 @@ def ready_device(family, selection, retry_available):
 CORE = ('home','tutorial','result','factory','city','factory_after','collection',
         'shop_coins','shop_diamonds','level35','trial','rescue','milestone','puzzle',
         'pause','loss','hint','accessible','relaunch','restored','complete')
-EXTRA = ('rescued','city_quote','city_upgraded','level201','level300')
+EXTRA = ('rescued','night_track','city_quote','city_upgraded','practice41','practice81','level201','level300')
 STEPS = CORE[:12] + EXTRA + CORE[12:]
 
 
@@ -165,14 +165,14 @@ def verify_records(records):
                 or not row['checks'] or not all(c['passed'] for c in row['checks'])):
             raise SimError(f'Failed check or obsolete UI at {step}')
         large = step in EXTRA[1:] + ('accessible','relaunch','restored','complete')
-        completed = 0 if i < 2 else 1 if i < 9 else 34 if i < 15 else 5
-        completed = {'level201':200, 'level300':299}.get(step, completed)
+        completed = 0 if i < 2 else 1 if i < 9 else 34 if i < STEPS.index('level201') else 5
+        completed = {'night_track':15, 'practice41':40, 'practice81':80, 'level201':200, 'level300':299}.get(step, completed)
         ops = []
         if step in ('trial', 'rescue', 'rescued'):
             ops.append(trial)
         if step == 'rescued':
             ops.append(rescue)
-        coins = completed*100 - (300 if step == 'city_upgraded' else 0)
+        coins = completed*100 - {'night_track':1500, 'city_upgraded':300}.get(step,0)
         legacy = step in ('level35','trial','rescue','rescued')
         diamonds = 8 + (completed//5)*2
         if step in ('hint','accessible','relaunch','restored','complete'):
@@ -184,6 +184,10 @@ def verify_records(records):
                 or row['diamonds'] != diamonds or row['trial'] != earned_trial
                 or row['rescue'] != earned_rescue or row['large'] != large):
             raise SimError(f'Balance, journal or settings mismatch at {step}')
+        if step in ('practice41','practice81') and row['screen'] != 'practice':
+            raise SimError(f'Wrong tutorial at {step}')
+        if step == 'night_track' and row['screen'] != 'factory':
+            raise SimError('Wrong track preview')
         if step in ('level201','level300') and (row['level'] != int(step[5:]) or row['screen'] != 'game'):
             raise SimError(f'Wrong puzzle at {step}')
     if records[-1]['diamonds'] != 7:

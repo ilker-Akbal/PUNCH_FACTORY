@@ -1,0 +1,11 @@
+{
+  "name": "punch-factory-worker",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test *.test.mjs"
+  },
+  "dependencies": {
+    "@apple/app-store-server-library": "4.0.0"
+  }
+}

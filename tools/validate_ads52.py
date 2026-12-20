@@ -1,6 +1,6 @@
 """Google official test IDs only. No clicks or taps on ad surfaces."""
 from validate_privacy52 import *
-def verify():
+def verify(measure=False,reference=None):
     connect()
     q.setup('test-ads')
     try:
@@ -41,6 +41,10 @@ def verify():
         assert q.save()['ad_progress']['count']==4
         events=wait_for('interstitial')
         saved=q.save()
+        if measure:
+            q.report.update(rep=measure,package=pkg,condition=q.sh('wm','size'),density=q.sh('wm','density'),scenes={})
+            assert q.report['condition']=='Physical size: 1080x1920' and q.report['density']=='Physical density: 360'
+            measure_window('ad_before',lambda:None)
         q.key('next',w=1.7,screen='result')
         ev=sdk()
         q.report['opened']=ev
@@ -60,6 +64,8 @@ def verify():
                 import cv2,numpy as np
                 original=next((f for f in q.ROOT.glob("test-ads-*/after-countdown.png")
                                if hashlib.sha256(f.read_bytes()).hexdigest()=="136b5c72cab52be2af9a1f1e3bef9373de77466987b6dea9c4191db6e2877219"),None)
+                if not original and reference is not None and hashlib.sha256(reference.read_bytes()).hexdigest()=="136b5c72cab52be2af9a1f1e3bef9373de77466987b6dea9c4191db6e2877219":
+                    original=reference
                 if not original:raise RuntimeError("Dismiss control needs visual review")
                 img=cv2.imread(str(original))
                 assert img.shape[:2]==(1920,1080)
@@ -76,6 +82,8 @@ def verify():
         q.report['final']=ev
         q.report['continued']=q.layout()['screen']=='game' and q.save()['active'].get('level_id')==5
         if q.report['continued']:cap('level5','game')
+        if measure and q.report['continued'] and ['ad','open'] in ev and ['ad','closed'] in ev:
+            measure_window('ad_after',lambda:None)
         q.report['passed']=q.report['continued'] and not any(q.report['layout'].values())
         print(ev,q.report['continued'],flush=True)
     finally:

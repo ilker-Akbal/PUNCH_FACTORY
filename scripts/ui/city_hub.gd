@@ -149,7 +149,43 @@ func _progress(e:Dictionary,view:Dictionary)->String:
 	var reward={"undo":tr2("1 geri alma","1 undo"),"hint":tr2("1 ipucu","1 hint"),"coin":tr2("%d Jeton","%d coins")%rates.coin_rate}[kind]
 	return tr2("%d yeni bölüm sonra %s","%d new clears to %s")%[left,reward]
 
+# Hold only the next visible upgrade. Let ResourceLoader decode the plate
+# during play, never wait for a worker on a tap. A direct load still works
+# if the player moves faster than the prefetch.
+var warm_images: Array[Texture2D]=[]
+var in_flight: Dictionary={}
+
+func _warm_next(world:int,tier:int):
+	var paths=[]
+	if tier<4:
+		if world==0:
+			paths.append("res://assets/track/circuit.png" if tier==0 else "res://assets/circuits/race_%d.png"%(tier+1))
+			if tier==2:paths.append("res://assets/circuits/toy_9.webp")
+		else:
+			paths.append("res://assets/city/land_%d_%d.webp"%[world,tier+1])
+	warm_images.clear()
+	for path in paths:
+		if in_flight.has(path):
+			in_flight[path]=sequence
+		elif ResourceLoader.load_threaded_request(path,"Texture2D")==OK:
+			in_flight[path]=sequence
+	set_process(not in_flight.is_empty())
+
+func _process(_delta):
+	for path in in_flight.keys():
+		var status=ResourceLoader.load_threaded_get_status(path)
+		if status==ResourceLoader.THREAD_LOAD_IN_PROGRESS:continue
+		if status==ResourceLoader.THREAD_LOAD_LOADED:
+			var image=ResourceLoader.load_threaded_get(path)
+			if image and in_flight[path]==sequence:warm_images.append(image)
+		in_flight.erase(path)
+	if in_flight.is_empty():set_process(false)
+
 func _exit_tree():
+	# Release our ResourceLoader references even after immediate navigation.
+	for path in in_flight:
+		ResourceLoader.load_threaded_get(path)
+	in_flight.clear()
 	sequence+=1
 	jumping=false
 	if is_instance_valid(change_timer):change_timer.stop()
@@ -202,6 +238,7 @@ func refresh(built=false,notice=""):
 		P.label(pane,region+" · %d/9"%(index+1),Rect2(129,122,462,53),24,TEAL,true)
 		P.label(pane,m.name,Rect2(128,169,464,68),28,P.INK,true)
 		art=_place(app.profile,pane,Rect2(42,225,636,530),index,4 if m.locked else n,false,built)
+		_warm_next(index,4 if m.locked else n)
 		art.preview=m.locked
 		art.golden=done and index==8
 		art.swipe.connect(browse)
@@ -272,6 +309,10 @@ func refresh(built=false,notice=""):
 				line=(line+" · " if not m.made else "")+tr2("%d Jeton eksik","%d more coins needed")%m.missing
 			elif offer.credit>0:line=tr2("%d Jeton mahsup edildi","%d coins in credit")%offer.credit
 			if m.available:call=purchase.bind(index,offer.duplicate(true),sequence)
+			elif app.mobile and app.mobile.privacy and app.mobile.privacy.online_city(offer):
+				line=tr2("Çevrimiçi cüzdan","Online wallet")
+				call=_buy_online.bind(offer.duplicate(true),sequence)
+				m.available=true
 		_txt(card,line,177,82,23,P.MUTED)
 		if not m.offer.is_empty():
 			shown_wallet=int(e.wallet)
@@ -306,6 +347,19 @@ func refresh(built=false,notice=""):
 		text=tr2("Bölümleri tekrar oyna","Replay levels")
 	_button(pane,text,Rect2(24,1156,672,106),app.show_levels if e.rewarded_ids.size()>=app.levels.size() and app.profile.active.is_empty() else app.continue_game,not m.available or map_open)
 	app.call_deferred("dump_layout")
+
+func _buy_online(offer:Dictionary,ticket:int):
+	if ticket!=sequence or blocked or map_open or get_parent()!=app.page or app.current_screen!="factory":return
+	var privacy=app.mobile.privacy
+	if not privacy.online_city(offer):return
+	var deliver=func(id):
+		if ticket!=sequence or get_parent()!=app.page or app.profile.commerce.get("outbox",{}).get("id")!=id:return
+		var next=FactoryPacks.Costs.build(app.profile,app.store.account_owner,offer)
+		if next.is_empty() or not app._commit_profile(next):return
+		app.next_build_after=Time.get_ticks_msec()+720
+		app.sound.play("upgrade")
+		refresh(true)
+	privacy.confirm_online("city:"+str(offer.step),{"city_step":offer.step},W.title(index,en),str(offer.cost)+tr2(" Jeton"," coins"),deliver)
 
 func purchase(i:int,offer:Dictionary,ticket:int):
 	if not is_inside_tree() or not is_visible_in_tree() or blocked or map_open or ticket!=sequence or i!=index:return

@@ -64,12 +64,7 @@ def launch():
     st=q.sh('am','start','-W','-n',pkg+'/com.godot.game.GodotAppLauncher')
     return {'wall':round(time.monotonic()-t,3),'am':re.findall(r'(?:TotalTime|WaitTime): [0-9]+',st)}
 
-def measure_scene(kind,rep):
-    blank=kind=='blank'
-    connect(blank)
-    q.setup(kind)
-    q.report.update(passed=False,rep=rep,package=q.pkg,condition=q.sh('wm','size'),density=q.sh('wm','density'),gpu=[l for l in q.sh('dumpsys','SurfaceFlinger').splitlines() if 'GLES:' in l][:1],measured='SurfaceFlinger actualPresentTime ns / PSS and RSS KiB',scenes={})
-    assert q.report['condition']=='Physical size: 1080x1920' and q.report['density']=='Physical density: 360'
+def measure_window(tag,task,duration=30):
     def memory():
         info=q.sh('dumpsys','meminfo',q.pkg)
         m=re.search(r'TOTAL PSS:\s+(\d+)\s+TOTAL RSS:\s+(\d+)',info)
@@ -122,13 +117,21 @@ def measure_scene(kind,rep):
         print(q.pkg,tag,v['fps'],v['p95'],v['max'],v['memory_after'],flush=True)
         q.report['scenes'][tag]=v
         (q.folder/'samples.json').write_text(json.dumps(q.report,indent=2))
+    measure(tag,task,duration)
+
+def measure_scene(kind,rep):
+    blank=kind=='blank'
+    connect(blank)
+    q.setup(kind)
+    q.report.update(passed=False,rep=rep,package=q.pkg,condition=q.sh('wm','size'),density=q.sh('wm','density'),gpu=[l for l in q.sh('dumpsys','SurfaceFlinger').splitlines() if 'GLES:' in l][:1],measured='SurfaceFlinger actualPresentTime ns / PSS and RSS KiB',scenes={})
+    assert q.report['condition']=='Physical size: 1080x1920' and q.report['density']=='Physical density: 360'
     try:
         action_fn=lambda:None
         if blank:
             q.report['cold']=launch()
             time.sleep(2)
         else:
-            seed='adult-full12' if kind=='shop' else 'full12'
+            seed={'shop':'adult-full12','account':'adult-full12','spend':'example'}.get(kind,'full12')
             p=q.fixture(seed)
             q.report['settings']=p['settings']
             q.report['fixture']=seed
@@ -151,14 +154,32 @@ def measure_scene(kind,rep):
                 q.report['board']=v['board'];q.report['cuts']=targets;q.report['gap_seconds']=3.5
                 a,b=[q.tile(ui,m['x'],m['y']) for m in targets]
                 def action_fn():q.sh(f'input tap {a[0]} {a[1]}; sleep 3.5; input tap {b[0]} {b[1]}')
+            if kind=='account':
+                from validate_privacy52 import scroll
+                q.key('settings')
+                scroll('Hesap ve gizlilik')
+                q.status('account')
+                q.report['login']=False  # no real user credentials on the lab build
+            if kind=='spend':
+                q.key('factory')
+                assert stage()==1 and q.save()['economy']['wallet']==1200
+                def action_fn():
+                    for n in (2,3,4):
+                        pay(n,1.25)
+                        assert stage()==n
             if kind=='shop':
                 q.key('shop');q.status('shop')
             if kind=='rush':
                 q.key('modes');q.key('mode_rush');q.key('mode_start');q.status('game')
-        measure(kind,action_fn)
+        measure_window(kind,action_fn)
         if kind=='puzzle':
             q.report['accepted']=q.save()['active']['history']
             assert len(q.report['accepted'])==2
+        if kind=='account':q.status('account')
+        if kind=='spend':
+            after=q.save()
+            assert stage()==4 and after['economy']['wallet']==0 and after['commerce']==p['commerce']
+            q.report['balance_after']=after['economy']['wallet']
         if kind=='rush':
             q.key('pause');q.status('mode_pause')
             before=q.save()['modes']['rush']
@@ -180,6 +201,6 @@ if __name__=='__main__':
     prepare()
     for name in sys.argv[1:]:
         if name in ('install','control'):connect(name=='control',True)
-        elif name in ('blank','world','shop','city','puzzle','rush'):
+        elif name in ('blank','world','shop','city','puzzle','rush','account','spend'):
             for n in range(1,4):measure_scene(name,n)
         else:city.run(name)

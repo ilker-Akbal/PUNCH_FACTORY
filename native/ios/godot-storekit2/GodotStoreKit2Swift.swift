@@ -15,6 +15,8 @@ import GoogleSignIn
     private var account: UUID?
     private var banner: BannerView?
     private var bannerGeneration = 0
+    private var cloudSandbox = false
+    private var accountsEnabled = false
     private var units = [String:String]()
     private var interstitial: InterstitialAd?
     private var allowed = false
@@ -72,16 +74,24 @@ import GoogleSignIn
         return view
     }
     @objc func start(_ configuration: String) {
-        guard !started else { return }; started = true
+        guard !started else { return }
         let data = configuration.data(using: .utf8) ?? Data()
         let config = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+        guard config["adult_allowed"] as? Bool == true else { return }
+        started = true
         productID = config["product_id"] as? String ?? ""
         packIDs = Set(config["pack_ids"] as? [String] ?? [])
         expectedBundle = config["ios_bundle"] as? String ?? ""
         adUnit = config["ios_rewarded_unit"] as? String ?? ""
+        let endpoint = config["api"] as? String ?? ""
+        accountsEnabled = config["accounts"] as? Bool == true && config["apple_oauth"] as? Bool == true
+            && config["tracking"] as? Bool == false && endpoint.hasPrefix("https://")
         #if PF_IOS_SANDBOX && !PF_IOS_PRODUCTION && !targetEnvironment(simulator)
-        if config["ios_store"] as? String == "sandbox", config["accounts"] as? Bool == false,
-           config["apple_oauth"] as? Bool == false, config["api"] as? String == "" {
+        cloudSandbox = accountsEnabled && config["live_traffic"] as? Bool == false
+            && config["environment"] as? String == "official_test_ads"
+            && endpoint.range(of: "^https://punch-factory-sandbox[.][a-z0-9-]+[.]workers[.]dev/v1/$", options: .regularExpression) != nil
+        let offline = config["accounts"] as? Bool == false && config["apple_oauth"] as? Bool == false && endpoint.isEmpty
+        if config["ios_store"] as? String == "sandbox", offline || cloudSandbox {
             storeChannel = "sandbox"
         }
         #elseif PF_IOS_PRODUCTION && !PF_IOS_SANDBOX && !targetEnvironment(simulator)
@@ -235,7 +245,7 @@ import GoogleSignIn
             // Never rely on a cached UI decision across an await or a foreground change.
             let app = await verifiedApp()
             guard generation == environmentCheck, readyToBuy, !querying, UIApplication.shared.applicationState == .active,
-                  owner == account, storeChannel != "sandbox" || owner == nil,
+                  owner == account, storeChannel != "sandbox" || owner == nil || cloudSandbox,
                   transactions.isEmpty, pendingSKU == nil else {
                 event("purchase", "interrupted", context); return
             }
@@ -274,7 +284,7 @@ import GoogleSignIn
               !pack || (transaction.revocationDate == nil && transaction.revocationReason == nil &&
                         transaction.ownershipType == .purchased),
               let app = await verifiedApp(), transaction.environment == app.environment,
-              transaction.appAccountToken == account, storeChannel != "sandbox" || account == nil else {
+              transaction.appAccountToken == account, storeChannel != "sandbox" || account == nil || cloudSandbox else {
             if !requested.isEmpty { event("purchase", "invalid_purchase", context) }
             return
         }
@@ -343,17 +353,18 @@ import GoogleSignIn
             return
         }
         #endif
+        guard started else { return }
         switch kind {
         case "authorize_purchase":
             authorizedSKU = nil
             guard readyToBuy, !ordering, pendingSKU == nil,
                   d["audience"] as? String == "adult",
                   let guest = d["guest"] as? Bool, guest == (account == nil),
-                  storeChannel != "sandbox" || guest,
+                  storeChannel != "sandbox" || guest || cloudSandbox,
                   let sku = d["product"] as? String, packIDs.contains(sku) else { return }
             authorizedSKU = sku
         case "auth":
-            guard storeChannel != "sandbox" else { return }
+            guard accountsEnabled, d["audience"] as? String == "adult", storeChannel != "sandbox" || cloudSandbox else { return }
             #if targetEnvironment(simulator)
             probe["authStart", default:0] += 1
             #endif
@@ -373,6 +384,7 @@ import GoogleSignIn
             previous?.cancel()
             if FirebaseApp.app() != nil { try? Auth.auth().signOut(); GIDSignIn.sharedInstance.signOut() }
         case "owner":
+            guard accountsEnabled, storeChannel != "sandbox" || cloudSandbox else { return }
             authorizedSKU = nil
             account = UUID(uuidString: d["id"] as? String ?? "")
         case "consent":

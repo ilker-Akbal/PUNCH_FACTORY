@@ -8,12 +8,14 @@ var patron=false
 var depth_layers=false
 var partner_at=Vector2.ZERO
 
+func _plate_path() -> String:
+	return "res://assets/circuits/race_%d.png"%tier if tier>1 else super._plate_path()
+
 func _ready() -> void:
 	installed=tier>0
 	super._ready()
 	mouse_filter=MOUSE_FILTER_IGNORE
 	if tier>1:
-		plate.texture=load("res://assets/circuits/race_%d.png"%tier)
 		lap_seconds=4.15
 	if tier>=3: partner=load("res://assets/circuits/toy_9.webp")
 

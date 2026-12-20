@@ -45,7 +45,7 @@ func refresh() -> void:
 	if service.privacy and service.privacy.offers_visible():
 		button("Earn with ads" if app.locale.language=="en" else "Reklamla kazan",Rect2(32,1024,656,101),service.privacy.earn)
 	else:label(app.t("pack_sandbox" if service.store_channel=="sandbox" else "pack_device"),Rect2(30,1052,660,72),24)
-	var refresh_needed=service.native!=null and (service.prices.size()!=6 or environment_failed)
+	var refresh_needed=service.native!=null and (service.prices.size()!=6 or environment_failed or status in ["verification_unavailable","unavailable","unverified"])
 	var needs_retry=not service.receipt_retries.is_empty() or refresh_needed
 	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)
 	if not service.receipt_retries.is_empty():
@@ -60,7 +60,7 @@ func _card(sku: String,amount: int,index: int) -> void:
 	var y=282+224*index
 	var panel=FactoryMenus.panel(self,Rect2(32,y,656,206))
 	var gems=selected=="diamonds"
-	panel.draw.connect(func(): _art(panel,gems,index))
+	_pack_art(panel,gems,index)
 	var count=str(amount)
 	if amount>=1000: count=count.insert(count.length()-3,"." if app.locale.language=="tr" else ",")
 	label(count,Rect2(194,y+24,204,90),48)
@@ -72,7 +72,34 @@ func _card(sku: String,amount: int,index: int) -> void:
 	buy.disabled=not service.can_buy(sku)
 	buttons[sku]=buy
 
-func _art(panel: Panel,gems: bool,tier: int) -> void:
+func _pack_art(panel:Panel,gems:bool,tier:int):
+	if DisplayServer.get_name()=="headless":
+		panel.draw.connect(func(): _art(panel,gems,tier))
+		return
+	# The icon is static until the currency tab changes. Rasterize the original
+	# vector commands once at or above physical resolution, at full opacity.
+	var scale_factor=maxi(2,ceili(panel.get_screen_transform().get_scale().x))
+	var buffer=SubViewport.new()
+	buffer.disable_3d=true
+	buffer.transparent_bg=true
+	buffer.size=Vector2i(180,206)*scale_factor
+	buffer.render_target_update_mode=SubViewport.UPDATE_ONCE
+	panel.add_child(buffer)
+	var ink=Control.new()
+	ink.scale=Vector2.ONE*scale_factor
+	ink.draw.connect(func():_art(ink,gems,tier))
+	buffer.add_child(ink)
+	var icon=TextureRect.new()
+	icon.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+	icon.size=Vector2(180,206)
+	icon.texture=buffer.get_texture()
+	icon.mouse_filter=Control.MOUSE_FILTER_IGNORE
+	var blend=CanvasItemMaterial.new()
+	blend.blend_mode=CanvasItemMaterial.BLEND_MODE_PREMULT_ALPHA
+	icon.material=blend
+	panel.add_child(icon)
+
+func _art(panel: Control,gems: bool,tier: int) -> void:
 	var center=Vector2(88,103)
 	panel.draw_circle(center,72,Color("d6f5f1") if gems else Color("fff0c4"),true,-1,true)
 	for i in tier+1:

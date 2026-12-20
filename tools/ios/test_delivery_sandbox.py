@@ -44,6 +44,37 @@ class StorePackaging(unittest.TestCase):
         features = next(line for line in preset.splitlines() if line.startswith("custom_features="))
         return config["ios_store"], features.split('"')[1].split(",")
 
+    def test_only_pinned_isolated_service_can_enable_accounts(self):
+        status = dict(service="punch-factory", scope="Sandbox", version=1,
+                      db=True, identity=True, appleRevocation=True, store=False)
+        with patch.object(export, "ROOT", self.src), patch.object(export, "build_opener") as http:
+            response = http.return_value.open.return_value.__enter__.return_value
+            response.status = 200
+            response.read.return_value = json.dumps(status).encode()
+            with self.assertRaises(ValueError):
+                export.verified_sandbox_api("https://invalid.example/")
+            http.assert_not_called()
+            dest = self.tmp / "smoke"
+            export.stage(dest, 1, True, api=export.SANDBOX_API)
+            config = json.loads((dest / "data/mobile_services.json").read_text())
+            self.assertTrue(config["accounts"] and config["apple_oauth"])
+            self.assertFalse(config["account_store_ready"] or config["live_traffic"])
+            for api in ("", export.SANDBOX_API):
+                with self.assertRaises(ValueError):
+                    export.stage(self.tmp / ("signed" if api else "empty"), 5, False, True, api, True)
+            for change in (dict(scope="Production"), dict(appleRevocation=False), dict(identity=False),
+                           dict(db=False), dict(service="other")):
+                response.read.return_value = json.dumps({**status, "store": True, **change}).encode()
+                with self.assertRaises(ValueError):
+                    export.verified_sandbox_api(export.SANDBOX_API)
+            response.read.return_value = json.dumps({**status, "store": True}).encode()
+            dest = self.tmp / "complete"
+            export.stage(dest, 5, False, True, export.SANDBOX_API, True)
+            config = json.loads((dest / "data/mobile_services.json").read_text())
+            self.assertTrue(config["account_store_ready"])
+            self.assertEqual(config["ios_store"], "sandbox")
+            self.assertFalse(config["live_traffic"])
+
     def test_default_does_not_enable_orders(self):
         self.assertEqual(self.stage("default"), ("catalog", ["internal_ads"]))
 

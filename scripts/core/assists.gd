@@ -134,7 +134,7 @@ static func validate(profile: Dictionary) -> bool:
 		free[kind].sort()
 		for i in free[kind].size():
 			if i+1>TrackPilot.awarded(profile,kind,free[kind][i]): return false
-	var paid=FactoryPacks.total(profile,"diamonds")
+	var paid=FactoryPacks.accounted(profile,"diamonds")
 	if paid<0 or int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()+paid-spent: return false
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false
 	for key in ["notice_seen","factory_intro_seen"]:

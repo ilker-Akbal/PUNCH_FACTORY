@@ -50,13 +50,33 @@ func error_message(error: String) -> void:
 		app.game.hint_feedback="save_error" if error=="save_failed" else error
 		app.game.refresh()
 
+func account_source(kind:String,key:String)->String:
+	if not app.mobile or not app.mobile.privacy:return ""
+	return app.mobile.privacy.helper_source(kind,key)
+
+func online_helper(request:Dictionary,source:String,callback:Callable):
+	var kind=request.type
+	var action={"helper":kind,"fund":source,"binding":request.operation.sha256_text()}
+	var price=app.t(kind+"_cost") if source=="diamonds" else app.t(kind)+" × 1"
+	app.mobile.privacy.confirm_online(request.operation,action,app.t(kind),price,callback)
+
 func undo() -> bool:
 	var now=int(now_provider.call()) if now_provider.is_valid() else Time.get_ticks_msec()
 	if now-last_undo_ms<350 or not allowed("undo"): return false
 	last_undo_ms=now
 	var request=command("undo")
+	if request.is_empty() or app.session.state.history.is_empty():return false
+	var source=account_source("undo",request.operation)
+	if source!="":
+		online_helper(request,source,_apply_undo.bind(request))
+		return false
+	if app.mobile and app.mobile.privacy and app.mobile.privacy.ad_helper("undo"):return false
+	return _apply_undo("",request)
+
+func _apply_undo(online:String,request:Dictionary)->bool:
+	if online!="" and (not allowed("undo") or request!=command("undo")):return false
 	busy=true
-	var result: Dictionary=app.transactions.assist(app.profile,request)
+	var result: Dictionary=app.transactions.assist(app.profile,request,online)
 	busy=false
 	if not result.ok:
 		error_message(str(result.error))
@@ -82,8 +102,23 @@ func deliver_hint(answer: Dictionary,revision: int,key: String) -> Dictionary:
 	request.free_only=answer.get("free_only",false)
 	request.status=answer.get("status","")
 	request.path=answer.get("path",[])
+	if request.is_empty() or not request.has("operation"):return {"ok":false,"error":"stale_helper"}
+	var online=answer.get("confirmed_cost","")
+	var source=account_source("hint",request.operation)
+	if online=="" and source!="" and not request.free_only and cached_hint().is_empty() and request.status=="SOLVED" and FactoryAssists.proof_valid(app.session.state,app.session.level,request.path):
+		var owner=app.game
+		var deliver=func(id):
+			if is_instance_valid(owner) and owner==app.game:
+				var confirmed=answer.duplicate(true)
+				confirmed.confirmed_cost=id
+				owner._hint_result(confirmed,revision,key)
+		online_helper(request,source,deliver)
+		return {"ok":false,"error":"pending"}
+	if source=="" and online=="" and cached_hint().is_empty() and app.mobile and app.mobile.privacy and app.mobile.privacy.ad_helper("hint"):
+		return {"ok":false,"error":"pending"}
+	if online!="" and app.profile.commerce.get("outbox",{}).get("id")!=online:return {"ok":false,"error":"stale_helper"}
 	busy=true
-	var result: Dictionary=app.transactions.assist(app.profile,request)
+	var result: Dictionary=app.transactions.assist(app.profile,request,online)
 	busy=false
 	if result.ok:
 		app.profile=result.profile
@@ -107,16 +142,17 @@ func show_loss(error: String="") -> void:
 	loss_timer=app.text_at(app.mode_controller.hud() if app.session.mode=="rush" else "",Rect2(44,438,632,76),26,FactoryPalette.INK,true)
 	var pilot=app.session.mode=="campaign" and TrackPilot.isolated(app.profile)
 	var free=pilot and TrackPilot.remaining(app.profile,"undo")>0
+	var online=account_source("undo",command("undo").get("operation",""))!=""
 	var reason=error
 	if reason.is_empty():
 		if app.session.state.history.is_empty(): reason="nothing_to_undo"
-		elif not free and int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
+		elif not online and not free and int(app.profile.assists.wallet)<1: reason="not_enough_diamonds"
 	app.text_at(app.t(reason) if not reason.is_empty() else app.t("loss_undo_note"),Rect2(52,520,616,110),23,FactoryPalette.MUTED,true)
 	var caption=app.t("undo")+" · "+app.t("pilot_free") if free else app.t("loss_undo")
 	if free and CircuitBook.present(app.profile):
 		caption=app.t("undo")+" · "+("Free × " if app.locale.language=="en" else "Ücretsiz × ")+str(TrackPilot.remaining(app.profile,"undo"))
 	var undo_button=app.button(caption,Rect2(60,768 if pilot else 640,600,108),undo,not pilot)
-	undo_button.disabled=app.session.state.history.is_empty() or (not free and int(app.profile.assists.wallet)<1)
+	undo_button.disabled=app.session.state.history.is_empty() or (not online and not free and int(app.profile.assists.wallet)<1)
 	var restart_y=640 if pilot else (1010 if app.session.mode=="campaign" else 786)
 	app.button(app.t("restart_free"),Rect2(60,restart_y,600,108),app.restart_level,pilot)
 	app.button(app.t("levels" if app.session.mode=="campaign" else "mode_back"),Rect2(60,1138 if app.session.mode=="campaign" else 922,600,108),leave)
