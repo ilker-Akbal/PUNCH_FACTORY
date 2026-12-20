@@ -1,6 +1,6 @@
 extends SceneTree
-## Exercise the shipped screens, transactions and files. Only the native boundary
-## is synthetic. Neither a StoreKit dialog nor an advertising SDK is reachable.
+## Exercise the shipped screens, transactions and files. Only the native
+## and network boundaries are synthetic. Neither a StoreKit dialog nor an advertising SDK is reachable.
 const BUNDLE="com.ilkerakbal.punchfactory"
 const COIN=BUNDLE+".coins_500"
 const GEM=BUNDLE+".diamonds_10"
@@ -17,6 +17,12 @@ class FaultStore extends SaveStore:
 	func confirm_delivery(profile:Dictionary) -> bool:
 		return not reject_mirror and super.confirm_delivery(profile)
 
+class TestCloud extends "res://scripts/services/cloud_client.gd":
+	var calls=[]
+	func send(path:String,data:Dictionary):
+		calls.append([path,data.get("code","")!=""])
+		return true
+
 class Provider extends RefCounted:
 	var app
 	var refreshes=0
@@ -24,6 +30,7 @@ class Provider extends RefCounted:
 	var approvals=[]
 	var finishes=[]
 	var forbidden=0
+	var deletion_provider=""
 	var early=false
 	var starts=[]
 	func start(raw):starts.append(JSON.parse_string(raw).get("adult_allowed"))
@@ -32,6 +39,9 @@ class Provider extends RefCounted:
 		var cmd=JSON.parse_string(raw)
 		if cmd.action=="authorize_purchase":
 			approvals.append([cmd.data.product,cmd.data.audience,cmd.data.guest])
+		elif cmd.action=="auth" and cmd.data.operation=="delete":
+			forbidden+=1
+			deletion_provider=cmd.data.provider
 		elif cmd.action in ["auth","consent","prepare","banner","reward","show","interstitial"]:
 			forbidden+=1
 	func purchase(sku):orders.append(sku)
@@ -403,10 +413,76 @@ func durability():
 	check(damaged.sandbox_blocked and not damaged.save_profile(fallback) and files(damaged)==damaged_files,"never reseed a damaged ledger")
 
 func close_app():
+	# Button taps enqueue a short WAV. Let the audio thread release it before
+	# destroying this fixture and immediately instantiating another one.
+	var limit=Time.get_ticks_msec()+2500
+	while app.sound.voices.any(func(v):return v.playing) and Time.get_ticks_msec()<limit:
+		await process_frame
+	check(not app.sound.voices.any(func(v):return v.playing),"UI audio released")
 	app.sound.suspend(true)
+	await create_timer(.18).timeout
 	app.queue_free()
 	await process_frame
 	await create_timer(.15).timeout
+
+func hit_caption(labels):
+	for button in app.page.find_children("*","FactoryButton",true,false):
+		if button.caption in labels and not button.disabled:
+			tap(button)
+			return true
+	return false
+
+func restricted_delete(provider):
+	# The verified session lost both server claims. The local adult choice
+	# still protects younger players. No native provider or network is called.
+	var cloud=TestCloud.new()
+	privacy.add_child(cloud)
+	privacy.remote=cloud
+	cloud.configure(mobile.config.api,privacy.reply)
+	privacy.consent=false
+	privacy.policy=false
+	privacy.reply("session",true,{"delete_only":true,"provider":provider,"apple_linked":provider=="apple","account":"12345678-1234-1234-1234-123456789012"})
+	check(privacy.delete_only and not privacy.allow_purchase() and not privacy.can_offer(),"restricted session")
+	check(hit_caption(["Hesabı sil","Delete account"]) and app.current_screen=="delete","deletion button without grants")
+	check(hit_caption(["Yeniden doğrula","Verify again"]) and privacy.busy=="delete" and fake.deletion_provider==provider,"reauth provider")
+	event("auth","ok",{"epoch":privacy.epoch-1,"token":"fixture"})
+	check(cloud.token=="" and cloud.calls.is_empty(),"ignore stale reauthentication")
+	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture","code":"synthetic" if provider=="apple" else ""})
+	check(cloud.calls.is_empty(),"reauthentication is not consent to delete")
+	check(hit_caption(["Silinmesini onayla","Confirm deletion"]) and cloud.calls==[["delete",provider=="apple"]],"one authenticated erasure")
+	privacy.reply("delete",true,{"deleted":true})
+	check(privacy.local_guest() and app.current_screen=="home" and cloud.token.is_empty(),"erasure drops session but keeps guest")
+
+func distribution_routing():
+	for channel in ["production","sandbox"]:
+		app=load("res://scenes/main.tscn").instantiate()
+		app.store=source
+		root.add_child(app)
+		app.set_process(false)
+		mobile=app.mobile
+		privacy=mobile.privacy
+		fake.app=app
+		mobile.native=fake
+		mobile.store_channel="production"
+		mobile.distribution_pending=true
+		mobile.config.merge({"ios_store":"production","api":mobile.PRODUCTION_API,"review_api":mobile.REVIEW_API,"environment":"distribution","accounts":true,"apple_oauth":true,"account_store_ready":true},true)
+		environment("verified",channel,"invalid")
+		check(mobile.distribution_pending and not privacy.remote.available,"wrong distribution bundle denied")
+		environment("verified","xcode")
+		check(mobile.distribution_pending and mobile.store_environment=="failed","unknown distribution environment denied")
+		environment("verified",channel)
+		check(not mobile.distribution_pending and mobile.store_environment=="verified","signed distribution selected")
+		check(mobile.store_channel==channel and not mobile.config.live_traffic,"pinned channel with ads off")
+		if channel=="production":
+			check(app.store==source and privacy.remote.url==mobile.PRODUCTION_API,"production store retained")
+		else:
+			check(app.store!=source and app.store.sandbox_source==source and privacy.remote.url==mobile.REVIEW_API,"review profile and service isolation")
+			check(privacy.sandbox_owner("") and app.profile.completed==seed.completed,"review guest purchase isolation")
+		restricted_delete("apple" if channel=="sandbox" else "google")
+		environment("verified","production" if channel=="sandbox" else "sandbox")
+		check(mobile.store_channel==channel and mobile.store_environment=="failed","no environment changes during replay")
+		await close_app()
+	check(hashes==files(source),"distribution kept guest files intact")
 
 func run():
 	# This standalone headless process must see the same OS.has_feature values
@@ -422,5 +498,6 @@ func run():
 	rejections()
 	buy_and_spend()
 	await durability()
+	await distribution_routing()
 	print("SANDBOX ",checks," checks, ",failures," failures")
 	quit(0 if failures==0 else 1)

@@ -24,6 +24,10 @@ var earned_retry=""
 var receipt_retries: Dictionary={}
 var purchase_busy=false
 var sdk_started=false
+var distribution_pending=false
+var review_selected=false
+const PRODUCTION_API="https://punch-factory-production.ilkerakbal2.workers.dev/v1/"
+const REVIEW_API="https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/"
 var shield: ColorRect
 
 func _ready() -> void:
@@ -34,6 +38,7 @@ func _ready() -> void:
 	if app.store.release_city:
 		store_channel=channel_for(OS.get_name(),OS.has_feature("ios_sandbox_iap"),OS.has_feature("ios_production_iap"))
 		config.ios_store=store_channel
+		distribution_pending=store_channel=="production" and OS.has_feature("store_distribution")
 		privacy=preload("res://scripts/services/privacy.gd").new()
 		privacy.setup(self)
 		add_child(privacy)
@@ -56,7 +61,33 @@ func start_services():
 	config.adult_allowed=privacy==null or privacy.adult()
 	native.start(JSON.stringify(config))
 
+# A store binary can be run in Apple's review sandbox. Select the route
+# once, before enabling sign-in or acknowledging any transactions.
+func select_distribution(channel:String)->bool:
+	if not distribution_pending or store_channel!="production" or not privacy.adult() or not privacy.local_guest():return false
+	if config.get("environment")!="distribution" or config.get("api")!=PRODUCTION_API or config.get("review_api")!=REVIEW_API:return false
+	if config.get("live_traffic")!=false or config.get("tracking")!=false or not pending.is_empty() or purchase_busy:return false
+	if channel=="sandbox":
+		if app.current_screen not in ["home","shop","account"] or app.store.sandbox_source!=null:return false
+		var isolated=app.store.sandbox_copy(app.store.path.get_base_dir().path_join("app-review/sandbox-v1.json"))
+		var snapshot=isolated.load_profile(app.levels)
+		if isolated.sandbox_blocked or snapshot.audience.group!="adult":return false
+		privacy.change_store(isolated,snapshot)
+		review_selected=true
+		store_channel="sandbox"
+		config.ios_store="sandbox"
+		config.api=REVIEW_API
+	elif channel!="production":return false
+	distribution_pending=false
+	privacy.remote.configure(config.api,privacy.reply)
+	if app.current_screen=="account":privacy.account()
+	if app.current_screen=="home" and review_selected:app.show_home()
+	if app.current_screen=="shop" and review_selected:app.show_shop()
+	return true
+
 func sandbox_cloud()->bool:
+	if review_selected:
+		return store_channel=="sandbox" and config.get("api")==REVIEW_API and not config.live_traffic and not config.tracking
 	if not OS.has_feature("verified_sandbox_cloud") or not OS.has_feature("ios_sandbox_iap"):return false
 	if config.get("accounts")!=true or config.get("apple_oauth")!=true or config.get("ios_store")!="sandbox":return false
 	if config.get("live_traffic")!=false or config.get("tracking")!=false or config.get("environment")!="official_test_ads":return false
@@ -238,6 +269,11 @@ func _native_event(encoded: String) -> void:
 		"store_environment":
 			if not needs_environment():return
 			store_environment="checking" if status=="checking" else "failed"
+			if status=="verified" and event.get("bundle")==FactoryPacks.BUNDLE and distribution_pending:
+				if not select_distribution(str(event.get("environment",""))):
+					changed.emit()
+					return
+				if review_selected:call_deferred("resume")
 			if status=="verified" and event.get("environment")==store_channel and event.get("bundle")==FactoryPacks.BUNDLE:
 				store_environment="verified"
 		"store":
@@ -250,6 +286,7 @@ func _native_event(encoded: String) -> void:
 					if value is String and not value.strip_edges().is_empty(): prices[sku]=value
 			store_status="unavailable" if status=="ready" and prices.is_empty() else status
 		"receipt":
+			if distribution_pending:return
 			var receipt=event.get("receipt")
 			var expected=str(event.get("requested",""))
 			if not needs_environment() or not expected.is_empty():

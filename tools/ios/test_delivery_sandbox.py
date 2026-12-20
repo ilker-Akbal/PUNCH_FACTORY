@@ -25,7 +25,7 @@ class StorePackaging(unittest.TestCase):
         for folder in ("data", "assets", "scripts", "scenes", "store/assets", "native/ios", "tools/ios"):
             (self.src / folder).mkdir(parents=True)
         for path in ("project.godot", "data/mobile_services.json", "tools/ios/ios_check.gd",
-                     "native/ios/LICENSE", "store/assets/apple-icon-1024.png"):
+                     "native/ios/LICENSE", "native/ios/application.json", "store/assets/apple-icon-1024.png"):
             shutil.copyfile(ROOT / path, self.src / path)
 
     def stage(self, name, smoke=False, sandbox=False):
@@ -74,6 +74,84 @@ class StorePackaging(unittest.TestCase):
             self.assertTrue(config["account_store_ready"])
             self.assertEqual(config["ios_store"], "sandbox")
             self.assertFalse(config["live_traffic"])
+
+    def test_distribution_requires_two_services_and_dormant_placements(self):
+        import sys
+        with patch.object(export, "ROOT", self.src), patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import service_config
+            source = json.loads((self.src / "data/mobile_services.json").read_text())
+            with self.assertRaises(ValueError):
+                service_config.distribution_settings(source, service_config.BUNDLE + ".lab52")
+            with self.assertRaises(ValueError):
+                service_config.distribution_settings(source, service_config.BUNDLE, source["ad_slots"])
+            for option in (dict(smoke=True), dict(sandbox_iap=True), dict(require_store=True)):
+                with self.assertRaises(ValueError):
+                    export.stage(self.tmp / "unsafe", 5, distribution=True, **{"smoke": False, **option})
+            with patch.object(export, "verified_service", side_effect=ValueError):
+                with self.assertRaises(ValueError):
+                    export.stage(self.tmp / "missing", 5, False, distribution=True)
+            with patch.object(export, "verified_service") as inspect:
+                dest = self.tmp / "future"
+                export.stage(dest, 5, False, distribution=True)
+                self.assertEqual([c.args for c in inspect.call_args_list], [
+                    (service_config.PRODUCTION_API, "Production"), (export.SANDBOX_API, "Sandbox")])
+            config = json.loads((dest / "data/mobile_services.json").read_text())
+            self.assertFalse(config["live_traffic"] or config["tracking"] or config["markets"])
+            self.assertNotEqual(config["api"], config["review_api"])
+            for name in ("ios", "android"):
+                self.assertNotEqual(config["ad_slots"][name]["app_id"], source["ad_slots"][name]["app_id"])
+            preset = (dest / "export_presets.cfg").read_text()
+            self.assertIn("ios_production_iap,store_distribution", preset)
+            self.assertNotIn("ios_sandbox_iap", preset)
+
+    def test_separate_store_project_never_repurposes_internal_product(self):
+        import sys, plistlib
+        with patch.object(sys, "path", [str(ROOT / "tools"), *sys.path]):
+            import service_config as configs
+        (self.src / "server/worker").mkdir(parents=True)
+        file = "server/worker/placements.json"
+        shutil.copyfile(ROOT / file, self.src / file)
+        base = self.src / "build/store"
+        plist = base / "xcode/PunchFactory/PunchFactory-Info.plist"
+        project = base / "xcode/PunchFactory.xcodeproj/project.pbxproj"
+        for path in (plist, project):
+            path.parent.mkdir(parents=True)
+        info = dict(CFBundleIdentifier=configs.BUNDLE, GADDelayAppMeasurementInit=True,
+                    GADApplicationIdentifier=export.CONFIG["test_gad_app_id"])
+        plist.write_bytes(plistlib.dumps(info))
+        with patch.object(configs,"ROOT",self.src), patch.object(export,"ROOT",self.src), patch.object(export,"verified_service"):
+            # Never invoke a native ad SDK in this test.
+            export.stage(base/"game", 5, False, distribution=True)
+            project.write_text("PF_IOS_SANDBOX")
+            with self.assertRaises(ValueError):
+                configs.prepare_distribution_project(base)
+            self.assertEqual(plistlib.loads(plist.read_bytes()),info)
+            project.write_text("device")
+            options=configs.prepare_distribution_project(base)
+            self.assertIn("PF_IOS_PRODUCTION",options.read_text())
+            self.assertNotEqual(plistlib.loads(plist.read_bytes())["GADApplicationIdentifier"],info["GADApplicationIdentifier"])
+
+    def test_only_original_draft_screenshot_inventory_is_read(self):
+        from preflight import screenshot_inventory
+        from types import SimpleNamespace
+        def row(identifier, **attributes):
+            return dict(id=identifier,attributes=attributes)
+        draft = row("one",platform="IOS",versionString="1.0.0",appStoreState="PREPARE_FOR_SUBMISSION")
+        responses = {
+            "apps/6846812876/appStoreVersions": [draft],
+            "appStoreVersions/one/appStoreVersionLocalizations": [row("tr",locale="tr"),row("en",locale="en-US")],
+            "appStoreVersionLocalizations/tr/appScreenshotSets": [],
+            "appStoreVersionLocalizations/en/appScreenshotSets": [row("existing",screenshotDisplayType="APP_IPHONE_67")],
+            "appScreenshotSets/existing/appScreenshots": [row("keep")],
+        }
+        client = SimpleNamespace(app="apps/6846812876",config={"version":"1.0.0"},
+                                 list=lambda route, params:responses[route])
+        self.assertEqual(screenshot_inventory(client)["localizations"],{"tr":{},"en-US":{"APP_IPHONE_67":1}})
+        draft["attributes"]["appStoreState"]="READY_FOR_SALE"
+        self.assertEqual(screenshot_inventory(client),{"status":"not_draft"})
+        client.app="apps/other"
+        with self.assertRaises(ValueError):
+            screenshot_inventory(client)
 
     def test_default_does_not_enable_orders(self):
         self.assertEqual(self.stage("default"), ("catalog", ["internal_ads"]))

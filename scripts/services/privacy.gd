@@ -48,13 +48,14 @@ var grant_generation=-1
 var close_by=0
 var queued={}
 var pending_cost={}
+var ads_until=0
 var remote=preload("res://scripts/services/cloud_client.gd").new()
 
 func setup(m):
 	service=m
 	app=m.app
 	add_child(remote)
-	remote.configure("" if app.store.sandbox_source!=null and not m.sandbox_cloud() else m.config.api,reply)
+	remote.configure("" if m.distribution_pending or (app.store.sandbox_source!=null and not m.sandbox_cloud()) else m.config.api,reply)
 
 func tr2(a,b):return b if app.locale.language=="en" else a
 func text(s,y,h=104,pt=26):return app.text_at(s,Rect2(44,y,632,h),pt,FactoryPalette.INK,true)
@@ -101,6 +102,33 @@ func begin():
 	if app.profile.audience.version==1 and policy and (enable_test or c.live_traffic):
 		native_call("consent",slot)
 
+# Only a reviewed server response may activate distribution placements.
+# Never accept an adult decision, market or grant from the local save.
+func distribution_policy(result:Dictionary):
+	var c=service.config
+	if c.get("environment")!="distribution":return
+	var platform=OS.get_name().to_lower()
+	var access=result.get("advertising",{})
+	var country=access.get("country","") if access is Dictionary else ""
+	var allowed=access is Dictionary and access.get("enabled")==true and country is String and country.length()==2 and access.get("rules") is Dictionary
+	var verified=service.store_channel=="standard" if platform=="android" else service.store_channel=="production" and service.store_environment=="verified"
+	if allowed and verified and active and adult() and app.profile.audience.version==1 and not delete_only and user!="" and c.api==service.PRODUCTION_API and not c.tracking and c.ad_slots.has(platform):
+		c.markets={country:access.rules}
+		if AdPolicy.territory(c,platform,int(OS.get_version().get_slice(".",0)),country):
+			ads_until=Time.get_ticks_msec()+300000
+			if not c.live_traffic:
+				policy=true
+				c.live_traffic=true
+				native_call("consent",c.ad_slots[platform])
+			return
+	ads_until=0
+	c.markets={}
+	policy=false
+	quota.clear()
+	if c.live_traffic:
+		c.live_traffic=false
+		suspend_ads()
+
 func local_guest() -> bool:
 	return user.is_empty() and guest_store==null and account_store==null and remote.token.is_empty()
 
@@ -129,7 +157,7 @@ func account():
 		text(tr2("Misafir oyunu. Kayıt bu cihazda. Reklam, hesap bağlantısı ve izleme kapalı.","Guest play. Saves stay on this device. Ads, account sign-in and tracking are off."),345,206)
 	else:
 		if delete_only:
-			text(tr2("Bu oturumda yalnızca hesabı silebilir veya çıkış yapabilirsin.","You can delete this account or sign out."),243,205)
+			text(message if message!="" else tr2("Bu oturumda yalnızca hesabı silebilir veya çıkış yapabilirsin.","You can delete this account or sign out."),243,205)
 			btn(tr2("Hesabı sil","Delete account"),490,delete_screen)
 			btn(tr2("Çıkış yap","Sign out"),640,sign_out)
 			btn(app.t("back"),1090,app.show_home)
@@ -231,6 +259,7 @@ func suspend_ads():
 
 func withdraw():
 	if not adult():return
+	distribution_policy({})
 	suspend_ads()
 	native_call("stop_ads")
 	var p=app.profile.duplicate(true)
@@ -248,6 +277,7 @@ func change_store(storage,profile):
 	app._apply_settings()
 
 func clear_session():
+	distribution_policy({})
 	if guest_store!=null:
 		change_store(guest_store,guest_store.load_profile(app.levels))
 		guest_store=null
@@ -304,7 +334,7 @@ func delete_screen():
 	app._new_page("delete")
 	text(tr2("Hesabı sil","Delete account"),82,105,39)
 	text(tr2("Bağlı hesap, oturumlar ve kalan çevrimiçi haklar silinir. Cihazdaki misafir kaydın ayrı kalır. İade ve çifte teslimi önlemek için işlem özetleri 180 gün saklanır. Onaydan önce yeniden giriş gerekir.","Your account, sessions and online balance will be removed. The local guest save stays separate. Transaction digests are retained for refunds and duplicates for 180 days. Sign in again before confirming."),245,395)
-	text(str(wallet.get("coins",0))+" "+app.t("coins_tab")+" · "+str(wallet.get("diamonds",0))+" "+app.t("diamonds_tab"),670)
+	if not delete_only:text(str(wallet.get("coins",0))+" "+app.t("coins_tab")+" · "+str(wallet.get("diamonds",0))+" "+app.t("diamonds_tab"),670)
 	btn(tr2("Yeniden doğrula","Verify again"),817,auth.bind("apple" if available.get("apple_linked",false) else available.get("provider","google"),"delete"))
 	btn(app.t("back"),980,account)
 
@@ -374,6 +404,7 @@ func reply(path,ok,result):
 		complete_cost(ok,result)
 		return
 	if not ok:
+		if path in ["session","sync","quota"]:distribution_policy({})
 		if path=="daily":
 			queued.clear()
 			return
@@ -400,6 +431,7 @@ func reply(path,ok,result):
 	if path=="session":
 		busy=""
 		if result.get("delete_only")==true:
+			distribution_policy({})
 			if not result.get("account") is String or result.account.length()!=36 or (user!="" and user!=result.account):
 				sign_out()
 				return
@@ -408,6 +440,7 @@ func reply(path,ok,result):
 				guest_store=null
 				account_store=null
 			delete_only=true
+			message=""
 			user=result.account
 			available=result
 			wallet={}
@@ -419,9 +452,10 @@ func reply(path,ok,result):
 			return
 		user=result.account
 		native_call("owner",{"id":user})
-		service.resume()
 		wallet=result.wallet
 		available=result
+		distribution_policy(result)
+		service.resume()
 		message=""
 		account()
 		if service.config.live_traffic and consent:remote.send("quota",{})
@@ -480,6 +514,7 @@ func reply(path,ok,result):
 			pending_refresh=0
 		wallet=result.wallet
 		if result.has("built"):available.built=result.built
+		distribution_policy(result)
 		if service.config.live_traffic and consent:remote.send("quota",{})
 
 func deliver_owned(receipt):
@@ -735,6 +770,9 @@ func foreground():
 	if user!="" and not delete_only:remote.send("sync",{})
 
 func _process(_dt):
+	if ads_until>0 and Time.get_ticks_msec()>=ads_until:
+		distribution_policy({})
+		if active and not user.is_empty() and not delete_only:remote.send("sync",{})
 	if banner_deadline>0 and Time.get_ticks_msec()>=banner_deadline:
 		hide_banner()
 	if active and user!="" and not quota.is_empty() and quota.get("utc_day")!=int(ctx().now_s)/86400:
@@ -794,6 +832,7 @@ func handle(e):
 		consent=app.profile.audience.version==1 and status=="ready" and e.get("can_request_ads")==true and policy and adult()
 		service.privacy_required=e.get("privacy_required")==true
 		if not consent:hide_banner()
+		elif service.config.live_traffic and not user.is_empty():remote.send("quota",{})
 		return true
 	if kind=="ads" and status=="initialized":
 		place(generation)

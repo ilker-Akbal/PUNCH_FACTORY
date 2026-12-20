@@ -127,19 +127,41 @@ export async function cleanup(db,t){
     statement(db,'DELETE FROM tickets WHERE created<?',t-32*86400)
   ])
 }
-export async function command(env,id,path,data,t){
+// The edge supplies the country. A player cannot choose a market by changing
+// the device locale or passing flags in the request. Free deployments default
+// to no distribution markets. Only explicitly reviewed rules may be returned.
+export function distribution(env,id,country){
+  const deny={enabled:false}
+  if(env.SCOPE!=='Production'||id.eligible!==true||id.ads!==true||
+      !/^[A-Z]{2}$/.test(country||'')||!env.REVIEWED_MARKETS)return deny
+  try{
+    const market=JSON.parse(env.REVIEWED_MARKETS)[country]
+    const rules={}
+    for(const platform of ['ios','android']){
+      const row=market?.[platform]
+      // Countries requiring an independent native age signal remain closed.
+      if(row?.approved===true && row.age_signal==='not_required' &&
+         Number.isSafeInteger(row.min_version) && row.min_version>=1){
+        rules[platform]={approved:true,age_signal:'not_required',min_version:row.min_version}
+      }
+    }
+    if(Object.keys(rules).length)return {enabled:true,country,rules}
+  }catch{}
+  return deny
+}
+
+export async function command(env,id,path,data,t,country){
   const db=env.DB, uid=id.owner
   // Revoked eligibility denies every business operation. Only the same
   // freshly authenticated Firebase identity can request erasure.
+  if(path==='session')fields(data,[])
   if(path==='session' && id.eligible!==true){
-    fields(data,[])
     check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
     const player=await first(db,"SELECT handle FROM players WHERE owner=?",uid)
     return {delete_only:true,account:player?.handle||randomUUID(),provider:id.provider,apple_linked:!!id.apple}
   }
   check(path==='delete'||id.eligible===true)
   if(path==='session'){
-    fields(data,[])
     await execute(db,`INSERT INTO players(owner,handle,created)
       SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)
       ON CONFLICT(owner) DO NOTHING`,uid,randomUUID(),t,'uid:'+uid,t)
@@ -148,8 +170,10 @@ export async function command(env,id,path,data,t){
   if(path==='session' && row?.deleting)return {delete_only:true,account:row.handle,provider:id.provider,apple_linked:!!id.apple}
   check(path==='delete'||(row && !row.deleting))
   switch(path){
-    case 'session':return {account:row.handle,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),...await balances(db,uid)}
-    case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row)}
+    case 'session':
+      return {account:row.handle,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),
+        advertising:distribution(env,id,country),...await balances(db,uid)}
+    case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row),advertising:distribution(env,id,country)}
     case 'progress':fields(data,[]);return progress(row)
     case 'merge':return merge(db,uid,row,data)
     case 'daily':
@@ -237,7 +261,12 @@ export default {
       }
       const id=await identify(env,request.headers.get('Authorization'))
       check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
-      return json(await command(env,id,url.pathname.slice(4),body,t))
+      const path=url.pathname.slice(4)
+      if(path==='reserve'){
+        const policy=distribution(env,id,request.cf?.country)
+        check(policy.enabled && Object.hasOwn(policy.rules,data.platform))
+      }
+      return json(await command(env,id,path,body,t,request.cf?.country))
     }catch{return json({error:'operation_denied'},callback?400:403)}
   },
   async scheduled(_,env){

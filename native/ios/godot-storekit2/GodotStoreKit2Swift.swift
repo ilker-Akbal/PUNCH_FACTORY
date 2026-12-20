@@ -16,6 +16,7 @@ import GoogleSignIn
     private var banner: BannerView?
     private var bannerGeneration = 0
     private var cloudSandbox = false
+    private var selectingDistribution = false
     private var accountsEnabled = false
     private var units = [String:String]()
     private var interstitial: InterstitialAd?
@@ -95,7 +96,14 @@ import GoogleSignIn
             storeChannel = "sandbox"
         }
         #elseif PF_IOS_PRODUCTION && !PF_IOS_SANDBOX && !targetEnvironment(simulator)
-        if config["ios_store"] as? String == "production" { storeChannel = "production" }
+        if config["ios_store"] as? String == "production", accountsEnabled,
+           config["environment"] as? String == "distribution",
+           config["live_traffic"] as? Bool == false,
+           endpoint == "https://punch-factory-production.ilkerakbal2.workers.dev/v1/",
+           config["review_api"] as? String == "https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/" {
+            selectingDistribution = true
+            storeChannel = "production"
+        }
         #endif
         if storeChannel != "catalog" {
             updates = Task { [weak self] in
@@ -159,8 +167,19 @@ import GoogleSignIn
               Bundle.main.bundleIdentifier == expectedBundle else { return nil }
         do {
             guard case .verified(let app) = try await AppTransaction.shared,
-                  app.bundleID == expectedBundle,
-                  (storeChannel == "sandbox" && app.environment == .sandbox) ||
+                  app.bundleID == expectedBundle else { return nil }
+            // Only Apple's verified app can select the environment. Pin it
+            // for this process, including restore and unsolicited updates.
+            if selectingDistribution {
+                if app.environment == .sandbox {
+                    storeChannel = "sandbox"
+                    cloudSandbox = true
+                } else if app.environment != .production {
+                    return nil
+                }
+                selectingDistribution = false
+            }
+            guard (storeChannel == "sandbox" && app.environment == .sandbox) ||
                   (storeChannel == "production" && app.environment == .production) else { return nil }
             return app
         } catch { return nil }

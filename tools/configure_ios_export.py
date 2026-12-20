@@ -14,7 +14,13 @@ SANDBOX_API = 'https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/'
 
 
 def verified_sandbox_api(endpoint, require_store=True):
-    if endpoint != SANDBOX_API:
+    return verified_service(endpoint, 'Sandbox', require_store)
+
+
+def verified_service(endpoint, scope, require_store=True):
+    origins = {'Sandbox': SANDBOX_API,
+               'Production': 'https://punch-factory-production.ilkerakbal2.workers.dev/v1/'}
+    if scope not in origins or endpoint != origins[scope]:
         raise ValueError('Unexpected service origin')
     class Direct(HTTPRedirectHandler):
         def redirect_request(self, *args):
@@ -23,14 +29,16 @@ def verified_sandbox_api(endpoint, require_store=True):
     with build_opener(Direct()).open(req, timeout=12) as response:
         status = json.loads(response.read(4096))
         if (response.status != 200 or status.get('service') != 'punch-factory'
-                or status.get('scope') != 'Sandbox' or status.get('version') != 1
+                or status.get('scope') != scope or status.get('version') != 1
                 or any(status.get(k) is not True for k in ('db','identity','appleRevocation'))
                 or (require_store and status.get('store') is not True)):
             raise ValueError('Incomplete sandbox service')
     return status
 
 
-def stage(destination, number, smoke, sandbox_iap=False, api='', require_store=False):
+def stage(destination, number, smoke, sandbox_iap=False, api='', require_store=False, distribution=False):
+    if distribution and (smoke or sandbox_iap or api or require_store):
+        raise ValueError('App Store and internal delivery paths must stay separate')
     if require_store and (not api or not (smoke or sandbox_iap)):
         raise ValueError('Signed delivery requires verified sandbox services')
     if smoke and sandbox_iap:
@@ -63,6 +71,12 @@ def stage(destination, number, smoke, sandbox_iap=False, api='', require_store=F
     mobile['ios_bundle'] = CONFIG['bundle_id']
     mobile['ios_store'] = 'sandbox' if sandbox_iap else 'catalog'
     features = 'internal_ads,ios_sandbox_iap' if sandbox_iap else 'internal_ads'
+    if distribution:
+        from service_config import distribution_settings
+        mobile = distribution_settings(mobile, CONFIG['bundle_id'])
+        verified_service(mobile['api'], 'Production')
+        verified_service(mobile['review_api'], 'Sandbox')
+        features = 'ios_production_iap,store_distribution'
     if api and (smoke or sandbox_iap):
         health = verified_sandbox_api(api, require_store=require_store)
         mobile.update(api=api, accounts=True, apple_oauth=True, account_store_ready=health.get('store') is True)
@@ -104,6 +118,7 @@ if __name__ == '__main__':
     parser.add_argument('--build', required=True, type=int)
     parser.add_argument('--smoke', action='store_true')
     parser.add_argument('--sandbox-iap', action='store_true')
+    parser.add_argument('--store-distribution', action='store_true')
     args = parser.parse_args()
     stage(args.destination, args.build, args.smoke, args.sandbox_iap, os.getenv('PF_SANDBOX_API',''),
-          require_store=os.getenv('PF_SIGNED_DELIVERY') == 'true')
+          require_store=os.getenv('PF_SIGNED_DELIVERY') == 'true', distribution=args.store_distribution)

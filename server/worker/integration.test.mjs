@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {generateKeyPairSync,sign} from 'node:crypto'
 import assert from 'node:assert/strict'
-import worker,{award,balances,cleanup,command,entry,eraseLocal,quota,reserve,settle,spend,strictJSON} from './index.mjs'
+import worker,{distribution,award,balances,cleanup,command,entry,eraseLocal,quota,reserve,settle,spend,strictJSON} from './index.mjs'
 import {cut,start,ordersFor,offers,validate,bundle} from './game.mjs'
 import {digest,signedReward,verifyFact} from './providers.mjs'
 import levels from '../../data/levels.json' with {type:'json'}
@@ -232,4 +232,95 @@ test('admin-only grants, scope, unrelated claims, denial invalidates sessions',a
   await applyReview({...request,decision:'deny'},admin,t+10)
   assert.ok(Number(user.validSince)>t+10)
   assert.deepEqual(JSON.parse(user.customAttributes),{other:true,eligible_adult:false,ads_allowed:false})
+})
+
+test('Firebase and Apple decisions through the HTTP boundary, no real credentials',async ctx=>{
+  const now=Math.floor(Date.now()/1000)
+  const env={DB:storage(),SCOPE:'Sandbox',FIREBASE_WEB_API_KEY:'test'}
+  const issuer='https://securetoken.google.com/punch-factory'
+  const backends=['google.com','apple.com']
+  const rsa=generateKeyPairSync('rsa',{modulusLength:2048})
+  const key={...rsa.publicKey.export({format:'jwk'}),kid:'local-issuer',alg:'RS256'}
+  const encoded=x=>Buffer.from(JSON.stringify(x)).toString('base64url')
+  const signed=claim=>{
+    const input=encoded({alg:key.alg,kid:key.kid})+'.'+encoded({exp:now+1200,iat:now,...claim})
+    return input+'.'+sign('sha256',Buffer.from(input),rsa.privateKey).toString('base64url')
+  }
+  const ec=generateKeyPairSync('ec',{namedCurve:'P-256'})
+  env.APPLE_SIGN_IN_P8=ec.privateKey.export({format:'pem',type:'pkcs8'}).toString()
+  const apple='https://appleid.apple.com'
+  let subject, auth, events, record, denyApple
+  ctx.mock.method(globalThis,'fetch',async(url,options)=>{
+    if(url==='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com' ||
+       url===apple+'/auth/keys')return Response.json({keys:[key]})
+    if(url===apple+'/auth/token'){
+      events.push('exchange')
+      return Response.json({id_token:signed({iss:apple,aud:bundle,sub:subject}),refresh_token:'synthetic'})
+    }
+    if(url===apple+'/auth/revoke'){
+      events.push('revoke')
+      return new Response(null,{status:denyApple?400:200})
+    }
+    if(url.startsWith('https://identitytoolkit.googleapis.com/v1/accounts:')){
+      if(JSON.parse(options.body).idToken!==auth)throw Error('wrong token')
+      if(url.endsWith(':lookup?key=test'))return Response.json({users:[record]})
+      if(url.endsWith(':delete?key=test')){events.push('delete');return Response.json({})}
+    }
+    throw Error('unexpected request')
+  })
+  const post=async(path,payload={})=>{
+    const body=JSON.stringify(payload)
+    return worker.fetch(new Request('https://localhost/v1/'+path,{method:'POST',body,headers:{
+      authorization:'Bearer '+auth,'content-length':String(Buffer.byteLength(body)),'content-type':'application/json'
+    }}),env)
+  }
+  for(const provider of backends){
+    events=[]
+    record={localId:'fixture-'+provider,validSince:now-300,providerUserInfo:[{providerId:provider,rawId:'fixture-subject'}]}
+    const identity={aud:'punch-factory',iss:issuer,sub:record.localId,auth_time:now,firebase:{sign_in_provider:provider}}
+    auth=signed({...identity,auth_time:now-700,eligible_adult:true,ads_allowed:true})
+    assert.equal((await post('session')).status,403)
+    auth=signed({...identity,eligible_adult:true,ads_allowed:true})
+    const normal=await (await post('session')).json()
+    assert.ok(normal.wallet)
+    assert.equal((await post('quota')).status,200)
+    auth=signed({...identity,eligible_adult:true,ads_allowed:false})
+    assert.equal((await post('quota')).status,403)
+    assert.equal((await post('sync')).status,200)
+    auth=signed(identity)
+    assert.equal((await post('session',{eligible_adult:true,ads_allowed:true})).status,403)
+    assert.equal((await post('review',{decision:'adult'})).status,403)
+    const limited=await (await post('session')).json()
+    assert.equal(limited.account,normal.account)
+    assert.equal(limited.delete_only,true)
+    assert.equal(limited.wallet,undefined)
+    for(const route of ['merge','purchase','sync','quota','reserve','spend'])
+      assert.equal((await post(route)).status,403)
+    const code={code:provider==='apple.com'?'fixture':''}
+    if(provider==='apple.com'){
+      subject='different-subject'
+      assert.equal((await post('delete',code)).status,403)
+      subject='fixture-subject'
+      denyApple=true
+      assert.equal((await post('delete',code)).status,403)
+      assert.deepEqual(events,['exchange','exchange','revoke'])
+      events=[];denyApple=false
+    }
+    assert.equal((await post('delete',code)).status,200)
+    assert.deepEqual(events,provider==='apple.com'?['exchange','revoke','delete']:['delete'])
+    assert.equal((await post('session')).status,403)
+    assert.equal((await post('delete',code)).status,403)
+  }
+})
+
+test('ad policy is restricted to reviewed regions, platform and both admin grants',()=>{
+  const scope={SCOPE:'Production'}
+  const row={approved:true,age_signal:'not_required',min_version:16}
+  assert.equal(distribution(scope,id,'TR').enabled,false)
+  scope.REVIEWED_MARKETS=JSON.stringify({TR:{ios:row,android:{...row,age_signal:'adult'}}})
+  assert.deepEqual(distribution(scope,id,'TR'),{enabled:true,country:'TR',rules:{ios:row}})
+  for(const bad of [undefined,'XX','tr','TR-1'])assert.equal(distribution(scope,id,bad).enabled,false)
+  for(const bad of [{ads:false},{eligible:false}])assert.equal(distribution(scope,{...id,...bad},'TR').enabled,false)
+  assert.equal(distribution({...scope,SCOPE:'Sandbox'},id,'TR').enabled,false)
+  assert.equal(distribution({...scope,REVIEWED_MARKETS:'{'},id,'TR').enabled,false)
 })

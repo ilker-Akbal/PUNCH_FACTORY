@@ -46,6 +46,40 @@ def inspect(client, save, expected=None):
     return previous, route
 
 
+def screenshot_inventory(client):
+    """Review only the product-page draft. No Custom Product Pages or asset writes."""
+    def identifier(row):
+        if not re.fullmatch('[A-Za-z0-9_-]{1,128}', row['id']):
+            raise ValueError('Unexpected Apple resource ID')
+        return row['id']
+
+    if client.app != 'apps/6846812876' or client.config['version'] != '1.0.0':
+        raise ValueError('Wrong app for artwork')
+    versions = list(client.list(client.app + '/appStoreVersions',
+                                {'filter[versionString]':'1.0.0','filter[platform]':'IOS'}))
+    if len(versions) != 1:
+        raise ValueError('Ambiguous iOS version')
+    row = versions[0]
+    attrs = row['attributes']
+    if (attrs['platform'],attrs['versionString'],attrs['appStoreState']) != ('IOS','1.0.0','PREPARE_FOR_SUBMISSION'):
+        return {'status':'not_draft'}
+    output = {}
+    for language in client.list('appStoreVersions/'+identifier(row)+'/appStoreVersionLocalizations', {}):
+        locale = language['attributes']['locale']
+        if locale not in ('tr','en-US','en-GB','en-CA','en-AU'):
+            continue
+        if locale in output:
+            raise ValueError('Ambiguous product page')
+        slots = {}
+        for group in client.list('appStoreVersionLocalizations/'+identifier(language)+'/appScreenshotSets', {}):
+            kind = group['attributes']['screenshotDisplayType']
+            if not re.fullmatch('APP_[A-Z0-9_]+',kind) or kind in slots:
+                raise ValueError('Unexpected display type')
+            slots[kind] = sum(1 for _ in client.list('appScreenshotSets/'+identifier(group)+'/appScreenshots', {}))
+        output[locale] = slots
+    return {'status':'read_only','localizations':output}
+
+
 def main():
     if (os.getenv('GITHUB_REPOSITORY') != 'ilker-Akbal/PUNCH_FACTORY'
             or os.getenv('GITHUB_REF') != 'refs/heads/main'
@@ -67,6 +101,13 @@ def main():
         if os.getenv('GITHUB_EVENT_NAME') == 'workflow_dispatch':
             expected = expected_number(os.getenv('PF_EXPECTED_BUILD'))
         inspect(client, record, expected)
+        if os.getenv('GITHUB_EVENT_NAME') == 'push':
+            try:
+                record(screenshots=screenshot_inventory(client))
+            except RuntimeError as error:
+                if str(error) not in ('App Store Connect returned HTTP 403', 'App Store Connect returned HTTP 404'):
+                    raise
+                record(screenshots={'status':'unavailable','http':int(str(error)[-3:])})
     except Exception as exc:
         reason = str(exc) if type(exc) is RuntimeError else type(exc).__name__
         record(eligible=False, error=reason)

@@ -42,7 +42,58 @@ def internal(config):
     check(layout["ios"]["app_id"]==json.loads((ROOT/"native/ios/application.json").read_text())['test_gad_app_id'])
     return layout
 
+PRODUCTION_API = "https://punch-factory-production.ilkerakbal2.workers.dev/v1/"
+REVIEW_API = "https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/"
+DISTRIBUTION_DIGEST = "bbfd03e7da33e112cd987522e38982448cbdaa039da542898c57781db649e4b1"
+
+def distribution_settings(source, package, layout=None):
+    """Prepare store IDs offline. No client setting gives permission for ad traffic."""
+    internal(source)
+    check(package == BUNDLE)
+    if layout is None:
+        layout=json.loads((ROOT/'server/worker/placements.json').read_text('utf8'))
+    check(hashlib.sha256(json.dumps(layout,sort_keys=True,separators=(',',':')).encode()).hexdigest()==DISTRIBUTION_DIGEST)
+    return dict(source,environment='distribution',api=PRODUCTION_API,review_api=REVIEW_API,
+                accounts=True,apple_oauth=True,ios_store='production',account_store_ready=True,
+                ios_rewarded_unit=layout['ios']['rewarded'],android_admob_app_id=layout['android']['app_id'],
+                rewarded_unit=layout['android']['rewarded'],live_traffic=False,markets={},
+                ad_slots=dict(layout,environment='distribution',live_traffic=False))
+
+def prepare_distribution_project(base):
+    """Prepare only an isolated future store export. Never sign, launch or upload."""
+    import plistlib
+    base=Path(base).resolve(strict=True)
+    check(base.is_relative_to((ROOT/'build').resolve()) and base != (ROOT/'build').resolve())
+    settings=base/'game/data/mobile_services.json'
+    cfg=base/'game/export_presets.cfg'
+    plist=base/'xcode/PunchFactory/PunchFactory-Info.plist'
+    project=base/'xcode/PunchFactory.xcodeproj/project.pbxproj'
+    options=base/'Distribution.xcconfig'
+    for f in (settings,cfg,plist,project):
+        check(f.is_file() and f==f.resolve())
+    check(not options.exists() and not options.is_symlink())
+    source=json.loads((ROOT/'data/mobile_services.json').read_text('utf8'))
+    expected=distribution_settings(source,BUNDLE)
+    check(json.loads(settings.read_text('utf8'))==expected)
+    check('custom_features="ios_production_iap,store_distribution"' in cfg.read_text('utf8'))
+    check('PF_IOS_SANDBOX' not in project.read_text('utf8'))
+    meta=plistlib.loads(plist.read_bytes())
+    check(meta.get('GADDelayAppMeasurementInit') is True and
+          meta.get('GADApplicationIdentifier')==source['ad_slots']['ios']['app_id'] and
+          meta.get('CFBundleIdentifier') in (BUNDLE,'$(PRODUCT_BUNDLE_IDENTIFIER)'))
+    meta['GADApplicationIdentifier']=expected['ad_slots']['ios']['app_id']
+    flag='SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*] = $(inherited) PF_IOS_PRODUCTION'
+    with options.open('x',encoding='utf8') as f:
+        print(flag,file=f)
+    plist.write_bytes(plistlib.dumps(meta))
+    check(plistlib.loads(plist.read_bytes())==meta)
+    return options
+
 if __name__=='__main__':
+    if sys.argv[1:2]==['--prepare-distribution'] and len(sys.argv)==3:
+        prepare_distribution_project(sys.argv[2])
+        print("Distribution.xcconfig ready for explicit -xcconfig use on this store project only.")
+        sys.exit(0)
     from copy import deepcopy
     ref=Path(sys.argv[1]).resolve(strict=True)
     check(ROOT not in ref.parents)
