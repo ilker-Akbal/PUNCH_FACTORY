@@ -6,6 +6,9 @@ CREATE TABLE IF NOT EXISTS players(
   revision INTEGER NOT NULL DEFAULT 0, progress TEXT, previous TEXT, cooldown INTEGER NOT NULL DEFAULT 0,
   created INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS access_overrides(
+  owner TEXT PRIMARY KEY REFERENCES players(owner) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS ledger(
   reference TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES players(owner) ON DELETE CASCADE,
   currency TEXT NOT NULL CHECK(currency IN ('coins','diamonds','hint','undo')),

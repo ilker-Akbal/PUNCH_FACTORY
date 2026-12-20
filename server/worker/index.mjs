@@ -127,63 +127,93 @@ export async function cleanup(db,t){
     statement(db,'DELETE FROM tickets WHERE created<?',t-32*86400)
   ])
 }
-// The edge supplies the country. A player cannot choose a market by changing
-// the device locale or passing flags in the request. Free deployments default
-// to no distribution markets. Only explicitly reviewed rules may be returned.
-export function distribution(env,id,country){
+// Only Cloudflare's connection metadata selects the country / subdivision.
+// Platform and OS are compatibility constraints, never proof of age, account
+// ownership, location or consent. A missing or invalid rule closes the gate.
+function edge(request){
+  return {country:request.cf?.country,region:request.cf?.regionCode,
+    platform:request.headers.get('X-PF-Platform'),os:request.headers.get('X-PF-Version')}
+}
+function version(input){
+  if(!(Number.isSafeInteger(input)||typeof input==='string') ||
+     !/^[1-9]\d{0,2}(?:\.(?:0|[1-9]\d{0,2})){0,2}$/.test(input))return null
+  const [major,minor=0,patch=0]=String(input).split('.').map(Number)
+  return major*1000000+minor*1000+patch
+}
+export function distribution(env,id,context){
+  if(id.standard!==true && (id.eligible!==true || id.ads!==true))return {enabled:false}
+  return publicAdPolicy(env,context)
+}
+function publicAdPolicy(env,context){
   const deny={enabled:false}
-  if(env.SCOPE!=='Production'||id.eligible!==true||id.ads!==true||
-      !/^[A-Z]{2}$/.test(country||'')||!env.REVIEWED_MARKETS)return deny
+  const {country,region,platform,os}=context||{}
+  if(env.SCOPE!=='Production'||typeof country!=='string'||country==='XX'||
+      !/^[A-Z]{2}$/.test(country)||!['ios','android'].includes(platform)||!env.REVIEWED_MARKETS)return deny
   try{
     const market=JSON.parse(env.REVIEWED_MARKETS)[country]
-    const rules={}
-    for(const platform of ['ios','android']){
-      const row=market?.[platform]
-      // Countries requiring an independent native age signal remain closed.
-      if(row?.approved===true && row.age_signal==='not_required' &&
-         Number.isSafeInteger(row.min_version) && row.min_version>=1){
-        rules[platform]={approved:true,age_signal:'not_required',min_version:row.min_version}
-      }
+    // When subdivisions exist there is intentionally no country fallback.
+    let area=market
+    if(Object.hasOwn(market,'regions')){
+      if(typeof region!=='string'||!/^[A-Z0-9]{1,3}$/.test(region))return deny
+      area=market.regions[region]
     }
-    if(Object.keys(rules).length)return {enabled:true,country,rules}
-  }catch{}
-  return deny
+    const row=area[platform]
+    if(row?.approved!==true||row.age_signal!=='not_required')return deny
+    const min=version(row.min_version),max=Object.hasOwn(row,'max_version')?version(row.max_version):999999999
+    const actual=version(os)
+    if(!actual||!min||!max||actual<min||actual>max)return deny
+    return {enabled:true,country,rules:{[platform]:{approved:true,age_signal:'not_required',min_version:Math.floor(min/1000000)}}}
+  }catch{return deny}
 }
 
-export async function command(env,id,path,data,t,country){
+export async function command(env,id,path,data,t,context){
   const db=env.DB, uid=id.owner
-  // Revoked eligibility denies every business operation. Only the same
-  // freshly authenticated Firebase identity can request erasure.
+  // An ID verified against Firebase and its current linked provider suffices
+  // for ordinary cloud saves. No age, UID or consent value comes from the
+  // request body. Removing a previous override must not re-open access.
   if(path==='session')fields(data,[])
-  if(path==='session' && id.eligible!==true){
+  if(id.standard!==true && path==='session')await execute(db,
+    'INSERT OR IGNORE INTO access_overrides SELECT owner FROM players WHERE owner=?',uid)
+  const standard=id.standard===true && !await first(db,'SELECT 1 FROM access_overrides WHERE owner=?',uid)
+  const normal=standard || id.eligible===true
+  if(path==='session' && !normal){
     check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
     const player=await first(db,"SELECT handle FROM players WHERE owner=?",uid)
     return {delete_only:true,account:player?.handle||randomUUID(),provider:id.provider,apple_linked:!!id.apple}
   }
-  check(path==='delete'||id.eligible===true)
+  check(path==='delete'||normal)
   if(path==='session'){
     await execute(db,`INSERT INTO players(owner,handle,created)
       SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)
       ON CONFLICT(owner) DO NOTHING`,uid,randomUUID(),t,'uid:'+uid,t)
   }
   const row=await first(db,'SELECT * FROM players WHERE owner=?',uid)
+  if(row && id.eligible===true && path==='session')
+    await execute(db,'INSERT OR IGNORE INTO access_overrides(owner) VALUES(?)',uid)
   if(path==='session' && row?.deleting)return {delete_only:true,account:row.handle,provider:id.provider,apple_linked:!!id.apple}
   check(path==='delete'||(row && !row.deleting))
+  const advertising=distribution(env,id,context)
+  // Only a policy for this request's edge country may enable an unprivileged
+  // user's reward path. Credit still requires a single-use verified SSV.
+  const rewardAccess=env.SCOPE==='Production'?advertising.enabled:id.ads===true
   switch(path){
+    case 'ad-policy':fields(data,[]);return {advertising}
     case 'session':
       return {account:row.handle,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),
-        advertising:distribution(env,id,country),...await balances(db,uid)}
-    case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row),advertising:distribution(env,id,country)}
+        advertising,...await balances(db,uid)}
+    case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row),advertising}
     case 'progress':fields(data,[]);return progress(row)
     case 'merge':return merge(db,uid,row,data)
     case 'daily':
       fields(data,['day','orders'])
-      check(id.ads && env.SCOPE==='Production')
+      check(rewardAccess && env.SCOPE==='Production')
       verifyDaily(data.day,data.orders,t)
       await execute(db,'INSERT OR IGNORE INTO daily(owner,day) VALUES(?,?)',uid,data.day)
       return quota(db,uid,t)
-    case 'quota':fields(data,[]);check(id.ads);return quota(db,uid,t)
-    case 'reserve':check(id.ads && env.SCOPE==='Production');return reserve(db,uid,data,t)
+    case 'quota':fields(data,[]);check(rewardAccess);return quota(db,uid,t)
+    case 'reserve':
+      check(rewardAccess && env.SCOPE==='Production' && advertising.enabled && Object.hasOwn(advertising.rules,data.platform))
+      return reserve(db,uid,data,t)
     case 'cancel':
       fields(data,['ticket'])
       check(await first(db,'SELECT 1 FROM tickets WHERE owner=? AND ticket=?',uid,digest(data.ticket)))
@@ -238,13 +268,18 @@ export default {
         check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
         return json(await award(db,event,t))
       }
+      if(request.method==='GET' && url.pathname==='/v1/ad-policy'){
+        check(!url.search && (await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        // A policy response never creates a player, permission, ticket or balance.
+        return json({advertising:publicAdPolicy(env,edge(request))})
+      }
       if(request.method==='GET' && url.pathname==='/v1/health'){
         check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
         return json({service:'punch-factory',version:1,scope:env.SCOPE,db:true,
           identity:!!env.FIREBASE_WEB_API_KEY,appleRevocation:!!env.APPLE_SIGN_IN_P8,
           store:!!(env.IAP_PRIVATE_KEY && env.IAP_ISSUER_ID && env.IAP_KEY_ID)})
       }
-      check(request.method==='POST' && /^\/v1\/[a-z]+$/.test(url.pathname) && !url.search)
+      check(request.method==='POST' && /^\/v1\/(?:[a-z]+|ad-policy)$/.test(url.pathname) && !url.search)
       const n=Number(request.headers.get('content-length'))
       check(n>0 && n<=131071 && /^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))
       const text=await request.text()
@@ -262,11 +297,7 @@ export default {
       const id=await identify(env,request.headers.get('Authorization'))
       check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
       const path=url.pathname.slice(4)
-      if(path==='reserve'){
-        const policy=distribution(env,id,request.cf?.country)
-        check(policy.enabled && Object.hasOwn(policy.rules,data.platform))
-      }
-      return json(await command(env,id,path,body,t,request.cf?.country))
+      return json(await command(env,id,path,body,t,edge(request)))
     }catch{return json({error:'operation_denied'},callback?400:403)}
   },
   async scheduled(_,env){

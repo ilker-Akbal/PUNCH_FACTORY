@@ -2,7 +2,7 @@
   "version": 1,
   "transport": "HTTPS, no redirects or credentials in logs. Loopback test process only binds 127.0.0.1:8752.",
   "base": "/v1/",
-  "authentication": "Firebase ID token for punch-factory. Server-issued eligible_adult for all gameplay and wallet operations. A fresh identity may delete its own account without ad or adult grants. An unapproved session can only show deletion and logout. No client-supplied eligibility, prices or totals.",
+  "authentication": "Verified, unrevoked Google/Apple Firebase ID in punch-factory for ordinary cloud access. Identity does not verify age. Restricted or withdrawn privileges cannot fall back to the ordinary route. Recent reauthentication permits deletion without age or ad claims. A server-reviewed edge market, separate UMP controls and signed one-time AdMob SSV govern rewards. No client-supplied roles, ages, prices or balances.",
   "maxBytes": 131071,
   "contentType": "application/json",
   "errors": {
@@ -10,6 +10,7 @@
     "403": "Request denied. Do not finish, consume, grant or debit. Reconcile before retry."
   },
   "POST": {
+    "ad-policy": "Same as guest with verified current account restrictions. Never cached.",
     "session": {
       "request": [],
       "response": [
@@ -129,13 +130,14 @@
     }
   },
   "GET": {
+    "ad-policy": "Guest, no identity or age submitted. Country and optional regionCode only from request.cf. X-PF-Platform and X-PF-Version are compatibility filters, never location, age or consent. REVIEWED_MARKETS selects country → optional regions → subdivision → ios/android. Require approved=true, age_signal=not_required, inclusive min_version and optional max_version (major[.minor[.patch]]). No subdivision fallback. Empty, invalid or Sandbox rules deny. No entitlement, ticket or wallet.",
     "ssv": "Original Google-signed query, no reconstruction. Production requires its authorized unit list. Offline integration uses separate Test database, synthetic test/ IDs and a process-local verifier only."
   },
   "operations": [
     "Use separate private directories per environment. No public database or raw credentials in backups.",
     "Delivery and refunds require store credentials. Apple notifications must be signed. Requery Play status after provider notifications.",
     "Detached purchase and reward digests remain for 180 days. A UID digest fences stale authentication for 24 hours. Run Book.pending with trusted UTC for expiry. Backups require separate retention and recovery controls.",
-    "The loopback launcher has no production mode, no Apple revocation signer, and cannot authorize live SSV. Set up a reviewed HTTPS service and verified account/ads claims before enabling these paths.",
+    "The loopback launcher has no production mode, no Apple revocation signer, and cannot authorize live SSV. Set up a reviewed HTTPS service and independent account and advertising policy checks before enabling these paths.",
     "Use server/worker/review.mjs only in an administrative process. Pass an OAuth access token and an independently reviewed decision over protected stdin. The public Worker never receives admin credentials. Denials invalidate previous sessions. Keep both deployment scopes and databases distinct."
   ],
   "wire": "Exact request keys, application/json with Content-Length. Duplicate keys rejected. Any denied or ambiguous response must leave the receipt unfinished."

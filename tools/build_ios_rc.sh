@@ -44,6 +44,7 @@ if [[ $kind == simulator ]]; then
   codesign --verify --deep --strict "$app"
 fi
 python3 tools/ios/verify.py "$app" "$kind" "$number"
+python3 tools/ios/packed_age.py "$engine" "$app/PunchFactory.pck" "$evidence/$kind.json"
 if [[ $kind == simulator ]]; then
   ditto -c -k --keepParent "$app" "$out/PunchFactory-simulator.zip"
 else

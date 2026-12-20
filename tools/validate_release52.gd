@@ -100,10 +100,35 @@ func run():
 	var instant=Time.get_ticks_msec()
 	service.purchase_cooldown()
 	check(service.next_ms>=instant+120000 and not app.completion_event.has("interstitial"),"no ad after purchase")
+	for status in ["denied","error","ready"]:
+		service.handle({"kind":"consent","status":status,"can_request_ads":false})
+		check(not service.consent and not service.ad_ready,"UMP refusal or unavailable")
+	service.handle({"kind":"consent","status":"denied","can_request_ads":true})
+	check(not service.consent,"refusal wins over status bit")
+	service.handle({"kind":"consent","status":"ready","can_request_ads":true})
+	check(service.consent and service.page_ready(),"independent UMP test path")
+	var previous_config=service.service.config.duplicate(true)
+	service.enable_test=false
+	service.service.config.environment="distribution"
+	service.service.config.live_traffic=true
+	service.checked_page=service.generation
+	service.ads_until=Time.get_ticks_msec()+1000
+	check(service.page_ready(),"current edge approval")
+	service.checked_page-=1
+	check(not service.page_ready(),"a previous page cannot authorize a new one")
+	service.policy_reply("ad-policy",false,{},service.policy_revision,service.user)
+	check(not service.policy and not service.consent and not service.service.config.live_traffic and app.current_screen=="account","edge outage disables ads only")
+	service.service.config=previous_config
+	service.enable_test=true
+	service.policy=true
 	service.withdraw()
 	check(not service.offers_visible() and service.adult() and adult_store.load_profile(lv).audience.version==2,"withdraw persistent")
 	service.handle({"kind":"consent","status":"ready","can_request_ads":true})
 	check(not service.consent,"stale consent")
+	service.recheck_ads()
+	check(app.profile.audience.version==1 and not service.consent,"recheck does not consent")
+	service.withdraw()
+	check(app.profile.audience.version==2 and not service.consent,"second withdrawal persists")
 	service.user="isolated"
 	service.available={"progress":{"rev":0,"state":{}}}
 	var peer={"rev":1,"state":{"board":{},"settings":app.profile.settings,"completed":[1]}}

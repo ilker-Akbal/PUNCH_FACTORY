@@ -24,12 +24,20 @@ def application(db,identity,stores,verifier,units,scope,clock=time.time,game=Non
         if path in ('session','sync','progress','quota'):
             check(not data,'unexpected_payload')
         check(not {"uid","amount","owner","balance","credential","now"} & data.keys(),"unexpected_fields")
-        check(path=="delete" or claims.get("eligible_adult") is True,"eligibility_not_verified")
         book=chain()
         try:
+            # This reference backend has no trusted edge market lookup. Never
+            # infer advertising permission from ordinary provider sign-in.
+            ordinary = "eligible_adult" not in claims and "ads_allowed" not in claims
+            if path=="session" and not ordinary:
+                book.db.execute("INSERT OR IGNORE INTO access_overrides SELECT owner FROM accounts WHERE owner=?",(uid,))
+            standard = ordinary and not book.one("SELECT 1 FROM access_overrides WHERE owner=?",uid)
+            check(path=="delete" or standard or claims.get("eligible_adult") is True,"eligibility_not_verified")
             if path=='session':
                 check(not data,"session")
                 handle=book.login(uid,claims['auth_time'])
+                if not ordinary:
+                    book.db.execute("INSERT OR IGNORE INTO access_overrides(owner) VALUES(?)",(uid,))
                 linked=claims['firebase'].get('identities',{})
                 return dict(account=handle,apple_linked=bool(linked.get('apple.com')) or claims['firebase']['sign_in_provider']=='apple.com',provider=claims["firebase"]["sign_in_provider"].split('.')[0],
                             wallet=book.wallet(uid),progress=book.progress(uid),built=book.built(uid))

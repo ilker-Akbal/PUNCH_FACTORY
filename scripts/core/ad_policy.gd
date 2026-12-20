@@ -103,4 +103,4 @@ static func territory(config:Dictionary,os:String,version:int,region:String)->bo
 	var rule=config.get("markets",{}).get(region,{})
 	if not region.length()==2 or not rule is Dictionary or not rule.get(os) is Dictionary:return false
 	var r=rule[os]
-	return r.get("approved")==true and version>=int(r.get("min_version",999)) and r.get("age_signal") in ["adult","not_required"]
+	return r.get("approved")==true and version>=int(r.get("min_version",999)) and r.get("age_signal")=="not_required"

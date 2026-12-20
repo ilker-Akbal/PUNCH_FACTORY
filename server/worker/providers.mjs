@@ -54,6 +54,9 @@ export async function identify(env,header) {
   // non-Apple deletion that skips token revocation.
   check(!providers.some(v=>v.providerId==='apple.com' && !v.rawId))
   return {owner:digest(project+':'+env.SCOPE+':'+c.sub),authTime:c.auth_time,provider:c.firebase.sign_in_provider.split('.')[0],
+    // Firebase proves who signed in. It never proves the user's age.
+    // Standard sessions carry no privileged role or ad-consent assertion.
+    standard:!Object.hasOwn(c,'eligible_adult') && !Object.hasOwn(c,'ads_allowed'),
     eligible:c.eligible_adult===true,ads:c.ads_allowed===true,apple:providers.find(v=>v.providerId==='apple.com')?.rawId,
     erase:()=>account(env,'delete',idToken)}
 }

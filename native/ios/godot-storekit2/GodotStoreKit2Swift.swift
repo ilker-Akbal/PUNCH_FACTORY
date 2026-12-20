@@ -113,8 +113,17 @@ import GoogleSignIn
         reconcile()
     }
 
+    // Purpose 1 refusal vetoes even limited ads. It is never itself a grant.
+    private var permitsRequest: Bool {
+        guard ConsentInformation.shared.canRequestAds else { return false }
+        let defaults = UserDefaults.standard
+        let applies = defaults.integer(forKey: "IABTCF_gdprApplies")
+        return applies == 0 || (applies == 1 && defaults.string(forKey: "IABTCF_PurposeConsents")?.first == "1")
+    }
     private func updateConsent() {
         guard !adUnit.isEmpty, !units.isEmpty else { return }
+        revision += 1
+        let attempt = revision
         allowed = false
         let parameters = RequestParameters()
 
@@ -127,21 +136,23 @@ import GoogleSignIn
         #endif
         ConsentInformation.shared.requestConsentInfoUpdate(with: parameters) { [weak self] error in
             Task { @MainActor in
-                guard let self else { return }
+                guard let self, self.revision == attempt else { return }
                 if error == nil {
                     self.event("overlay", "open")
                     do { try await ConsentForm.loadAndPresentIfRequired(from: self.presenter) }
-                    catch { self.event("overlay","closed"); self.consentResult(true); return }
+                    catch { self.event("overlay","closed"); if self.revision == attempt { self.consentResult(true) }; return }
                     self.event("overlay", "closed")
                 }
-                self.consentResult(error != nil)
+                if self.revision == attempt { self.consentResult(error != nil) }
             }
         }
     }
     private func consentResult(_ failed: Bool) {
-        allowed = !failed && !units.isEmpty && ConsentInformation.shared.canRequestAds
+        allowed = !failed && !units.isEmpty && permitsRequest
         event("consent", failed ? "error" : "ready", ["can_request_ads": allowed,
             "privacy_required": ConsentInformation.shared.privacyOptionsRequirementStatus == .required])
+        if !allowed { hideBanner(); interstitial = nil; rewarded = nil; return }
+        if adsInitialized { event("ads","initialized"); return }
         if allowed && !adsInitialized {
             adsInitialized = true
             #if targetEnvironment(simulator)
@@ -154,10 +165,11 @@ import GoogleSignIn
     }
     @objc func privacyOptions() {
         guard ConsentInformation.shared.privacyOptionsRequirementStatus == .required else { return }
+        let attempt = revision
         Task {
             event("overlay", "open")
-            do { try await ConsentForm.presentPrivacyOptionsForm(from: presenter); consentResult(false) }
-            catch { consentResult(true) }
+            do { try await ConsentForm.presentPrivacyOptionsForm(from: presenter); if revision == attempt { consentResult(false) } }
+            catch { if revision == attempt { consentResult(true) } }
             event("overlay", "closed")
         }
     }
@@ -337,7 +349,7 @@ import GoogleSignIn
         }
     }
     @objc func showRewarded(_ id: String) {
-        guard allowed, !showing, let ad = rewarded, ConsentInformation.shared.canRequestAds else { event("ad", "unavailable"); return }
+        guard allowed, !showing, let ad = rewarded, permitsRequest else { event("ad", "unavailable"); return }
         operation = id; showing = true; rewarded = nil
         let options = ServerSideVerificationOptions()
         options.customRewardText = id
@@ -361,7 +373,10 @@ import GoogleSignIn
         }
     }
     func bannerViewDidReceiveAd(_ bannerView: BannerView) {
-        if bannerView === banner { event("banner","ready",["generation":bannerGeneration]) }
+        if bannerView === banner {
+            guard allowed, permitsRequest else { hideBanner(); return }
+            event("banner","ready",["generation":bannerGeneration])
+        }
     }
     @objc func action(_ input: String) {
         guard let cmd = try? JSONSerialization.jsonObject(with: Data(input.utf8)) as? [String:Any],
@@ -419,7 +434,7 @@ import GoogleSignIn
         case "cancel": revision += 1
         case "banner":
             hideBanner()
-            guard allowed, adsInitialized, let root = presenter, let view = root.view, let unit = units["banner"] else {return}
+            guard allowed, permitsRequest, adsInitialized, let root = presenter, let view = root.view, let unit = units["banner"] else {return}
             bannerGeneration = d["generation"] as? Int ?? 0
             let size = currentOrientationAnchoredAdaptiveBanner(width: view.safeAreaLayoutGuide.layoutFrame.width)
             guard size.size.height * view.contentScaleFactor <= CGFloat(d["max_px"] as? Int ?? 0) else {
@@ -433,18 +448,19 @@ import GoogleSignIn
             self.banner = banner
             banner.load(adRequest())
         case "prepare":
-            guard allowed, adsInitialized, let unit = units["interstitial"] else { event("interstitial","failed"); return }
+            let attempt = revision
+            guard allowed, permitsRequest, adsInitialized, let unit = units["interstitial"] else { event("interstitial","failed"); return }
             Task {
                 do {
                     let ad = try await InterstitialAd.load(with:unit,request:adRequest())
-                    guard allowed else {return}
+                    guard revision == attempt, allowed, permitsRequest else {return}
                     interstitial = ad
                     event("interstitial","ready")
                 } catch { event("interstitial","failed") }
             }
         case "show":
             guard let id = d["id"] as? String, let slot = d["slot"] as? String else {return}
-            guard allowed, !showing, ConsentInformation.shared.canRequestAds else { event("ad","unavailable",["id":id]);return }
+            guard allowed, !showing, permitsRequest else { event("ad","unavailable",["id":id]);return }
             operation = id
             if slot=="interstitial" {
                 guard let ad=interstitial else { event("ad","unavailable",["id":id]);return }

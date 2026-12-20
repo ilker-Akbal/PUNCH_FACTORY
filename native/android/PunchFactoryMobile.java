@@ -96,15 +96,27 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
             banner.destroy();banner=null;
         }
     }
+    // Additional veto only. A purpose bit can never authorize a request.
+    private boolean permitsRequest(){
+        if(consent==null || !consent.canRequestAds())return false;
+        Activity activity=getActivity();
+        if(activity==null)return false;
+        android.content.SharedPreferences state=android.preference.PreferenceManager.getDefaultSharedPreferences(activity);
+        try{
+            int applies=state.getInt("IABTCF_gdprApplies",0);
+            return applies==0 || (applies==1 && state.getString("IABTCF_PurposeConsents","").startsWith("1"));
+        }catch(ClassCastException invalid){return false;}
+    }
     private boolean enabled(){
-        return allowed && adsInitialized && consent!=null && consent.canRequestAds();
+        return allowed && adsInitialized && permitsRequest();
     }
     private void consentResult(FormError error) {
-        allowed=error==null && consent!=null && consent.canRequestAds() && slots!=null;
+        allowed=error==null && permitsRequest() && slots!=null;
         String state=allowed?"ready":error==null?"denied":"error_"+error.getErrorCode();
         event("consent",state,"can_request_ads",allowed,
             "privacy_required",consent!=null && consent.getPrivacyOptionsRequirementStatus()==ConsentInformation.PrivacyOptionsRequirementStatus.REQUIRED);
         if(!allowed){hide();transition=null;return;}
+        if(adsInitialized){event("ads","initialized");return;}
         MobileAds.initialize(getActivity(),status->{
             if(allowed){adsInitialized=true;event("ads","initialized");}
         });
@@ -119,6 +131,7 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         for(String key:Arrays.asList("banner","interstitial","rewarded"))
             if(!data.getString(key).startsWith(prefix))return;
         slots=data;
+        int attempt=++revision;
         allowed=false;
         MobileAds.setRequestConfiguration(new RequestConfiguration.Builder()
             .setMaxAdContentRating(RequestConfiguration.MAX_AD_CONTENT_RATING_G)
@@ -129,13 +142,13 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         ConsentRequestParameters params=new ConsentRequestParameters.Builder().build();
         event("consent","requested");
         consent.requestConsentInfoUpdate(a,params,()->{
-            if(slots!=null){
+            if(slots!=null && attempt==revision){
                 event("overlay","open");
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(a,error->{
-                    event("overlay","closed");consentResult(error);
+                    event("overlay","closed");if(attempt==revision)consentResult(error);
                 });
             }
-        },this::consentResult);
+        },error->{if(attempt==revision)consentResult(error);});
     }
     private void placeBanner(JSONObject data){
         hide();
@@ -211,8 +224,9 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
                 case "banner":if(enabled())placeBanner(d);break;
                 case "prepare":
                     if(!enabled())return;
+                    int attempt=revision;
                     InterstitialAd.load(getActivity(),slots.getString("interstitial"),request(),new InterstitialAdLoadCallback(){
-                        @Override public void onAdLoaded(InterstitialAd ad){if(enabled()){transition=ad;event("interstitial","ready");}}
+                        @Override public void onAdLoaded(InterstitialAd ad){if(attempt==revision && enabled()){transition=ad;event("interstitial","ready");}}
                         @Override public void onAdFailedToLoad(LoadAdError e){event("interstitial","failed","code",e.getCode());}
                     });
                     break;
@@ -271,7 +285,8 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
             event("consent","not_required"); return;
         }
         event("overlay","open");
-        UserMessagingPlatform.showPrivacyOptionsForm(getActivity(),error->{ event("overlay","closed"); consentResult(error); });
+        int attempt=revision;
+        UserMessagingPlatform.showPrivacyOptionsForm(getActivity(),error->{ event("overlay","closed"); if(attempt==revision)consentResult(error); });
     }); }
     @UsedByGodot public void reconcile() { ui(()-> {
         if(billing==null || packs.size()!=6 || packs.contains(PRODUCT)) { event("store","unavailable"); return; }

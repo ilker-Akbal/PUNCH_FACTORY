@@ -276,6 +276,7 @@ func _native_event(encoded: String) -> void:
 				if review_selected:call_deferred("resume")
 			if status=="verified" and event.get("environment")==store_channel and event.get("bundle")==FactoryPacks.BUNDLE:
 				store_environment="verified"
+				if store_channel=="production":privacy.refresh_guest_policy()
 		"store":
 			store_queries+=1
 			query_result=str(event.get("query",""))

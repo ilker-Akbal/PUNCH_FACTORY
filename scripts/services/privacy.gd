@@ -49,6 +49,9 @@ var close_by=0
 var queued={}
 var pending_cost={}
 var ads_until=0
+var policy_revision=0
+var checked_page=-1
+var withdrawn=false
 var remote=preload("res://scripts/services/cloud_client.gd").new()
 
 func setup(m):
@@ -102,6 +105,9 @@ func begin():
 	started=true
 	var platform=OS.get_name().to_lower()
 	var c=service.config
+	if c.environment=="distribution":
+		refresh_guest_policy()
+		return
 	var env=c.ad_slots
 	enable_test=OS.has_feature("internal_ads") and c.environment=="official_test_ads" and not c.live_traffic
 	if not env.has(platform) or env.environment!=c.environment or c.tracking:return
@@ -109,10 +115,33 @@ func begin():
 	if enable_test:
 		for unit in slot.values():
 			if not str(unit).begins_with("ca-app-pub-3940256099942544"):return
-	var major=int(OS.get_version().get_slice(".",0))
-	policy=enable_test or AdPolicy.territory(c,platform,major,OS.get_locale().get_slice("_",1))
+	policy=enable_test
 	if app.profile.audience.version==1 and policy and (enable_test or c.live_traffic):
 		native_call("consent",slot)
+
+func refresh_guest_policy():
+	if not active or not started or not adult() or app.profile.audience.version!=1 or not local_guest() or busy!="":return
+	if service.config.get("environment")!="distribution" or service.config.api!=service.PRODUCTION_API or service.config.tracking:return
+	if service.store_channel=="production" and service.store_environment!="verified":return
+	if service.store_channel in ["standard","production"] and not service.distribution_pending:refresh_policy()
+
+# A new page or return from the background needs a fresh edge decision.
+# Never wait for the network in the continue button or interrupt gameplay.
+func refresh_policy():
+	if service.config.get("environment")!="distribution" or not active or not started or not adult() or withdrawn or delete_only or app.profile.audience.version!=1:return
+	if not local_guest() and (user.is_empty() or remote.token.is_empty()):return
+	policy_revision+=1
+	checked_page=-1
+	if not remote.check_policy(policy_reply.bind(policy_revision,user)):
+		distribution_policy({})
+
+func policy_reply(_path,ok,result,revision,owner):
+	if revision!=policy_revision or owner!=user or not active:return
+	distribution_policy(result if ok else {})
+	if policy:place(generation)
+
+func page_ready()->bool:
+	return policy and (enable_test or (checked_page==generation and ads_until>Time.get_ticks_msec()))
 
 # Only a reviewed server response may activate distribution placements.
 # Never accept an adult decision, market or grant from the local save.
@@ -124,15 +153,18 @@ func distribution_policy(result:Dictionary):
 	var country=access.get("country","") if access is Dictionary else ""
 	var allowed=access is Dictionary and access.get("enabled")==true and country is String and country.length()==2 and access.get("rules") is Dictionary
 	var verified=service.store_channel=="standard" if platform=="android" else service.store_channel=="production" and service.store_environment=="verified"
-	if allowed and verified and active and adult() and app.profile.audience.version==1 and not delete_only and user!="" and c.api==service.PRODUCTION_API and not c.tracking and c.ad_slots.has(platform):
+	if allowed and verified and active and not withdrawn and adult() and app.profile.audience.version==1 and not delete_only and (user!="" or local_guest()) and c.api==service.PRODUCTION_API and not c.tracking and c.ad_slots.has(platform):
 		c.markets={country:access.rules}
 		if AdPolicy.territory(c,platform,int(OS.get_version().get_slice(".",0)),country):
-			ads_until=Time.get_ticks_msec()+300000
+			checked_page=generation
+			ads_until=Time.get_ticks_msec()+60000
 			if not c.live_traffic:
 				policy=true
 				c.live_traffic=true
 				native_call("consent",c.ad_slots[platform])
 			return
+	policy_revision+=1
+	checked_page=-1
 	ads_until=0
 	c.markets={}
 	policy=false
@@ -259,8 +291,23 @@ func choices():
 	text(tr2("Kişiselleştirme ve uygulamalar arası izleme kapalı. Reklamlar içerik ve genel bölgeye göre değişebilir. Tercihini geri çekince reklam istekleri durur.","Personalisation and cross-app tracking are off. Ads may vary by context and general region. Withdrawing stops ad requests."),286,327)
 	if service.privacy_required:btn(app.t("privacy_options"),655,service.privacy_options)
 	if app.profile.audience.version==1:btn(tr2("Reklam isteğini durdur","Stop ad requests"),820,withdraw)
-	else:text(tr2("Reklamlar durduruldu.","Ad requests stopped."),820)
+	elif adult():btn(tr2("Tercihleri yeniden kontrol et","Check choices again"),820,recheck_ads)
 	btn(app.t("back"),1000,account)
+
+func recheck_ads():
+	if not adult() or not active or app.current_screen!="choices" or app.profile.audience.version!=2:return
+	var profile=app.profile.duplicate(true)
+	profile.audience.version=1
+	if not app._commit_profile(profile):return
+	withdrawn=false
+	# This permits a new UMP check only. A choice is never an SDK grant.
+	consent=false
+	if enable_test and policy:
+		var platform=OS.get_name().to_lower()
+		if service.config.ad_slots.has(platform):native_call("consent",service.config.ad_slots[platform])
+	elif local_guest():refresh_guest_policy()
+	elif not delete_only:refresh_policy()
+	choices()
 
 func suspend_ads():
 	consent=false
@@ -271,6 +318,7 @@ func suspend_ads():
 
 func withdraw():
 	if not adult():return
+	withdrawn=true
 	distribution_policy({})
 	suspend_ads()
 	native_call("stop_ads")
@@ -328,6 +376,7 @@ func clear_session():
 func sign_out():
 	clear_session()
 	app.show_home()
+	refresh_guest_policy()
 
 func link_screen():
 	app._new_page("link")
@@ -416,7 +465,7 @@ func reply(path,ok,result):
 		complete_cost(ok,result)
 		return
 	if not ok:
-		if path in ["session","sync","quota"]:distribution_policy({})
+		if path in ["session","sync","quota","daily","reserve"]:distribution_policy({})
 		if path=="daily":
 			queued.clear()
 			return
@@ -466,6 +515,7 @@ func reply(path,ok,result):
 		native_call("owner",{"id":user})
 		wallet=result.wallet
 		available=result
+		policy_revision+=1
 		distribution_policy(result)
 		service.resume()
 		message=""
@@ -526,7 +576,8 @@ func reply(path,ok,result):
 			pending_refresh=0
 		wallet=result.wallet
 		if result.has("built"):available.built=result.built
-		distribution_policy(result)
+		if result.get("advertising",{}).get("enabled")!=true:distribution_policy({})
+		elif not policy:refresh_policy()
 		if service.config.live_traffic and consent:remote.send("quota",{})
 
 func deliver_owned(receipt):
@@ -711,10 +762,15 @@ func page_change(screen):
 		banner_deadline=Time.get_ticks_msec()+12000
 		banner_height=178.0
 		app._layout()
-	call_deferred("place",generation)
+	if not enable_test and policy and (screen in AdPolicy.BANNER or screen=="result"):
+		refresh_policy()
+	elif not enable_test and screen=="home" and started and service.config.get("environment")=="distribution":
+		if local_guest():refresh_guest_policy()
+		elif user!="":refresh_policy()
+	else:call_deferred("place",generation)
 
 func place(ticket):
-	if generation!=ticket or not consent or not active:return
+	if generation!=ticket or not consent or not active or not page_ready():return
 	var c=ctx()
 	c.safe_slot=app.size.y>=1180 and not app.page.has_node("LockedInfo")
 	if AdPolicy.banner(c) and banner_height and not banner_reserved:
@@ -738,7 +794,7 @@ func advance(level,owner):
 	if c.now_s==0 and user.is_empty():
 		c.now_s=1+Time.get_ticks_msec()/1000
 		c.next_fullscreen_s=1+next_ms/1000
-	if AdPolicy.interstitial(c,trigger):
+	if page_ready() and AdPolicy.interstitial(c,trigger):
 		pending_level=level+1
 		pending_page=owner
 		ad_ready=false
@@ -765,6 +821,8 @@ func finish():
 
 func background():
 	active=false
+	policy_revision+=1
+	checked_page=-1
 	service.changed.emit()
 	if close_by>0:native_call("cancel")
 	if banner_reserved:
@@ -778,13 +836,17 @@ func foreground():
 	if not started and (not service.native or service.native.has_method("start") or OS.get_name()=="Android"):begin()
 	service.changed.emit()
 	if not request_id.is_empty():close_by=Time.get_ticks_msec()+3000
-	else:place(generation)
-	if user!="" and not delete_only:remote.send("sync",{})
+	elif enable_test:place(generation)
+	if user!="" and not delete_only:
+		refresh_policy()
+		remote.send("sync",{})
+	elif local_guest():refresh_guest_policy()
 
 func _process(_dt):
 	if ads_until>0 and Time.get_ticks_msec()>=ads_until:
 		distribution_policy({})
-		if active and not user.is_empty() and not delete_only:remote.send("sync",{})
+	elif active and ads_until>0 and checked_page!=-1 and Time.get_ticks_msec()+15000>=ads_until:
+		refresh_policy()
 	if banner_deadline>0 and Time.get_ticks_msec()>=banner_deadline:
 		hide_banner()
 	if active and user!="" and not quota.is_empty() and quota.get("utc_day")!=int(ctx().now_s)/86400:
@@ -841,10 +903,15 @@ func handle(e):
 		return true
 	if kind=="consent" and status=="requested":return true
 	if kind=="consent":
-		consent=app.profile.audience.version==1 and status=="ready" and e.get("can_request_ads")==true and policy and adult()
+		consent=not withdrawn and app.profile.audience.version==1 and status=="ready" and e.get("can_request_ads")==true and policy and adult()
 		service.privacy_required=e.get("privacy_required")==true
-		if not consent:hide_banner()
-		elif service.config.live_traffic and not user.is_empty():remote.send("quota",{})
+		if not consent:
+			hide_banner()
+			ad_ready=false
+			loading=false
+		else:
+			if service.config.live_traffic and not user.is_empty():remote.send("quota",{})
+			if not enable_test:refresh_policy()
 		return true
 	if kind=="ads" and status=="initialized":
 		place(generation)
@@ -858,7 +925,7 @@ func handle(e):
 		return true
 	if kind=="interstitial":
 		loading=false
-		ad_ready=status=="ready"
+		ad_ready=status=="ready" and policy and consent and not withdrawn
 		return true
 	if kind!="ad":return false
 	var id=e.get("id","")

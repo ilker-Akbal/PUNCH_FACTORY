@@ -16,6 +16,15 @@ func _initialize() -> void:
 	"tutorial":false,"result_saved":true,"safe_slot":true,"now_s":86410,
 	"next_fullscreen_s":86410, "identity_ok":true, "earned_day_eligible":true}
 	var q := {"valid":true,"utc_day":1,"used":{"coins":0,"diamond":0,"hint":0,"undo":0,"daily_bonus":0}}
+	var rule={"approved":true,"min_version":16,"age_signal":"not_required"}
+	var reviewed={"markets":{"TR":{"ios":rule}}}
+	check(Rules.territory(reviewed,"ios",16,"TR"),"approved OS")
+	check(not Rules.territory(reviewed,"ios",15,"TR"),"older OS")
+	check(not Rules.territory(reviewed,"ios",16,"XX"),"unlisted")
+	check(not Rules.territory(reviewed,"android",16,"TR"),"platform mismatch")
+	for requirement in ["adult","verified","child",null]:
+		rule.age_signal=requirement
+		check(not Rules.territory(reviewed,"ios",26,"TR"),"declaration cannot grant ads")
 	var s := Rules.initial([])
 	var opportunities := 0
 	for level in range(1,301):

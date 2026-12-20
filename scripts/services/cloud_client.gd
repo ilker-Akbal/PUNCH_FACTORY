@@ -26,6 +26,13 @@ func numbers(v):
 	return v
 func send(path:String,data:Dictionary):
 	if not available or token=="" or path not in ["session","delete","sync","reserve","cancel","quota","purchase","spend","merge","progress","daily"]:return false
+	return _request(path,data)
+
+func check_policy(callback:Callable):
+	if not available:return false
+	return _request("ad-policy",{},callback)
+
+func _request(path:String,data:Dictionary,callback=done):
 	var r=HTTPRequest.new()
 	r.timeout=12
 	r.max_redirects=0
@@ -39,9 +46,14 @@ func send(path:String,data:Dictionary):
 		if captured!=run:return
 		var obj=JSON.new()
 		var ok=result==HTTPRequest.RESULT_SUCCESS and code==200 and obj.parse(body.get_string_from_utf8())==OK and obj.data is Dictionary
-		done.call(path,ok,numbers(obj.data) if ok else {})
+		callback.call(path,ok,numbers(obj.data) if ok else {})
 	r.request_completed.connect(completed,CONNECT_ONE_SHOT)
-	if r.request(url+path,["Content-Type: application/json","Authorization: Bearer "+token],HTTPClient.METHOD_POST,JSON.stringify(data))!=OK:
+	# Never include age, local identifiers or a bearer in a guest policy lookup.
+	var headers=PackedStringArray(["X-PF-Platform: "+OS.get_name().to_lower(),"X-PF-Version: "+OS.get_version().replace("\n","").replace("\r","")])
+	var guest=path=="ad-policy" and token.is_empty()
+	if not guest:headers.append_array(["Content-Type: application/json","Authorization: Bearer "+token])
+	var result=r.request(url+path,headers) if guest else r.request(url+path,headers,HTTPClient.METHOD_POST,JSON.stringify(data))
+	if result!=OK:
 		completed.call(-1,0,[],[])
 		return false
 	return true

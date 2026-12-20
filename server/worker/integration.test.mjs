@@ -194,17 +194,17 @@ test('health, closed endpoints and scoped Apple facts',async()=>{
 })
 
 test('three different daily orders, UTC, undo path, one reservation per series',async()=>{
-  const db=await setup(), day='2025-01-01', env={DB:db,SCOPE:'Production'}
+  const db=await setup(), day='2025-01-01', env={DB:db,SCOPE:'Production',REVIEWED_MARKETS:reviewed}
   const orders=ordersFor(day).map(level=>level.solution)
-  const submit=(orders,t0=t)=>command(env,id,'daily',{day,orders},t0)
+  const submit=(orders,t0=t)=>command(env,id,'daily',{day,orders},t0,ios)
   await assert.rejects(submit(orders,t-1))
   await assert.rejects(submit(orders,t+31*86400))
   await assert.rejects(submit(orders.slice(0,2)))
   const wrong=structuredClone(orders)
   wrong[0][0].x=9
   await assert.rejects(submit(wrong))
-  await assert.rejects(command(env,{...id,ads:false},'daily',{day,orders},t))
-  await assert.rejects(command({...env,SCOPE:'Sandbox'},id,'daily',{day,orders},t))
+  await assert.rejects(command(env,{...id,ads:false},'daily',{day,orders},t,ios))
+  await assert.rejects(command({...env,SCOPE:'Sandbox'},id,'daily',{day,orders},t,ios))
   assert.deepEqual((await submit(orders)).series,[day])
   const ticket={day,platform:'ios',slot:'daily_bonus'}
   await reserve(db,uid,ticket,t)
@@ -278,6 +278,16 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
     events=[]
     record={localId:'fixture-'+provider,validSince:now-300,providerUserInfo:[{providerId:provider,rawId:'fixture-subject'}]}
     const identity={aud:'punch-factory',iss:issuer,sub:record.localId,auth_time:now,firebase:{sign_in_provider:provider}}
+    auth=signed(identity)
+    const initial=await (await post('session')).json()
+    assert.ok(initial.progress && initial.wallet && !initial.delete_only)
+    assert.equal(initial.advertising.enabled,false)
+    assert.deepEqual(await (await post('ad-policy')).json(),{advertising:{enabled:false}})
+    assert.equal((await post('ad-policy',{region:'CA'})).status,403)
+    assert.equal(Object.hasOwn(initial,'eligible_adult'),false)
+    assert.equal((await post('session',{ads_allowed:true})).status,403)
+    assert.equal((await post('quota')).status,403)
+    assert.equal((await post('sync')).status,200)
     auth=signed({...identity,auth_time:now-700,eligible_adult:true,ads_allowed:true})
     assert.equal((await post('session')).status,403)
     auth=signed({...identity,eligible_adult:true,ads_allowed:true})
@@ -313,14 +323,76 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
   }
 })
 
+const ios={country:'TR',platform:'ios',os:'26.2'}
+const reviewed=JSON.stringify({TR:{ios:{approved:true,age_signal:'not_required',min_version:16}}})
+
 test('ad policy is restricted to reviewed regions, platform and both admin grants',()=>{
   const scope={SCOPE:'Production'}
   const row={approved:true,age_signal:'not_required',min_version:16}
-  assert.equal(distribution(scope,id,'TR').enabled,false)
+  assert.equal(distribution(scope,id,ios).enabled,false)
   scope.REVIEWED_MARKETS=JSON.stringify({TR:{ios:row,android:{...row,age_signal:'adult'}}})
-  assert.deepEqual(distribution(scope,id,'TR'),{enabled:true,country:'TR',rules:{ios:row}})
-  for(const bad of [undefined,'XX','tr','TR-1'])assert.equal(distribution(scope,id,bad).enabled,false)
-  for(const bad of [{ads:false},{eligible:false}])assert.equal(distribution(scope,{...id,...bad},'TR').enabled,false)
-  assert.equal(distribution({...scope,SCOPE:'Sandbox'},id,'TR').enabled,false)
-  assert.equal(distribution({...scope,REVIEWED_MARKETS:'{'},id,'TR').enabled,false)
+  assert.deepEqual(distribution(scope,id,ios),{enabled:true,country:'TR',rules:{ios:row}})
+  for(const bad of [undefined,'XX','tr','TR-1'])assert.equal(distribution(scope,id,{...ios,country:bad}).enabled,false)
+  for(const bad of [{ads:false},{eligible:false}])assert.equal(distribution(scope,{...id,...bad},ios).enabled,false)
+  assert.equal(distribution({...scope,SCOPE:'Sandbox'},id,ios).enabled,false)
+  assert.equal(distribution({...scope,REVIEWED_MARKETS:'{'},id,ios).enabled,false)
+})
+
+test('ordinary account, separate edge rules, signed ad settlement and loss of permissions',async()=>{
+  const DB=storage()
+  DB.conn.exec("UPDATE realm SET name='Production'")
+  const env={SCOPE:'Production',DB,REVIEWED_MARKETS:JSON.stringify({TR:{ios:{approved:true,age_signal:'not_required',min_version:16}}})}
+  const identity={provider:'google',owner:'new-player',authTime:t,eligible:false,ads:false,standard:true}
+  const session=await command(env,identity,'session',{},t,ios)
+  assert.equal(session.advertising.enabled,true)
+  assert.equal((await command(env,identity,'sync',{},t,{...ios,country:'XX'})).advertising.enabled,false)
+  await assert.rejects(command(env,identity,'quota',{},t,{...ios,country:'XX'}))
+  await assert.rejects(command(env,identity,'session',{country:'TR'},t,{...ios,country:'XX'}))
+  const user={platform:'ios',slot:'coins',day:''}
+  await assert.rejects(command(env,identity,'reserve',user,t,{...ios,country:'XX'}))
+  await assert.rejects(command(env,identity,'reserve',{...user,platform:'android'},t,ios))
+  const {ticket}=await command(env,identity,'reserve',user,t,ios)
+  assert.equal((await balances(DB,identity.owner)).wallet.coins,0)
+  const proof={ticket,at:t,item:'Jeton',quantity:300,event:'ad:'+digest('official-fixture'),unit:layout.ios.coins.split('/')[1]}
+  await award(DB,proof,t)
+  await award(DB,proof,t)
+  assert.equal((await balances(DB,identity.owner)).wallet.coins,300)
+  await command(env,{...identity,standard:false,eligible:true,ads:false},'session',{},t,ios)
+  assert.equal((await command(env,identity,'session',{},t,ios)).delete_only,true)
+  await assert.rejects(command(env,identity,'sync',{},t,ios))
+  const revoked={...identity,erase:async()=>{}}
+  assert.ok((await command(env,revoked,'delete',{code:''},t,ios)).deleted)
+  assert.equal(DB.conn.prepare('SELECT count(*) AS n FROM access_overrides').get().n,0)
+})
+
+test('edge lookup ignores locale, spoofed geolocation and client flags, applies reviewed OS bounds',async()=>{
+  const DB=storage()
+  DB.conn.exec("UPDATE realm SET name='Production'")
+  const row={approved:true,age_signal:'not_required',min_version:'16.2',max_version:'26.2.1'}
+  const market={ios:row,regions:{CA:{ios:row,android:{...row,min_version:13}}}}
+  const env={DB,SCOPE:'Production',REVIEWED_MARKETS:JSON.stringify({US:market})}
+  async function get(country,regionCode,platform='ios',os='26.2'){
+    const request=new Request('https://localhost/v1/ad-policy',{headers:{
+      'Accept-Language':'en-US','CF-IPCountry':'US','X-State':'CA','X-PF-Platform':platform,'X-PF-Version':os}})
+    Object.defineProperty(request,'cf',{value:{country,regionCode}})
+    const res=await worker.fetch(request,env)
+    assert.equal(res.status,200)
+    assert.equal(res.headers.get('Cache-Control'),'no-store')
+    return (await res.json()).advertising.enabled
+  }
+  for(const [country,state] of [['US'],['XX','CA'],['US','TX'],['US','ca'],['CA','CA'],[undefined,'CA']])
+    assert.equal(await get(country,state),false)
+  for(const bad of ['','15','16.1.99','26.2.2','26.3','26.2/CA','26.2.1.0','x','0','026.2'])
+    assert.equal(await get('US','CA','ios',bad),false)
+  for(const good of ['16.2','16.2.1','26','26.2.1'])assert.equal(await get('US','CA','ios',good),true)
+  assert.equal(await get('US','CA','android','14'),true)
+  assert.equal(await get('US','CA','web','18'),false)
+  assert.equal((await command(env,id,'session',{},t,ios)).advertising.enabled,false)
+  await assert.rejects(command(env,id,'quota',{},t,ios))
+  for(const bad of [{max_version:null},{max_version:'26.1'},{age_signal:'adult'},{approved:1},{min_version:'0.5'}]){
+    env.REVIEWED_MARKETS=JSON.stringify({US:{ios:{...row,...bad}}})
+    assert.equal(await get('US','CA'),false)
+  }
+  env.REVIEWED_MARKETS='{}'
+  assert.equal(await get('US','CA'),false)
 })

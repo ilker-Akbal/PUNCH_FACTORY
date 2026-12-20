@@ -22,6 +22,8 @@ from test_backend import DAY, SKU, UNITS
 
 class Identity:
     def verify(self, token):
+        if token in ("regular","removed"):
+            return dict(uid="new" if token=="regular" else "one",auth_time=DAY,firebase={"sign_in_provider":"google.com"})
         uid, provider = {'A':('one','apple'), 'G':('one','google'), 'B':('two','google'),
                          'lost':('one','apple'), 'old':('one','apple'), 'optout':('one','google')}[token]
         return dict(uid=uid, auth_time=DAY-(301 if token=='old' else 0), eligible_adult=token!='lost',
@@ -53,6 +55,16 @@ class LocalService(unittest.TestCase):
                                           UNITS,'Test',lambda:self.now))
         self.addCleanup(self.client.close)
         self.handle=self.post('session').json()['account']
+
+    def test_automatic_cloud_does_not_create_roles(self):
+        self.assertEqual(self.post('session','regular',eligible_adult=True).status_code,403)
+        r=self.post('session','regular').json()
+        self.assertIn('progress',r)
+        self.assertNotIn('eligible_adult',r)
+        self.assertEqual(self.post('sync','regular').status_code,200)
+        self.assertEqual(self.post('quota','regular').status_code,403)
+        self.assertEqual(self.post('sync','removed').status_code,403)
+        self.assertTrue(self.post('delete','regular',code='fresh').json()['deleted'])
 
     def post(self, path, token='A', **params):
         return self.client.post('/v1/'+path,json=params,headers={'Authorization':'Bearer '+token})

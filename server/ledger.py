@@ -38,6 +38,7 @@ class Book:
         PRAGMA secure_delete=ON;
         CREATE TABLE IF NOT EXISTS scope(environment TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS accounts(owner TEXT PRIMARY KEY, handle TEXT UNIQUE, cooldown INTEGER DEFAULT 0, deleting INTEGER DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS access_overrides(owner TEXT PRIMARY KEY);
         CREATE TABLE IF NOT EXISTS series(owner TEXT, series TEXT, PRIMARY KEY(owner,series));
         CREATE TABLE IF NOT EXISTS saves(owner TEXT PRIMARY KEY, rev INTEGER, state TEXT, previous TEXT);
         CREATE TABLE IF NOT EXISTS removed(key TEXT PRIMARY KEY, until INTEGER);
@@ -242,7 +243,7 @@ class Book:
         with self.tx():
             self.db.execute("INSERT OR REPLACE INTO erased_sessions VALUES(?,?)",(digest(uid),now))
             self.db.execute("INSERT OR IGNORE INTO removed SELECT key,? FROM entries WHERE owner=? AND source IN ('purchase','reward')",(now+180*86400,uid))
-            for table in ["entries","accounts","saves","queue","series","rewards"]:
+            for table in ["access_overrides","entries","accounts","saves","queue","series","rewards"]:
                 self.db.execute("DELETE FROM "+table+" WHERE owner=?",(uid,))
     def backup(self,filename):
         # Caller supplies a protected volume outside the application and web roots.
