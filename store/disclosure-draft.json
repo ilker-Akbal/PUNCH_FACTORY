@@ -115,7 +115,7 @@
     "account_deletion": "https://ilker-akbal.github.io/punch-factory/tr/delete-account/"
   },
   "age_and_content": {
-    "eligible": "Adult only for external links, account and ad SDK. No date of birth. Under-13, teen and unknown play offline. Region rules not released.",
+    "eligible": "Adult only for external links, account and ad SDK. No date of birth. A choice of under 13, 13–17 or 18+ is required before play. Under-13 and teen groups play offline. Previous unknown profiles must choose. Ad consent is separate. Region rules not released.",
     "pending": "Age questionnaire, mixed audience, parental checks, store age APIs, Families SDK eligibility and Apple Kids classification require owner review."
   },
   "local_entitlement_limits": {

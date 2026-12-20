@@ -69,15 +69,27 @@ func native_call(command,values={}):
 		return true
 	return false
 
+# A legacy "unknown" value is a valid save, but no longer a completed choice.
+const AGE_GROUPS = ["child", "teen", "adult"]
+
+func needs_age_group() -> bool:
+	return app.profile.audience.group not in AGE_GROUPS
+
 func age_screen():
 	app._new_page("age")
-	text(tr2("Yaş aralığın","Your age group"),138,110,42)
-	text(tr2("Yaş aralığını yalnız bu cihazda saklarız. Paylaşmadan da oynayabilirsin.","We keep your age group on this device. You can also play without sharing it."),271,167)
-	for i in 4:
-		btn(tr2(["13 yaş altı","13–17 yaş","18 yaş ve üstü","Paylaşmak istemiyorum"][i],["Under 13","13–17","18 or over","Prefer not to say"][i]),486+i*142,choose.bind(["child","teen","adult","unknown"][i]))
+	text(tr2("Yaş grubunu seç","Choose your age group"),131,118,39)
+	text(tr2("Yaşına uygun gizlilik ayarlarını uygulamak için yaş grubunu soruyoruz.",
+		"We ask for your age group to choose the right privacy settings for you."),256,164)
+	var labels = tr2(["13 yaş altı","13–17 yaş","18 yaş ve üstü"],["Under 13","13–17","18 or over"])
+	for i in AGE_GROUPS.size():
+		btn(labels[i],466+i*146,choose.bind(AGE_GROUPS[i]))
+	text(tr2("Seçimin bu cihazda kalır. Doğum tarihini sormayız.",
+		"Your choice stays on this device. We don’t ask for your date of birth."),924,129,24)
+	text(tr2("Reklam tercihleri ayrı yönetilir.","Ad choices are separate."),1062,104,24)
 
 func choose(group):
-	if app.current_screen!="age" or app.profile.audience.group!="unset":return
+	if app.current_screen!="age" or not needs_age_group():return
+	if not group is String or group not in AGE_GROUPS:return
 	var p=app.profile.duplicate(true)
 	p.audience.group=group
 	if not app._commit_profile(p):return

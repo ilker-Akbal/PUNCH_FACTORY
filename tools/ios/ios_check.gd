@@ -84,6 +84,39 @@ func quiet(step: String) -> void:
 	check("no SDK starts or requests "+step,probes.get(step,{})=={"consent":0,"adRequest":0,"adsStart":0,"authStart":0})
 	for entry in service_events:check("no unexpected callback "+step,entry[0]=="store")
 
+# Simulate an old opt-out save without offering it as a fourth UI action.
+# On relaunch the same profile must still be on the age screen.
+func legacy_age_session() -> void:
+	var first=app.profile.audience.group=="unset"
+	check("age prompt before play",app.current_screen=="age")
+	if first:
+		await quiet("undecided")
+		if failed:return
+		var legacy=app.profile.duplicate(true)
+		legacy.audience.group="unknown"
+		legacy.settings.merge({"text_size":"large","high_contrast":true,"reduced_motion":true},true)
+		check("save legacy age fixture",app._commit_profile(legacy))
+		app._apply_settings()
+		app.show_home()
+	check("legacy still undecided",app.current_screen=="age" and app.profile.audience.group=="unknown")
+	var buttons=app.page.find_children("*","FactoryButton",true,false)
+	check("three age groups",buttons.size()==3)
+	for button in buttons:
+		check("neutral choice",not button.primary and not button.disabled)
+	await quiet("required")
+	if failed:return
+	app.mobile.privacy.choose("unknown")
+	app.notification(NOTIFICATION_WM_GO_BACK_REQUEST)
+	check("no skip",app.current_screen=="age" and not app.mobile.privacy.allow_purchase())
+	await quiet("blocked")
+	app.notification(NOTIFICATION_APPLICATION_PAUSED)
+	await quiet("paused")
+	app.notification(NOTIFICATION_APPLICATION_RESUMED)
+	await get_tree().create_timer(0.9).timeout
+	check("no resume bypass",app.current_screen=="age" and app.profile.audience.group=="unknown")
+	await quiet("resumed")
+	if not failed:status("protected_first" if first else "protected_reopen")
+
 func private_session() -> void:
 	var first=app.current_screen=="age"
 	if first:
@@ -225,7 +258,10 @@ func run() -> void:
 	if OS.get_name() == "iOS" and app.mobile.native != null:
 		app.mobile.native.mobile_event.connect(service_event, CONNECT_DEFERRED)
 	audience=OS.get_environment("PF_IOS_AUDIENCE")
-	if audience in ["child","teen","unknown"]:
+	if audience=="unknown":
+		await legacy_age_session()
+		return
+	if audience in ["child","teen"]:
 		await private_session()
 		return
 	if app.current_screen=="age":

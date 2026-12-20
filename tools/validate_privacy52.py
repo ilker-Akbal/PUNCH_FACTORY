@@ -38,7 +38,11 @@ def run(lang):
         for f in [q.FILE,q.FILE+'.bak']:
             q.sh('-T',f"run-as {pkg} sh -c 'cat > {f}'",stdin=blob)
         launch()
-        cap("first","age")
+        first=cap("first","age")
+        choices=[v for v in first["controls"] if "caption" in v]
+        expected=["Under 13","13–17","18 or over"] if en else ["13 yaş altı","13–17 yaş","18 yaş ve üstü"]
+        q.check([v['caption'] for v in choices]==expected,'exactly three age groups')
+        q.check(all(v['enabled'] and v['caption_fits'] and v['rect'][2:]==choices[0]['rect'][2:] for v in choices),'equal age targets')
         q.sh("input","keyevent",4)
         time.sleep(.42)
         q.check(q.layout()['screen']=='age','back cannot bypass')

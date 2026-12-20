@@ -188,7 +188,7 @@ func button(text: String,rect: Rect2,action: Callable,primary: bool=false) -> Fa
 	return FactoryButton.create(page,text,rect,action,primary)
 
 func show_home() -> void:
-	if store.release_city and profile.audience.group=="unset":
+	if store.release_city and mobile.privacy.needs_age_group():
 		mobile.privacy.age_screen()
 		return
 	_new_page("home")

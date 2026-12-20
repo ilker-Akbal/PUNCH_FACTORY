@@ -233,11 +233,12 @@ def wait_first_check(container, dest, index):
 
 def verify_protected(row, audience, locale, index):
     step=('protected_first','protected_reopen')[index]
-    expected={'home','store','paused','resumed','game'}
+    waiting = audience == 'unknown'
+    expected = {'required','blocked','paused','resumed'} if waiting else {'home','store','paused','resumed','game'}
     if index==0:
         expected.add('undecided')
     if (row.get('step')!=step or row.get('audience')!=audience or row.get('language')!=locale
-            or row.get('screen')!='game' or row.get('large') is not True or row.get('failed') is not False
+            or row.get('screen')!=('age' if waiting else 'game') or row.get('large') is not True or row.get('failed') is not False
             or not row.get('checks') or not all(c['passed'] for c in row['checks'])
             or set(row.get('probes',{}))!=expected or any(e[0]!='store' for e in row.get('events',[]))):
         raise SimError('Incomplete privacy sequence or unexpected early SDK callback')

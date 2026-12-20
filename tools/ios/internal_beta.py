@@ -8,8 +8,8 @@ from urllib.request import Request
 from connect import API, PREVIOUS, urlopen
 
 NOTES = {
-    "tr": "Önceki kaydınızı ve bakiyelerinizi kontrol edin. Yaşınızı paylaşmadan çevrimdışı oynayın. %125 yazı ve azaltılmış hareketi deneyin. Misafir olarak devam edip ilk üç bölümü bitirin. Fabrikada yarış pistini kurun. Şehirde kilitli bir dünyayı inceleyin. İkinci arabayı ve gece yarışını deneyin. 41 ve 81. bölümlerdeki alıştırmaları, duraklatmayı ve kayıtlı ipucunu kontrol edin. Gerçek ödeme yapmayın.",
-    "en-US": "Check your previous save and balances. Try offline play without sharing your age, 125% text and reduced motion. Continue as a guest and finish the first three levels. Build the race circuit in the Factory. Inspect a locked world on the city map. Try the second car and night race. Test practice at levels 41 and 81, pause and an already purchased hint. Do not make real purchases."
+    "tr": "Önceki kaydınızı ve bakiyelerinizi kontrol edin. İstenirse yaş grubunuzu seçin. Yeniden açılışta seçiminizin korunduğunu kontrol edin. %125 yazı ve azaltılmış hareketi deneyin. Misafir olarak devam edip ilk üç bölümü bitirin. Fabrikada yarış pistini kurun. Şehirde kilitli bir dünyayı inceleyin. İkinci arabayı ve gece yarışını deneyin. 41 ve 81. bölümlerdeki alıştırmaları, duraklatmayı ve kayıtlı ipucunu kontrol edin. Gerçek ödeme yapmayın.",
+    "en-US": "Check your previous save and balances. Choose your age group when prompted, then check that it is saved on relaunch. Try 125% text and reduced motion. Continue as a guest and finish the first three levels. Build the race circuit in the Factory. Inspect a locked world on the city map. Try the second car and night race. Test practice at levels 41 and 81, pause and an already purchased hint. Do not make real purchases."
 }
 
 
