@@ -1,4 +1,10 @@
 extends SceneTree
+
+class AgeStore extends SaveStore:
+	var fail_write=false
+	func _replace_primary(temp:String) -> Error:
+		return ERR_CANT_CREATE if fail_write else super._replace_primary(temp)
+
 var checks=0
 var errors=0
 func check(ok:bool,what:String):
@@ -11,6 +17,7 @@ func run():
 	var lv=JSON.parse_string(FileAccess.get_file_as_string("res://data/levels.json"))
 	upgrade_build4(lv)
 	online_costs(lv)
+	await age_groups(lv)
 	var path="user://test52-"+str(Time.get_ticks_usec())+"/save.json"
 	var old=SaveStore.new(path)
 	var p=old.load_profile(lv)
@@ -134,6 +141,70 @@ func run():
 	await create_timer(.35).timeout
 	print("RELEASE52 ",checks," failures ",errors)
 	quit(0 if errors==0 else 1)
+
+func age_groups(lv):
+	var groups=["child","teen","adult"]
+	for lang in ["tr","en"]:
+		var captions=["13 yaş altı","13–17 yaş","18 yaş ve üstü"] if lang=="tr" else ["Under 13","13–17","18 or over"]
+		for index in groups.size():
+			var storage=AgeStore.new("user://ages-%d/save.json"%Time.get_ticks_usec(),false,false,false,true)
+			var seed=storage.load_profile(lv)
+			seed.settings.language=lang
+			if lang=="en" or index==1:
+				seed.settings.text_size="large"
+				seed.settings.high_contrast=true
+			if lang=="en":
+				seed.audience={"group":"unknown","version":2}
+			seed=ProfileTransactions.new(storage,lv).complete(seed,1).profile
+			FactoryAssists.sync(seed,lv)
+			check(storage.save_profile(seed),"age fixture "+storage.last_error)
+			var app=load("res://scenes/main.tscn").instantiate()
+			app.store=storage
+			root.add_child(app)
+			await process_frame
+			var gate=app.mobile.privacy
+			var original=app.profile.duplicate(true)
+			var buttons=app.page.find_children("*","FactoryButton",true,false)
+			check(app.current_screen=="age" and buttons.size()==3,"three choices on new and legacy saves")
+			if buttons.size()!=3:
+				app.queue_free()
+				continue
+			for i in buttons.size():
+				var b=buttons[i]
+				check(b.caption==captions[i] and b.size==buttons[0].size and not b.disabled and not b.primary,"equal age options")
+			var boxes=[]
+			FactoryLayout.collect(app.page,boxes)
+			for box in boxes:
+				check(box.get("text_fits",true) and box.get("caption_fits",true),"age text fits "+lang)
+			var bottom=0.0
+			for item in app.page.get_children():
+				check(item.position.y>=bottom and item.position.y+item.size.y<=1280,"no age overlap")
+				bottom=item.position.y+item.size.y
+			app.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			for bad in ["unknown","unset","",true,0,null]:
+				gate.choose(bad)
+			check(app.current_screen=="age" and app.profile==original and not gate.started and not gate.consent,"invalid choices do nothing")
+			storage.fail_write=true
+			gate.choose("adult")
+			check(app.current_screen=="age" and app.profile==original and app.save_failed and not gate.adult(),"failed write blocks adult access")
+			storage.fail_write=false
+			var selected=buttons[index]
+			for down in [true,false]:
+				var touch=InputEventScreenTouch.new()
+				touch.pressed=down
+				touch.position=selected.size/2
+				selected.gui_input.emit(touch)
+			var expected=original.duplicate(true)
+			expected.audience.group=groups[index]
+			gate.choose(groups[(index+1)%3])
+			check(app.current_screen=="home" and app.profile==expected and not gate.consent,"only selected group changes")
+			check(not gate.can_offer() and gate.remote.token.is_empty(),"age choice grants no permissions")
+			var reopened=SaveStore.new(storage.path,false,false,false,true)
+			gate.change_store(reopened,reopened.load_profile(lv))
+			app.show_home()
+			check(app.current_screen=="home" and app.profile==expected,"age persists with progress and ad preferences")
+			app.queue_free()
+			await process_frame
 
 func upgrade_build4(lv):
 	var path="user://qa-b4-"+str(Time.get_ticks_usec())+"/progress.json"

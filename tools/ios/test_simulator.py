@@ -224,15 +224,21 @@ class PrivacyChecks(unittest.TestCase):
     def test_early_requests_and_missing_relaunch_probe(self):
         for i in range(2):
             for audience in ("child","teen","unknown"):
-                taps = ["home","store","paused","resumed","game"] + ([] if i else ["undecided"])
-                row=dict(step="protected_reopen" if i else "protected_first",screen="game",language="tr",
+                waiting = audience == "unknown"
+                taps = ["required","blocked","paused","resumed"] if waiting else ["home","store","paused","resumed","game"]
+                if not i:
+                    taps.append("undecided")
+                row=dict(step="protected_reopen" if i else "protected_first",screen="age" if waiting else "game",language="tr",
                          audience=audience,large=True,failed=False,checks=[{"passed":True}],
                          events=[["store","ready"]],probes={k:dict(authStart=0,adsStart=0,adRequest=0,consent=0) for k in taps})
                 sim.verify_protected(row,audience,"tr",i)
-                for key in row['probes']['home']:
-                    row['probes']['home'][key]=1
-                    with self.assertRaises(sim.SimError):sim.verify_protected(row,audience,"tr",i)
-                    row['probes']['home'][key]=0
+                with self.assertRaises(sim.SimError):
+                    sim.verify_protected(dict(row,screen="game" if waiting else "age"),audience,"tr",i)
+                for counts in row['probes'].values():
+                    for key in counts:
+                        counts[key]=1
+                        with self.assertRaises(sim.SimError):sim.verify_protected(row,audience,"tr",i)
+                        counts[key]=0
                 with self.assertRaises(sim.SimError):
                     sim.verify_protected(dict(row,events=[['ads','initialized']]),audience,'tr',i)
                 del row['probes']['resumed']

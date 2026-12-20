@@ -1,9 +1,9 @@
-PUNCH FACTORY 5.2 · Local preview privacy notice · 19 December 2026
+PUNCH FACTORY 5.2 · Local preview privacy notice · 21 December 2026
 
 İlker Akbal develops PUNCH FACTORY. Contact akbalgames.support@gmail.com for privacy and parental requests. This notice describes the local preview and has not been submitted to a store.
 
 Offline play
-Guests can play every level. Progress, the current board, city, entitlements, purchase digests, balances and preferences stay in the app’s local storage. The save and recovery copy remain until app data is removed. The preview uses separate storage. We do not request a date of birth. Your age group and preference version stay on this device. Children, teens and people who decline to share an age group play without ads or social sign-in. Purchases and external links are blocked for these profiles.
+Guests can play every level. Progress, the current board, city, entitlements, purchase digests, balances and preferences stay in the app’s local storage. The save and recovery copy remain until app data is removed. The preview uses separate storage. On first launch, choose your age group (under 13, 13–17 or 18 and over) so we can apply the right privacy settings. We do not ask for your date of birth. Your device stores your age group and preference version. Ads, sign-in, external links and purchases are off for children and teens. Choosing an age group does not give consent to ads.
 
 Ad choices
 The Android preview consults Google UMP for adults. Google Mobile Ads uses official test units only when the consent check permits requests. A general-audience filter applies. The game requests no personalization or cross-app tracking. Google may process IP addresses, approximate region, device and app details, interactions and diagnostics for consent, ad delivery and security. No precise location permission is requested. Go to Settings → Account & privacy → Ad choices to stop requests. Report an ad lets you review an email draft before deciding whether to send it.

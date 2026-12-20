@@ -1,9 +1,9 @@
-PUNCH FACTORY 5.2 · Yerel deneme için gizlilik metni · 19 Aralık 2026
+PUNCH FACTORY 5.2 · Yerel deneme için gizlilik metni · 21 Aralık 2026
 
 İlker Akbal, PUNCH FACTORY’nin geliştiricisidir. Gizlilik ve veli talepleri için akbalgames.support@gmail.com adresine yazabilirsin. Bu metin yerel test davranışını açıklar. Mağazada yayımlanmamıştır.
 
 Çevrimdışı oyun
-Misafir tüm bölümlere erişebilir. Bölüm, tahta, şehir, hak, satın alma işlem özeti, bakiye ve tercihler oyunun cihazdaki korumalı alanında tutulur. Kayıt ve kurtarma kopyası uygulama verilerini silene kadar kalır. Test uygulaması kendi kayıt alanını kullanır. Tam doğum tarihi istenmez. İlk açılışta seçtiğin yaş aralığı ve tercih sürümü cihazda kalır. Çocuk, genç veya yaşını paylaşmayan kullanıcıya reklam ve sosyal giriş açılmaz. Yetişkin bağlantıları ve ödeme ekranı bu profillerde kapalıdır.
+Misafir tüm bölümlere erişebilir. Bölüm, tahta, şehir, hak, satın alma işlem özeti, bakiye ve tercihler oyunun cihazdaki korumalı alanında tutulur. Kayıt ve kurtarma kopyası uygulama verilerini silene kadar kalır. Test uygulaması kendi kayıt alanını kullanır. İlk açılışta 13 yaş altı, 13–17 yaş veya 18 yaş ve üstü gruplarından birini seçmen gerekir. Bu seçimle yaşına uygun gizlilik ayarlarını uygularız. Doğum tarihini istemeyiz. Yaş grubun ve tercih sürümü cihazında saklanır. Çocuklar ve gençler için reklam, hesap girişi, dış bağlantılar ve satın alma kapalıdır. Yaş grubunu seçmek reklam izni vermez.
 
 Reklam tercihleri
 Android denemesi yetişkin seçildiğinde izin durumunu Google UMP ile sorgular. Google Mobile Ads yalnız uygun izin sonucunda resmî test birimlerini kullanır. Genel kitle filtresi uygulanır. Oyun kişiselleştirme veya uygulamalar arası izleme istemez. Google, izin ve reklam iletimi, güvenlik ve tanı için ağ adresi, yaklaşık bölge, cihaz ve uygulama bilgileri ile etkileşim verilerini işleyebilir. Hassas konum izni istenmez. Ayarlar → Hesap ve gizlilik → Reklam tercihleri ile yeni istekleri durdurabilirsin. Reklam bildir bölümünde bir ileti taslağını görebilir ve göndermeden kapatabilirsin.
