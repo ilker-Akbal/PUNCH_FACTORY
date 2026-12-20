@@ -6,6 +6,8 @@ root = File.expand_path('../..', __dir__)
 native = File.join(root, 'native/ios')
 config = JSON.parse(File.read(File.join(native, 'application.json')))
 base, headers = ARGV
+store_options = ARGV.drop(2)
+abort 'Invalid iOS channel' unless [[], ['--smoke'], ['--sandbox-iap']].include?(store_options)
 project = Xcodeproj::Project.open(File.join(base, 'PunchFactory.xcodeproj'))
 target = project.targets.find { |t| t.name == 'PunchFactory' } or abort 'Missing app target'
 source = File.join(base, 'PunchFactory')
@@ -51,6 +53,9 @@ target.build_configurations.each do |c|
   settings = c.build_settings
   settings.delete('VALID_ARCHS')
   settings['SWIFT_VERSION'] = '5.0'
+  if store_options == ['--sandbox-iap']
+    settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]'] = '$(inherited) PF_IOS_SANDBOX'
+  end
   settings['SWIFT_OBJC_INTERFACE_HEADER_NAME'] = 'godot_storekit2-Swift.h'
   settings['SWIFT_INSTALL_OBJC_HEADER'] = 'YES'
   settings['CLANG_CXX_LANGUAGE_STANDARD'] = 'gnu++17'

@@ -46,6 +46,12 @@ import GoogleSignIn
     private var transactions: [String: Transaction] = [:]
     private var updates: Task<Void, Never>?
     private var expectedBundle = ""
+    private var storeChannel = "catalog"
+    private var environmentCheck = 0
+    private var readyToBuy = false
+    private var authorizedSKU: String?
+    private var ordering = false
+    private var pendingSKU: String?
     private var adUnit = ""
     private var rewarded: RewardedAd?
     private var adsInitialized = false
@@ -73,8 +79,18 @@ import GoogleSignIn
         packIDs = Set(config["pack_ids"] as? [String] ?? [])
         expectedBundle = config["ios_bundle"] as? String ?? ""
         adUnit = config["ios_rewarded_unit"] as? String ?? ""
-        updates = Task { [weak self] in
-            for await result in Transaction.updates { await self?.accept(result) }
+        #if PF_IOS_SANDBOX && !PF_IOS_PRODUCTION && !targetEnvironment(simulator)
+        if config["ios_store"] as? String == "sandbox", config["accounts"] as? Bool == false,
+           config["apple_oauth"] as? Bool == false, config["api"] as? String == "" {
+            storeChannel = "sandbox"
+        }
+        #elseif PF_IOS_PRODUCTION && !PF_IOS_SANDBOX && !targetEnvironment(simulator)
+        if config["ios_store"] as? String == "production" { storeChannel = "production" }
+        #endif
+        if storeChannel != "catalog" {
+            updates = Task { [weak self] in
+                for await result in Transaction.updates { await self?.accept(result) }
+            }
         }
         reconcile()
     }
@@ -127,18 +143,53 @@ import GoogleSignIn
             event("overlay", "closed")
         }
     }
-    @objc func reconcile() {
-        // Inventory reconciliation must work even when the price service is down.
+    // No catalog build (including a simulator with a StoreKit file) may order.
+    private func verifiedApp() async -> AppTransaction? {
+        guard storeChannel != "catalog", expectedBundle == "com.ilkerakbal.punchfactory",
+              Bundle.main.bundleIdentifier == expectedBundle else { return nil }
+        do {
+            guard case .verified(let app) = try await AppTransaction.shared,
+                  app.bundleID == expectedBundle,
+                  (storeChannel == "sandbox" && app.environment == .sandbox) ||
+                  (storeChannel == "production" && app.environment == .production) else { return nil }
+            return app
+        } catch { return nil }
+    }
+
+    private func checkEnvironment() {
+        environmentCheck += 1
+        let generation = environmentCheck
+        readyToBuy = false
+        authorizedSKU = nil
+        event("store_environment", "checking")
         Task {
-            for await result in Transaction.unfinished { await accept(result) }
-            // Only the legacy non-consumable may be restored from finished history.
-            for await result in Transaction.all {
-                if case .verified(let transaction) = result,
-                   transaction.productID == productID, transaction.productType == .nonConsumable {
-                    await accept(result)
+            let app = await verifiedApp()
+            guard generation == environmentCheck else { return }
+            readyToBuy = app != nil
+            event("store_environment", readyToBuy ? "verified" : "failed",
+                  ["bundle": expectedBundle, "environment": storeChannel])
+        }
+    }
+
+    @objc func reconcile() {
+        if storeChannel != "catalog" {
+            checkEnvironment()
+            // Reconcile existing verified transactions independently of new-order
+            // eligibility, consent, the current price service and product display.
+            Task {
+                for await result in Transaction.unfinished { await accept(result) }
+                for await result in Transaction.all {
+                    if case .verified(let transaction) = result,
+                       transaction.productID == productID, transaction.productType == .nonConsumable {
+                        await accept(result)
+                    }
                 }
+                event("restore", "complete")
             }
-            event("restore", "complete")
+        } else {
+            // A mismatched device binary must fail closed, even on refresh.
+            // Catalog clients ignore this event and still receive display prices.
+            event("store_environment", "failed")
         }
         guard !querying else { return }
         querying = true
@@ -160,6 +211,7 @@ import GoogleSignIn
         }
     }
     @objc func restore() {
+        guard storeChannel != "catalog" else { event("restore", "unavailable"); return }
         Task {
             do { try await AppStore.sync(); reconcile() }
             catch { event("restore", "unavailable") }
@@ -167,15 +219,38 @@ import GoogleSignIn
     }
     @objc func purchase(_ sku: String) {
         let context = ["product": sku]
-        guard let product = products[sku], product.id == sku, packIDs.contains(sku) else {
+        let permission = authorizedSKU
+        authorizedSKU = nil
+        guard permission == sku, readyToBuy, !ordering, pendingSKU == nil, !querying,
+              transactions.isEmpty, packIDs.contains(sku), let product = products[sku],
+              product.id == sku, product.type == .consumable, product.price > 0,
+              !product.displayPrice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             event("purchase", "unavailable", context); return
         }
+        let generation = environmentCheck
+        let owner = account
+        ordering = true
         Task {
+            defer { ordering = false }
+            // Never rely on a cached UI decision across an await or a foreground change.
+            let app = await verifiedApp()
+            guard generation == environmentCheck, readyToBuy, !querying, UIApplication.shared.applicationState == .active,
+                  owner == account, storeChannel != "sandbox" || owner == nil,
+                  transactions.isEmpty, pendingSKU == nil else {
+                event("purchase", "interrupted", context); return
+            }
+            guard app != nil else {
+                readyToBuy = false
+                event("store_environment", "failed")
+                event("purchase", "verification_unavailable", context); return
+            }
             do {
-                let options: Set<Product.PurchaseOption> = account.map { [.appAccountToken($0)] } ?? []
+                let options: Set<Product.PurchaseOption> = owner.map { [.appAccountToken($0)] } ?? []
                 switch try await product.purchase(options: options) {
                 case .success(let result): await accept(result, requested: sku)
-                case .pending: event("purchase", "pending", context)
+                case .pending:
+                    pendingSKU = sku
+                    event("purchase", "pending", context)
                 case .userCancelled: event("purchase", "cancelled", context)
                 @unknown default: event("purchase", "interrupted", context)
                 }
@@ -183,31 +258,37 @@ import GoogleSignIn
               catch { event("purchase", "failed", context) }
         }
     }
+
     private func accept(_ result: VerificationResult<Transaction>, requested: String = "") async {
+        // An unrelated update must not dismiss another order's overlay.
         let context = ["product": requested]
-        guard case .verified(let transaction) = result else { event("purchase", "unverified", context); return }
+        guard case .verified(let transaction) = result else {
+            if !requested.isEmpty { event("purchase", "unverified", context) }
+            return
+        }
         let sku = transaction.productID
         let pack = packIDs.contains(sku) && transaction.productType == .consumable
         let legacy = sku == productID && transaction.productType == .nonConsumable
         guard (pack || legacy), requested.isEmpty || (pack && requested == sku),
               transaction.appBundleID == expectedBundle, transaction.purchasedQuantity == 1,
-              !pack || transaction.revocationDate == nil else {
-            event("purchase", "invalid_purchase", context); return
+              !pack || (transaction.revocationDate == nil && transaction.revocationReason == nil &&
+                        transaction.ownershipType == .purchased),
+              let app = await verifiedApp(), transaction.environment == app.environment,
+              transaction.appAccountToken == account, storeChannel != "sandbox" || account == nil else {
+            if !requested.isEmpty { event("purchase", "invalid_purchase", context) }
+            return
         }
-        do {
-            guard case .verified(let app) = try await AppTransaction.shared,
-                  !expectedBundle.isEmpty, app.bundleID == expectedBundle,
-                  Bundle.main.bundleIdentifier == expectedBundle else {
-                event("purchase", "invalid_purchase", context); return
-            }
-            let id = String(transaction.id)
-            transactions[id] = transaction
-            let receipt: [String: Any] = ["platform": "ios", "id": id, "product": sku, "account": transaction.appAccountToken?.uuidString.lowercased() ?? "",
-                "bundle": expectedBundle, "proof": result.jwsRepresentation,
-                "kind": pack ? "consumable" : "legacy", "quantity": transaction.purchasedQuantity,
-                "revoked": transaction.revocationDate != nil]
-            event("receipt", "verified", ["receipt": receipt, "requested": requested])
-        } catch { event("purchase", "verification_unavailable", context) }
+        let id = String(transaction.id)
+        if pendingSKU == sku { pendingSKU = nil }
+        transactions[id] = transaction
+        let receipt: [String: Any] = ["platform": "ios", "id": id, "product": sku,
+            "account": transaction.appAccountToken?.uuidString.lowercased() ?? "",
+            "bundle": transaction.appBundleID, "app_bundle": app.bundleID,
+            "environment": storeChannel, "app_environment": storeChannel,
+            "ownership": transaction.ownershipType == .purchased ? "purchased" : "shared",
+            "proof": result.jwsRepresentation, "kind": pack ? "consumable" : "legacy",
+            "quantity": transaction.purchasedQuantity, "revoked": transaction.revocationDate != nil]
+        event("receipt", "verified", ["receipt": receipt, "requested": requested])
     }
     @objc func finish(_ id: String) {
         guard let transaction = transactions.removeValue(forKey: id) else { return }
@@ -263,7 +344,16 @@ import GoogleSignIn
         }
         #endif
         switch kind {
+        case "authorize_purchase":
+            authorizedSKU = nil
+            guard readyToBuy, !ordering, pendingSKU == nil,
+                  d["audience"] as? String == "adult",
+                  let guest = d["guest"] as? Bool, guest == (account == nil),
+                  storeChannel != "sandbox" || guest,
+                  let sku = d["product"] as? String, packIDs.contains(sku) else { return }
+            authorizedSKU = sku
         case "auth":
+            guard storeChannel != "sandbox" else { return }
             #if targetEnvironment(simulator)
             probe["authStart", default:0] += 1
             #endif
@@ -271,6 +361,7 @@ import GoogleSignIn
             epoch = cmd["epoch"] as? Int ?? -1
             beginAuth(d)
         case "logout":
+            authorizedSKU = nil
             authAttempt = UUID()
             epoch = -1
             authMode = ""
@@ -281,7 +372,9 @@ import GoogleSignIn
             authController = nil
             previous?.cancel()
             if FirebaseApp.app() != nil { try? Auth.auth().signOut(); GIDSignIn.sharedInstance.signOut() }
-        case "owner": account = UUID(uuidString: d["id"] as? String ?? "")
+        case "owner":
+            authorizedSKU = nil
+            account = UUID(uuidString: d["id"] as? String ?? "")
         case "consent":
             guard let items = d as? [String:String], let app = items["app_id"], app == Bundle.main.object(forInfoDictionaryKey:"GADApplicationIdentifier") as? String,
                   Bundle.main.bundleIdentifier == expectedBundle, items["rewarded"] == adUnit else {return}

@@ -283,11 +283,13 @@ func run() -> void:
 			await get_tree().create_timer(.2).timeout
 		check("StoreKit query completed",app.mobile.query_result in ["returned","failed"])
 	var shop=app.page.get_child(0)
+	if OS.get_name()=="iOS":
+		check("catalog only",app.mobile.store_channel=="catalog" and not OS.has_feature("ios_sandbox_iap"))
 	for currency in ["coins","diamonds"]:
 		shop.select(currency)
 		check(currency+" card count",shop.buttons.size()==3)
 		for sku in shop.buttons:
-			check(sku+" price guard",FactoryPacks.catalog()[sku].currency==currency and shop.buttons[sku].disabled==(not app.mobile.can_buy(sku)))
+			check(sku+" price guard",FactoryPacks.catalog()[sku].currency==currency and shop.buttons[sku].disabled and not app.mobile.can_buy(sku))
 		await capture("shop_"+currency)
 	# Simulator-only fixture for the reported level. Restore the test profile
 	# before the separate earned-currency and cold-relaunch assertions.

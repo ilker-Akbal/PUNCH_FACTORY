@@ -61,7 +61,7 @@ def build(target):
         project=project.replace('run/main_scene="res://scenes/main.tscn"','run/main_scene="res://blank.tscn"')
         (ST/'blank.tscn').write_text('[gd_scene format=3]\n[node name="Control" type="Node"]\n')
     if target=='android':
-        cfg=cfg.replace('custom_features=""','custom_features="internal_ads"')
+        cfg=cfg.replace('custom_features=""','custom_features="internal_ads,store_catalog_only"')
     if target!='control':
         cfg=cfg.replace('exclude_filter="','exclude_filter="blank.tscn,')
     (ST/'project.godot').write_text(project,encoding='utf8')

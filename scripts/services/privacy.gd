@@ -49,7 +49,7 @@ func setup(m):
 	service=m
 	app=m.app
 	add_child(remote)
-	remote.configure(m.config.api,reply)
+	remote.configure("" if app.store.sandbox_source!=null else m.config.api,reply)
 
 func tr2(a,b):return b if app.locale.language=="en" else a
 func text(s,y,h=104,pt=26):return app.text_at(s,Rect2(44,y,632,h),pt,FactoryPalette.INK,true)
@@ -94,8 +94,15 @@ func begin():
 	if app.profile.audience.version==1 and policy and (enable_test or c.live_traffic):
 		native_call("consent",slot)
 
-func allow_purchase():
-	return adult() and not OS.has_feature("internal_ads") and not confirming.size() and busy=="" and (user.is_empty() or remote.available and active)
+func local_guest() -> bool:
+	return user.is_empty() and guest_store==null and account_store==null and remote.token.is_empty()
+
+func allow_purchase() -> bool:
+	if not adult() or not active or not confirming.is_empty() or busy!="" or not request_id.is_empty():
+		return false
+	if service.store_channel=="sandbox":
+		return local_guest() and not remote.available and app.store.sandbox_source!=null and not app.store.sandbox_blocked
+	return service.store_channel in ["standard","production"] and (local_guest() or remote.available and not user.is_empty())
 
 func parent_notice():
 	app._new_page("choices")
@@ -280,6 +287,7 @@ func delete_screen():
 	btn(app.t("back"),980,account)
 
 func auth(provider,op):
+	if app.store.sandbox_source!=null:return
 	if not policy or not adult() or not remote.available or not service.config.accounts or busy!="":return
 	if provider not in ["google","apple"] or (provider=="apple" and not service.config.apple_oauth):return
 	if op not in ["login","reauth","link","delete"] or (op=="login")!=(user==""):return
@@ -407,6 +415,7 @@ func merge(choice):
 	if not remote.send("merge",{"snapshot":snapshot,"choice":choice,"rev":available.progress.rev}):busy=""
 
 func apply_state(result):
+	if app.store.sandbox_source!=null:return false
 	# The guest file and account data have separate stores. Do not copy receipts,
 	# paid funds, local purchases, ad tickets or audience data from a peer.
 	if user.is_empty() or not result.get("state") is Dictionary or not result.get("rev") is int:return false
@@ -562,6 +571,7 @@ func finish():
 
 func background():
 	active=false
+	service.changed.emit()
 	if close_by>0:native_call("cancel")
 	if banner_reserved:
 		banner_reserved=false
@@ -570,6 +580,7 @@ func background():
 
 func foreground():
 	active=true
+	service.changed.emit()
 	if not request_id.is_empty():close_by=Time.get_ticks_msec()+3000
 	else:place(generation)
 	if user!="":remote.send("sync",{})

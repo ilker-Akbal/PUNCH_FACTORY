@@ -12,6 +12,8 @@ var active_sku=""
 var store_queries=0
 var query_result=""
 var store_status="unavailable"
+var store_channel="standard"
+var store_environment="unchecked"
 var note=""
 var ad_status="unavailable"
 var privacy_required=false
@@ -29,6 +31,8 @@ func _ready() -> void:
 	config.product_id=Commerce.product_id("ios" if OS.get_name()=="iOS" else "android")
 	# The local pilot has no live commerce or ads.
 	if app.store.release_city:
+		store_channel=channel_for(OS.get_name(),OS.has_feature("ios_sandbox_iap"),OS.has_feature("ios_production_iap"))
+		config.ios_store=store_channel
 		privacy=preload("res://scripts/services/privacy.gd").new()
 		privacy.setup(self)
 		add_child(privacy)
@@ -42,16 +46,44 @@ func _ready() -> void:
 		native.mobile_event.connect(_native_event,CONNECT_DEFERRED)
 		native.start(JSON.stringify(config))
 		if privacy:privacy.call_deferred("begin")
+	elif needs_environment():
+		store_environment="failed"
+
+func channel_for(platform:String, sandbox_build:bool, production_build:bool) -> String:
+	if platform!="iOS":
+		return "standard" if platform=="Android" and not OS.has_feature("store_catalog_only") and not sandbox_build else "catalog"
+	if sandbox_build==production_build or config.get("ios_bundle")!=FactoryPacks.BUNDLE:
+		return "catalog"
+	if sandbox_build and config.get("ios_store")=="sandbox" and app.store.sandbox_source!=null \
+			and config.get("accounts")==false and config.get("apple_oauth")==false and config.get("api")=="":
+		return "sandbox"
+	if production_build and config.get("ios_store")=="production" and app.store.sandbox_source==null:
+		return "production"
+	return "catalog"
+
+func needs_environment() -> bool:
+	return store_channel in ["sandbox","production"]
 
 func resume() -> void:
-	if native!=null: native.reconcile()
+	if native==null:return
+	if needs_environment():
+		store_environment="checking"
+		store_status="loading"
+		prices.clear()
+		changed.emit()
+	native.reconcile()
 
 func can_buy(sku: String) -> bool:
-	return (privacy==null or privacy.allow_purchase()) and native!=null and store_status=="ready" and prices.has(sku) and FactoryPacks.catalog().has(sku) \
-		and not pending.has(sku) and not purchase_busy and receipt_retries.is_empty()
+	if store_channel=="catalog" or (needs_environment() and (privacy==null or store_environment!="verified")):
+		return false
+	return (privacy==null or privacy.allow_purchase()) and native!=null and store_status=="ready" \
+		and FactoryPacks.catalog().has(sku) and prices.get(sku) is String and not prices[sku].strip_edges().is_empty() \
+		and pending.is_empty() and not purchase_busy and not overlay and not ad_busy and receipt_retries.is_empty()
 
 func purchase(sku: String) -> void:
 	if not can_buy(sku): return
+	if needs_environment() and not privacy.native_call("authorize_purchase",{"product":sku,"audience":app.profile.audience.group,"guest":privacy.local_guest()}):
+		return
 	purchase_busy=true
 	active_sku=sku
 	_set_overlay(true)
@@ -61,10 +93,11 @@ func purchase(sku: String) -> void:
 
 func refresh_store() -> void:
 	if native==null or purchase_busy: return
-	store_status="loading"
-	prices.clear()
 	note=""
-	changed.emit()
+	if not needs_environment():
+		store_status="loading"
+		prices.clear()
+		changed.emit()
 	resume()
 
 func restore() -> void:
@@ -129,6 +162,21 @@ func _save_receipt(receipt: Dictionary) -> void:
 		note="invalid_purchase"
 		return
 	var pack=FactoryPacks.valid(receipt)
+	# A verified recovery may arrive without a live price or a new order.
+	# It still needs matching signed app and transaction environments.
+	if platform=="ios" and not needs_environment() and (store_channel=="catalog" or receipt.has("environment")):
+		note="invalid_purchase"
+		return
+	if needs_environment():
+		if platform!="ios" or receipt.get("app_bundle")!=FactoryPacks.BUNDLE \
+				or receipt.get("app_environment")!=store_channel or receipt.get("environment")!=store_channel \
+				or (pack and receipt.get("ownership")!="purchased"):
+			note="invalid_purchase"
+			return
+		if store_channel=="sandbox" and (privacy==null or not privacy.local_guest() or app.store.sandbox_source==null \
+				or receipt.get("account")!="" or app.store.sandbox_blocked):
+			note="invalid_purchase"
+			return
 	if not pack and (receipt.get("kind","legacy")!="legacy" or not Commerce.valid_receipt(receipt)):
 		note="invalid_purchase"
 		return
@@ -169,6 +217,11 @@ func _native_event(encoded: String) -> void:
 	if OS.is_debug_build(): print("PF_MOBILE:",JSON.stringify({"kind":event.get("kind",""),"status":status,"can_request_ads":event.get("can_request_ads"),"privacy_required":event.get("privacy_required")}))
 	if privacy and privacy.handle(event):return
 	match str(event.get("kind","")):
+		"store_environment":
+			if not needs_environment():return
+			store_environment="checking" if status=="checking" else "failed"
+			if status=="verified" and event.get("environment")==store_channel and event.get("bundle")==FactoryPacks.BUNDLE:
+				store_environment="verified"
 		"store":
 			store_queries+=1
 			query_result=str(event.get("query",""))
@@ -181,7 +234,8 @@ func _native_event(encoded: String) -> void:
 		"receipt":
 			var receipt=event.get("receipt")
 			var expected=str(event.get("requested",""))
-			_close_purchase(expected if not expected.is_empty() else str(receipt.get("product","") if receipt is Dictionary else ""))
+			if not needs_environment() or not expected.is_empty():
+				_close_purchase(expected if not expected.is_empty() else str(receipt.get("product","") if receipt is Dictionary else ""))
 			if status!="verified" or not receipt is Dictionary:
 				note="unverified"
 			elif not expected.is_empty() and receipt.get("product")!=expected:

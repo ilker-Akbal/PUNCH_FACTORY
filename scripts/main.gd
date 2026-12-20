@@ -37,6 +37,8 @@ func _ready() -> void:
 		store=SaveStore.new(CircuitBook.SAVE,true,true)
 	elif TrackPilot.enabled():
 		store=SaveStore.new(TrackPilot.SAVE,true)
+	elif OS.get_name()=="iOS" and OS.has_feature("ios_sandbox_iap") and store.release_city:
+		store=store.sandbox_copy()
 	profile=store.load_profile(levels)
 	transactions=load("res://scripts/services/profile_transactions.gd").new(store,levels)
 	mode_controller=load("res://scripts/services/mode_controller.gd").new(self)

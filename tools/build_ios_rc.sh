@@ -13,7 +13,7 @@ mkdir -p "$out/xcode" "$evidence"
 case "$kind" in
   # The official 4.7.2 simulator archive contains Intel objects only.
   simulator) sdk=iphonesimulator; arch=x86_64; destination='generic/platform=iOS Simulator'; set -- --smoke ;;
-  device) sdk=iphoneos; arch=arm64; destination='generic/platform=iOS'; set -- ;;
+  device) sdk=iphoneos; arch=arm64; destination='generic/platform=iOS'; set -- --sandbox-iap ;;
   *) exit 2 ;;
 esac
 python3 tools/configure_ios_export.py "$out/game" --build "$number" "$@"
@@ -21,7 +21,7 @@ printf '\ncustom_template/release="%s/ios.zip"\ncustom_template/debug="%s/ios.zi
 "$engine" --headless --path "$out/game" --editor --import --quit > "$evidence/import-$kind.log" 2>&1 || { tail -100 "$evidence/import-$kind.log"; exit 1; }
 "$engine" --headless --path "$out/game" --export-release iOS "$out/xcode/PunchFactory.ipa" > "$evidence/export-$kind.log" 2>&1 || { tail -120 "$evidence/export-$kind.log"; exit 1; }
 if grep -E 'SCRIPT ERROR|Parse Error|^ERROR:' "$evidence/"{import,export}"-$kind.log"; then exit 1; fi
-ruby tools/ios/attach.rb "$out/xcode" "$cache/headers"
+ruby tools/ios/attach.rb "$out/xcode" "$cache/headers" "$@"
 project="$out/xcode/PunchFactory.xcodeproj"
 find "$out/xcode" -name libgodot.a -exec lipo -info {} \; | tee "$evidence/template-$kind.log"
 # Never copy raw Xcode output into the evidence uploaded for this public repo.

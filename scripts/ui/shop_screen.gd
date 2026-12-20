@@ -37,18 +37,22 @@ func refresh() -> void:
 	var status=service.note
 	if status in ["","owned","reward_saved","complete","no_current_purchases","revoked","restoring","restore_unavailable"]:
 		status=service.store_status
+	var environment_failed=service.needs_environment() and service.store_environment=="failed"
+	if service.needs_environment() and service.store_environment!="verified":
+		status="environment_failed" if environment_failed else "environment_check"
 	if not service.receipt_retries.is_empty(): status="save_failed"
 	label(app.t("shop_"+status),Rect2(32,950,656,72),24)
 	if service.privacy and service.privacy.offers_visible():
 		button("Earn with ads" if app.locale.language=="en" else "Reklamla kazan",Rect2(32,1024,656,101),service.privacy.earn)
-	else:label(app.t("pack_device"),Rect2(30,1052,660,72),24)
-	var needs_retry=not service.receipt_retries.is_empty() or (service.prices.size()!=6 and service.native!=null)
+	else:label(app.t("pack_sandbox" if service.store_channel=="sandbox" else "pack_device"),Rect2(30,1052,660,72),24)
+	var refresh_needed=service.native!=null and (service.prices.size()!=6 or environment_failed)
+	var needs_retry=not service.receipt_retries.is_empty() or refresh_needed
 	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)
 	if not service.receipt_retries.is_empty():
 		button(app.t("retry_save"),Rect2(318,1140,370,110),service.retry_save,true)
-	elif service.prices.size()!=6 and service.native!=null:
+	elif refresh_needed:
 		var retry=button(app.t("pack_refresh"),Rect2(318,1140,370,110),service.refresh_store)
-		retry.disabled=service.store_status=="loading" or service.purchase_busy
+		retry.disabled=(service.store_status=="loading" and not environment_failed) or service.purchase_busy
 	app.call_deferred("dump_layout")
 
 func _card(sku: String,amount: int,index: int) -> void:

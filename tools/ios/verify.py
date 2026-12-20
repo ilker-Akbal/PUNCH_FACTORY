@@ -13,6 +13,27 @@ CONFIG = json.loads((ROOT / "native/ios/application.json").read_text())
 EVIDENCE = ROOT / "build/ios/evidence"
 
 
+def check_store_resources(pck, kind):
+    """Verify the package itself, including the device-to-IPA chain."""
+    if kind not in {"simulator", "device", "archive", "ipa"}:
+        raise ValueError("Unknown iOS artifact")
+    simulator = kind == "simulator"
+    if (b'ios_check.gd' in pck) != simulator or any(marker in pck for marker in (
+            b'validate_sandbox.gd', b'validate_packs.gd', b'fixture price', b'ios_production_iap')):
+        raise ValueError("Wrong iOS test resources")
+    channel = b'catalog' if simulator else b'sandbox'
+    if (b'internal_ads' not in pck or (b'ios_sandbox_iap' in pck) == simulator
+            or b'"environment": "official_test_ads"' not in pck
+            or b'"ios_store": "' + channel + b'"' not in pck):
+        raise ValueError("Unexpected iOS commerce or ad mode")
+    digest = hashlib.sha256(pck).hexdigest()
+    if kind in {"archive", "ipa"}:
+        device = json.loads((EVIDENCE / "device.json").read_text(encoding="utf-8"))
+        if digest != device["pck_sha256"]:
+            raise ValueError("Device PCK changed after validation")
+    return digest
+
+
 def verify(app, kind, number):
     plist = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
@@ -52,7 +73,8 @@ def verify(app, kind, number):
     binary = exe.read_bytes()
     assert b"PunchFactoryProxy" in binary and b"PunchFactoryMobile" in binary
     pck = (app / "PunchFactory.pck").read_bytes()
-    assert len(pck) > 100000 and (b'ios_check.gd' in pck) == (kind == 'simulator')
+    assert len(pck) > 100000
+    pck_digest = check_store_resources(pck, kind)
     manifests = [str(p.relative_to(app)) for p in app.rglob("PrivacyInfo.xcprivacy")]
     assert "PrivacyInfo.xcprivacy" in manifests
     for framework in ("GoogleMobileAds", "UserMessagingPlatform"):
@@ -67,7 +89,7 @@ def verify(app, kind, number):
     assert pins['firebase-ios-sdk']==CONFIG['firebase'] and pins['googlesignin-ios']==CONFIG['google_signin']
     result = dict(kind=kind, identity=expected, architectures=archs, families=plist['UIDeviceFamily'],
                   sdk=plist['DTSDKName'], privacy_manifests=manifests, packages=pins,
-                  executable_sha256=hashlib.sha256(binary).hexdigest(), pck_sha256=hashlib.sha256(pck).hexdigest())
+                  executable_sha256=hashlib.sha256(binary).hexdigest(), pck_sha256=pck_digest)
     (EVIDENCE / f"{kind}.json").write_text(json.dumps(result, indent=2))
     print(f"Verified {kind}: {expected['CFBundleIdentifier']} {CONFIG['version']} ({number}) {plist['DTSDKName']}")
 

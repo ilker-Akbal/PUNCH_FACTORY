@@ -142,6 +142,21 @@ func upgrade_build4(lv):
 	check(charge.ok and charge.profile.assists.wallet==p.assists.wallet-2,"legacy paid hint")
 	p=legacy.load_profile(lv)
 	check(p.schema_version==7 and not p.has("audience") and not CircuitBook.present(p.economy) and p.active.history.size()==1,"Build 4 profile")
+	# Migrate the synthetic Build 4 snapshot into a distinct TestFlight slot.
+	var original=[FileAccess.get_sha256(path),FileAccess.get_sha256(path+".bak")]
+	var guest=SaveStore.new(path,false,false,false,true)
+	var fork=guest.sandbox_copy(path+".test")
+	var copy=fork.load_profile(lv)
+	check(copy.active==p.active and copy.assists==p.assists and copy.completed==p.completed,"sandbox preserves active board and paid hint")
+	check(copy.commerce==p.commerce and FactoryCommerce.owns(copy) and copy.economy.wallet==p.economy.wallet,"sandbox preserves old ledger")
+	check(CircuitBook.credit_for(copy.economy)==1600 and fork.save_profile(copy) and fork.confirm_delivery(copy),"separate city migration")
+	var test_order={"platform":"ios","kind":"consumable","product":FactoryPacks.BUNDLE+".coins_500","quantity":1,"id":"12347","proof":"fixture","bundle":FactoryPacks.BUNDLE,"revoked":false}
+	var added=ProfileTransactions.new(fork,lv).commerce(copy,FactoryPacks.deliver(copy,test_order))
+	check(added.ok and added.profile.economy.wallet==p.economy.wallet+500,"separate test balance")
+	for cycle in 2:
+		var reopened=guest.sandbox_copy(path+".test").load_profile(lv)
+		check(reopened==added.profile and FactoryPacks.deliver(reopened,test_order).profile==reopened,"sandbox restart and replay")
+	check(original==[FileAccess.get_sha256(path),FileAccess.get_sha256(path+".bak")] and legacy.load_profile(lv)==p,"original Build 4 files unchanged")
 	var first={}
 	for cycle in 3:
 		var upgrade=SaveStore.new(path,false,false,false,true)

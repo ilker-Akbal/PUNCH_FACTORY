@@ -16,6 +16,8 @@ var pilot=false
 var circuits=false
 var city=false
 var release_city=false
+var sandbox_source: SaveStore
+var sandbox_blocked=false
 var path: String
 var last_load_source := "new"
 var last_recovery := ""
@@ -44,6 +46,14 @@ func _init(save_path: String = "user://progress.json", is_pilot: bool=false, use
 	if circuits and save_path in ["user://progress.json",TrackPilot.SAVE]: save_path=CircuitBook.SAVE
 	if pilot and save_path=="user://progress.json": save_path=TrackPilot.SAVE
 	path = ProjectSettings.globalize_path(save_path)
+
+# TestFlight starts with the last valid guest snapshot. Neither migration nor
+# future saves, purchases or city spending may write back to the original slot.
+func sandbox_copy(destination: String="user://testflight/sandbox-v1.json") -> SaveStore:
+	var separate=SaveStore.new(destination,false,false,false,true)
+	assert(release_city and not pilot and sandbox_source==null and path!=separate.path)
+	separate.sandbox_source=self
+	return separate
 
 func fresh_profile() -> Dictionary:
 	var value={
@@ -75,6 +85,7 @@ func load_profile(levels: Array) -> Dictionary:
 	_validated_assists.clear()
 	last_error = ""
 	last_recovery = ""
+	sandbox_blocked=false
 	var raw := _read_usable_document(path)
 	last_load_source = "primary"
 	if raw.is_empty():
@@ -82,6 +93,15 @@ func load_profile(levels: Array) -> Dictionary:
 		last_load_source = "backup"
 	if raw.is_empty():
 		last_load_source = "new"
+		if sandbox_source!=null:
+			var seed=sandbox_source.load_profile(levels)
+			# Never overwrite an unreadable test ledger or treat a damaged source
+			# as a clean installation. The player can still play offline.
+			sandbox_blocked=FileAccess.file_exists(path) or FileAccess.file_exists(path+".bak") or (
+				sandbox_source.last_load_source=="new" and (FileAccess.file_exists(sandbox_source.path) or FileAccess.file_exists(sandbox_source.path+".bak")))
+			if not sandbox_blocked:
+				last_recovery="sandbox_import"
+				return seed
 		return fresh_profile()
 	var result := _sanitize_profile(raw)
 	if release_city and not raw.has("ad_progress"):last_recovery="city_migrated"
@@ -131,6 +151,9 @@ func load_profile(levels: Array) -> Dictionary:
 func save_profile(profile: Dictionary) -> bool:
 	last_error = ""
 	last_saved_profile = {}
+	if sandbox_blocked:
+		last_error="sandbox_recovery_required"
+		return false
 	if release_city and (not CircuitBook.present(profile) or not _privacy_valid(profile)):
 		last_error="invalid_release_state"
 		return false

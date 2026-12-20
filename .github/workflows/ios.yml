@@ -19,6 +19,7 @@ on:
       - 'tools/validate_cut_audio.gd'
       - 'tools/validate_release52.gd'
       - 'tools/validate_packs.gd'
+      - 'tools/validate_sandbox.gd'
       - 'tools/*ios*.py'
       - 'tools/build_ios_rc.sh'
       - 'scripts/**'
@@ -71,11 +72,11 @@ jobs:
           game="$RUNNER_TEMP/pf-cut-audio"
           engine="$RUNNER_TEMP/pf-godot/Godot.app/Contents/MacOS/Godot"
           python3 tools/configure_ios_export.py "$game" --build "$GITHUB_RUN_NUMBER"
-          cp tools/validate_cut_audio.gd tools/validate_release52.gd tools/validate_packs.gd "$game/"
+          cp tools/validate_cut_audio.gd tools/validate_release52.gd tools/validate_packs.gd tools/validate_sandbox.gd "$game/"
           "$engine" --headless --path "$game" --editor --import --quit > build/ios/evidence/import-cut-audio.log 2>&1
           "$engine" --headless --audio-driver Dummy --path "$game" --script res://validate_cut_audio.gd 2>&1 | tee build/ios/evidence/cut-audio.log
           grep -E '^CUT AUDIO: [1-9][0-9]* checks, 0 failures' build/ios/evidence/cut-audio.log
-          for spec in 'release52 RELEASE52' 'packs PACKS'; do
+          for spec in 'release52 RELEASE52' 'packs PACKS' 'sandbox SANDBOX'; do
             read -r script label <<< "$spec"
             log="build/ios/evidence/$script.log"
             "$engine" --headless --audio-driver Dummy --path "$game" --script "res://validate_$script.gd" > "$log" 2>&1

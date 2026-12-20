@@ -8,7 +8,9 @@ ROOT = Path(__file__).resolve().parents[1]
 CONFIG = json.loads((ROOT / 'native/ios/application.json').read_text(encoding='utf-8'))
 
 
-def stage(destination, number, smoke):
+def stage(destination, number, smoke, sandbox_iap=False):
+    if smoke and sandbox_iap:
+        raise ValueError('The simulator must remain catalog-only')
     if not 0 < number < 10**18:
         raise ValueError('iOS build number must be a positive integer')
     destination.mkdir(parents=True, exist_ok=False)
@@ -35,6 +37,8 @@ def stage(destination, number, smoke):
     assert mobile['ios_rewarded_unit'] == 'ca-app-pub-3940256099942544/1712485313'
     assert CONFIG['test_gad_app_id'] == 'ca-app-pub-3940256099942544~1458002511'
     mobile['ios_bundle'] = CONFIG['bundle_id']
+    mobile['ios_store'] = 'sandbox' if sandbox_iap else 'catalog'
+    features = 'internal_ads,ios_sandbox_iap' if sandbox_iap else 'internal_ads'
     config_path.write_text(json.dumps(mobile, indent=2) + '\n', encoding='utf-8')
     shutil.copy2(ROOT / 'store/assets/apple-icon-1024.png', destination / 'assets/apple-icon.png')
     shutil.copy2(ROOT / 'native/ios/LICENSE', destination / 'assets/STOREKIT_LICENSE.txt')
@@ -42,7 +46,7 @@ def stage(destination, number, smoke):
 name="iOS"
 platform="iOS"
 runnable=false
-custom_features="internal_ads"
+custom_features="{features}"
 export_filter="all_resources"
 include_filter="data/*.json,assets/*.txt"
 exclude_filter=""
@@ -70,5 +74,6 @@ if __name__ == '__main__':
     parser.add_argument('destination', type=Path)
     parser.add_argument('--build', required=True, type=int)
     parser.add_argument('--smoke', action='store_true')
+    parser.add_argument('--sandbox-iap', action='store_true')
     args = parser.parse_args()
-    stage(args.destination, args.build, args.smoke)
+    stage(args.destination, args.build, args.smoke, args.sandbox_iap)
