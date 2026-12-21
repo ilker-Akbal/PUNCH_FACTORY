@@ -10,6 +10,7 @@ store_options = ARGV.drop(2)
 abort 'Invalid iOS channel' unless [[], ['--smoke'], ['--sandbox-iap']].include?(store_options)
 project = Xcodeproj::Project.open(File.join(base, 'PunchFactory.xcodeproj'))
 target = project.targets.find { |t| t.name == 'PunchFactory' } or abort 'Missing app target'
+abort 'Unexpected product type' unless target.product_type == 'com.apple.product-type.application'
 source = File.join(base, 'PunchFactory')
 bridge = File.join(native, 'godot-storekit2')
 group = project.main_group.new_group('PunchFactoryMobile', 'PunchFactory')
@@ -55,6 +56,13 @@ target.build_configurations.each do |c|
   settings['SWIFT_VERSION'] = '5.0'
   if store_options == ['--sandbox-iap']
     settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]'] = '$(inherited) PF_IOS_SANDBOX'
+    if c.name == 'Release'
+      # Bind the profile to this app, never to SwiftPM resource bundles.
+      settings.delete_if { |key, _| key.match?(/\A(?:PROVISIONING_PROFILE(?:_SPECIFIER)?|CODE_SIGN_IDENTITY|CODE_SIGN_STYLE)(?:\[|\z)/) }
+      settings['CODE_SIGN_STYLE'] = 'Manual'
+      settings['CODE_SIGN_IDENTITY[sdk=iphoneos*]'] = 'Apple Distribution'
+      settings['PROVISIONING_PROFILE_SPECIFIER[sdk=iphoneos*]'] = '$(PF_APP_PROFILE)'
+    end
   end
   settings['SWIFT_OBJC_INTERFACE_HEADER_NAME'] = 'godot_storekit2-Swift.h'
   settings['SWIFT_INSTALL_OBJC_HEADER'] = 'YES'

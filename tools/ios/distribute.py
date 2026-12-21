@@ -20,6 +20,7 @@ from preflight import inspect, validate_reservation, expected_number
 from internal_beta import configure
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
+from archive_signing import categories, resource_targets, settings
 
 REQUIRED = ('IOS_DISTRIBUTION_P12_BASE64', 'IOS_DISTRIBUTION_PASSWORD',
             'IOS_APPSTORE_PROFILE_BASE64', 'ASC_KEY_ID', 'ASC_ISSUER_ID', 'ASC_PRIVATE_KEY_BASE64')
@@ -44,6 +45,10 @@ def require(condition, reason):
 def run(*args, label, env=None, cwd=None):
     # Never forward raw keychain, Xcode signing or transporter output to logs.
     p = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env, cwd=cwd)
+    if p.returncode and label in ('Signed archive', 'IPA export'):
+        output = p.stdout+b'\n'+p.stderr
+        save(xcode_failure=dict(stage=label, exit=p.returncode, categories=categories(output) or ['unclassified'],
+                                resource_families=resource_targets(output)))
     require(p.returncode == 0, f'{label} failed (exit {p.returncode})')
     return p.stdout
 
@@ -114,15 +119,9 @@ def verify_signature(tmp, app, number, kind, uuid, certificate):
 
 
 def archive_export(tmp, number, profile_id, certificate):
-    project = ROOT/'build/ios/device/xcode/PunchFactory.xcodeproj'
     archive = tmp/'PunchFactory.xcarchive'
-    run('xcodebuild','archive','-project',project,'-scheme','PunchFactory','-configuration','Release',
-        '-destination','generic/platform=iOS','-archivePath',archive,'-derivedDataPath',tmp/'archive-data',
-        '-clonedSourcePackagesDirPath',Path(os.environ['RUNNER_TEMP'])/'pf-godot/packages',
-        '-disableAutomaticPackageResolution', 'ARCHS=arm64', 'CODE_SIGN_STYLE=Manual',
-        'DEVELOPMENT_TEAM='+TEAM, 'CODE_SIGN_IDENTITY=Apple Distribution',
-        'PROVISIONING_PROFILE_SPECIFIER='+profile_id, 'CURRENT_PROJECT_VERSION='+str(number),
-        'MARKETING_VERSION='+CONFIG['version'],label='Signed archive')
+    run('xcodebuild','archive','-archivePath',archive,
+        *settings(number, profile_id, tmp/'archive-data'), label='Signed archive')
     verify_signature(tmp,archive/'Products/Applications/PunchFactory.app',number,'archive',profile_id,certificate)
     options = tmp/'ExportOptions.plist'
     options.write_bytes(plistlib.dumps(dict(method='app-store-connect',destination='export',teamID=TEAM,

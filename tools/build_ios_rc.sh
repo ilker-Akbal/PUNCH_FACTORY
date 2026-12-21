@@ -48,5 +48,6 @@ python3 tools/ios/packed_age.py "$engine" "$app/PunchFactory.pck" "$evidence/$ki
 if [[ $kind == simulator ]]; then
   ditto -c -k --keepParent "$app" "$out/PunchFactory-simulator.zip"
 else
+  python3 tools/ios/archive_signing.py "$number"
   ditto -c -k --keepParent "$app" "$out/PunchFactory-unsigned-arm64.zip"
 fi
