@@ -45,9 +45,12 @@ def privacy_inventory(app, manifests):
         domains.update(data.get('NSPrivacyTrackingDomains', []))
         for row in data.get('NSPrivacyCollectedDataTypes', []):
             name = row['NSPrivacyCollectedDataType']
-            item = linked.setdefault(name, dict(linked=False, tracking=False, purposes=[], sources=[]))
+            item = linked.setdefault(name, dict(linked=False, tracking=False, purposes=[], sources=[],
+                                                tracking_sources=[]))
             item['linked'] |= row.get('NSPrivacyCollectedDataTypeLinked') is True
-            item['tracking'] |= row.get('NSPrivacyCollectedDataTypeTracking') is True
+            if row.get('NSPrivacyCollectedDataTypeTracking') is True:
+                item['tracking'] = True
+                item['tracking_sources'].append(path)
             item['sources'].append(path)
             item['purposes'] = sorted(set(item['purposes']).union(row.get('NSPrivacyCollectedDataTypePurposes', [])))
         for row in data.get('NSPrivacyAccessedAPITypes', []):
@@ -104,6 +107,7 @@ def verify(app, kind, number):
         root = f"Frameworks/{framework}.framework"
         assert f"{root}/PrivacyInfo.xcprivacy" in manifests and (app / root / framework).is_file()
     inventory = privacy_inventory(app, manifests)
+    inventory['att_usage_description'] = bool(plist.get('NSUserTrackingUsageDescription'))
     versions = json.loads((EVIDENCE / f"packages-{'simulator' if kind == 'simulator' else 'device'}.json").read_text())
     pins = {p['identity']: p['state']['version'] for p in versions['pins']}
     assert pins['swift-package-manager-google-mobile-ads'] == CONFIG['google_mobile_ads']

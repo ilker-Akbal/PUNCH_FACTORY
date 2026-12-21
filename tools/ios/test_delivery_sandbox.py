@@ -1,6 +1,7 @@
 """Offline staging and packaging checks. StoreKit is tested separately on Apple devices."""
 import importlib.util
 import json
+import plistlib
 from pathlib import Path
 import shutil
 import tempfile
@@ -74,6 +75,44 @@ class StorePackaging(unittest.TestCase):
             self.assertTrue(config["account_store_ready"])
             self.assertEqual(config["ios_store"], "sandbox")
             self.assertFalse(config["live_traffic"])
+
+    def test_signed_workflow_checks_services_for_both_builds_but_keeps_fixtures_offline(self):
+        workflow = (ROOT / ".github/workflows/ios.yml").read_text(encoding="utf-8")
+        flag = "PF_SIGNED_DELIVERY:"
+        self.assertEqual(workflow.count(flag), 2)
+        steps = workflow.split("      - name: ")
+        for kind in ("simulator", "device"):
+            step, = [s for s in steps if "run: bash tools/build_ios_rc.sh " + kind + " " in s]
+            self.assertIn("        env:\n          " + flag + " ${{ github.event_name == 'workflow_dispatch'"
+                          " && inputs.testflight && 'true' || 'false' }}", step)
+        with patch.object(export, "ROOT", self.src), patch.object(export, "verified_sandbox_api") as health:
+            target = self.tmp / "headless"
+            export.stage(target, 5, False, api=export.SANDBOX_API)
+            fixture = json.loads((target / "data/mobile_services.json").read_text())
+            self.assertFalse(fixture["api"] or fixture["accounts"] or fixture["apple_oauth"])
+            self.assertEqual(fixture["ios_store"], "catalog")
+            health.assert_not_called()
+            with self.assertRaises(ValueError):
+                export.stage(self.tmp / "misconfigured", 5, False, api=export.SANDBOX_API, require_store=True)
+            health.side_effect = ValueError("missing store")
+            for smoke in (False, True):
+                with self.assertRaisesRegex(ValueError, "missing store"):
+                    export.stage(self.tmp / str(smoke), 5, smoke, not smoke, export.SANDBOX_API, True)
+                health.assert_called_once_with(export.SANDBOX_API, require_store=True)
+                health.reset_mock()
+
+    def test_tracking_is_attributed_to_the_declaring_manifest_only(self):
+        for name, tracks in (("a", True), ("b", False)):
+            row = dict(NSPrivacyCollectedDataType="NSPrivacyCollectedDataTypeDeviceID",
+                       NSPrivacyCollectedDataTypeTracking=tracks)
+            manifest = dict(NSPrivacyTracking=False, NSPrivacyCollectedDataTypes=[row])
+            (self.tmp / name).write_bytes(plistlib.dumps(manifest))
+        result = verify.privacy_inventory(self.tmp, ["b", "a"])
+        self.assertEqual(result["tracking_sources"], [])
+        device = result["declared_data"]["NSPrivacyCollectedDataTypeDeviceID"]
+        self.assertTrue(device["tracking"])
+        self.assertEqual(device["sources"], ["a", "b"])
+        self.assertEqual(device["tracking_sources"], ["a"])
 
     def test_distribution_requires_two_services_and_dormant_placements(self):
         import sys

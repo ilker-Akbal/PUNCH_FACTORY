@@ -42,7 +42,6 @@ jobs:
       # This image also includes Xcode 16. Select the iOS 26 SDK for the whole job.
       DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
       PF_SANDBOX_API: https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/
-      PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
     # Leave room for one cold-boot recovery and Apple's processing window.
     timeout-minutes: 210
     steps:
@@ -92,14 +91,20 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/ios/client.py --required
+      # Only the two package builds stage the authenticated sandbox. The
+      # headless gameplay fixtures above must remain offline on every run.
       - name: Build iOS Simulator with StoreKit, Mobile Ads and UMP
         id: simulator
+        env:
+          PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
         run: bash tools/build_ios_rc.sh simulator "$GITHUB_RUN_NUMBER"
       - name: Check iPhone and iPad in Turkish and English
         id: gameplay
         run: python3 tools/ios/simulator.py
       - name: Compile clean arm64 device app without credentials
         id: device
+        env:
+          PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
         run: bash tools/build_ios_rc.sh device "$GITHUB_RUN_NUMBER"
       - name: Identify missing signing inputs
         env:
