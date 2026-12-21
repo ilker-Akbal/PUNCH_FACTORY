@@ -208,6 +208,42 @@ def populate(api, images):
     require(not pending)
 
 
+def inventory(api, images):
+    """Read-only compatibility check. No Apple resource IDs, URLs or headers in logs."""
+    local = slots(api)
+    for locale, kind in images:
+        found = [r for r in api.list('appStoreVersionLocalizations/' + local[locale] + '/appScreenshotSets', {})
+                 if r['attributes']['screenshotDisplayType'] == kind]
+        require(len(found) <= 1)
+        if not found:
+            print(locale, kind, 'absent', flush=True)
+            continue
+        opaque = found[0]['id']
+        require(isinstance(opaque, str) and 0 < len(opaque) <= 1024)
+        print(locale, kind, 'set', len(opaque), 'strict', bool(re.fullmatch('[a-zA-Z0-9_-]{1,128}', opaque)),
+              'extra-characters', sorted({ord(c) for c in opaque if not c.isalnum() and c not in '_-'}))
+        from urllib.parse import quote
+        require(opaque not in ('.', '..'))
+        items = rows(api, quote(opaque, safe=''))
+        print(locale, kind, 'files', len(items))
+        for item in items:
+            attrs = item['attributes']
+            filename = attrs.get('fileName')
+            expected = images[locale,kind].get(filename)
+            state = attrs.get('assetDeliveryState', {}).get('state')
+            print('matches', bool(expected and len(expected) == attrs.get('fileSize')),
+                  'status', state if state in ('AWAITING_UPLOAD','UPLOAD_COMPLETE','COMPLETE','FAILED') else 'other',
+                  'id-format', bool(re.fullmatch('[a-zA-Z0-9_-]{1,128}', item['id'])), len(item['id']))
+            for op in attrs.get('uploadOperations') or []:
+                url = urlsplit(op['url'])
+                print('part', op.get('method') == 'PUT', url.scheme == 'https',
+                      url.hostname.endswith('.blobstore.apple.com'), url.hostname.endswith('.apple.com'),
+                      url.port in (None,443), op.get('offset') == 0, op.get('length') == attrs.get('fileSize'),
+                      'sensitive-header', any(h['name'].lower() in ('authorization','host','cookie','proxy-authorization')
+                                              for h in op.get('requestHeaders',[])))
+    print('Read-only gallery inspection completed')
+
+
 def main():
     require(os.environ.get('GITHUB_REPOSITORY') == 'ilker-Akbal/PUNCH_FACTORY'
             and os.environ.get('GITHUB_REF') == 'refs/heads/main'
@@ -217,7 +253,7 @@ def main():
     images = read_artifact(Path(os.environ['RUNNER_TEMP']) / 'gallery-source.zip')
     key = base64.b64decode(''.join(os.environ.pop('ASC_PRIVATE_KEY_BASE64').split()), validate=True)
     api = Connect(CONFIG, os.environ.pop('ASC_KEY_ID'), os.environ.pop('ASC_ISSUER_ID'), key)
-    populate(api, images)
+    inventory(api, images)
 
 
 if __name__ == '__main__':
@@ -228,5 +264,7 @@ if __name__ == '__main__':
         code = exc.code if isinstance(exc, HTTPError) else 'not available'
         if re.fullmatch(r'App Store Connect returned HTTP \d{3}', str(exc)):
             code = str(exc)[-3:]
-        print('Stopped without retry:', type(exc).__name__, 'HTTP', code)
+        import traceback
+        line = [r.lineno for r in traceback.extract_tb(exc.__traceback__) if Path(r.filename).name == 'gallery.py']
+        print('Stopped without retry:', type(exc).__name__, 'HTTP', code, 'stage', line[-4:])
         sys.exit(1)

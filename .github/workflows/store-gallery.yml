@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gallery:
-    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'b033181f4e058c5155d9fbd040fa6ecfd3352b2e' && github.run_attempt == '1'
+    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'eeaa12b142bcd7301ac5fa6ea03d0ef21fdd16a6' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -31,9 +31,9 @@ jobs:
         run: |
           gh api repos/ilker-Akbal/PUNCH_FACTORY/actions/artifacts/17395235788/zip > "$RUNNER_TEMP/gallery-source.zip"
           echo "a45471764840a01733b9ddb70cbe5f738a19e7515be56feb991af0cd4168ff33  $RUNNER_TEMP/gallery-source.zip" | sha256sum --check
-      - name: Verify draft and fill empty screenshot sets only
+      - name: Read draft gallery state without changing assets
         env:
-          APPROVED_SOURCE: ${{ github.event.before }}
+          APPROVED_SOURCE: b033181f4e058c5155d9fbd040fa6ecfd3352b2e
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
