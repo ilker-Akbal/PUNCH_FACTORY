@@ -212,19 +212,88 @@ def our_reservation(rows_in_set, files):
             and not attrs.get('uploadOperations'))
 
 
-def release_unfilled(api, group, current, files):
-    require(our_reservation(current, files))
-    item = ident(current[0])
-    require(find(api, slots(api)['tr'], 'APP_IPHONE_67') == group)
-    require(our_reservation(rows(api, group), files))
-    detail = api.get(API+'appScreenshots/'+item)['data']
-    require(ident(detail) == item and our_reservation([detail], files))
-    request = Request(API+'appScreenshots/'+item, method='DELETE',
-                      headers={'Authorization': 'Bearer ' + api.token()})
-    with urlopen(request, timeout=45) as response:
-        require(response.status == 204)
-    require(not rows(api, group))
-    print('Released unfilled task reservation only', flush=True)
+def unfinished(item, files):
+    a = item['attributes']
+    raw = files['01-level201.png']
+    state = a.get('assetDeliveryState', {}).get('state')
+    asset = a.get('imageAsset') or {}
+    checks = (hashlib.sha256(ident(item).encode()).hexdigest() in STALE,
+              state == 'AWAITING_UPLOAD', a.get('fileName') == '01-level201.png',
+              a.get('fileSize') == len(raw), not a.get('sourceFileChecksum'),
+              not asset.get('width') and not asset.get('height'))
+    print('Pinned reservation, unfilled, name, size, no checksum, no dimensions:', *checks,
+          'operations:', len(a.get('uploadOperations') or []), flush=True)
+    require(all(checks))
+
+
+def verify_completed(api, local, locale, kind, files):
+    group = find(api, local[locale], kind)
+    require(group)
+    existing = rows(api, group)
+    made = {ident(r): r['attributes']['fileName'] for r in existing}
+    require(len(made) == len(files) and set(made.values()) == set(files))
+    require(inspect(api, group, made, files))
+    print(locale, kind, 'COMPLETE', len(made), 'checksums verified', flush=True)
+
+
+def finish_draft(api, images):
+    local = slots(api)
+    target = ('tr', 'APP_IPHONE_67')
+    for key, files in images.items():
+        if key != target:
+            verify_completed(api, local, *key, files)
+    files = images[target]
+    group = find(api, local['tr'], target[1])
+    require(group)
+    existing = rows(api, group)
+    if len(existing) == len(files):
+        verify_completed(api, local, *target, files)
+        return
+    require(len(existing) == 1)
+    first = existing[0]
+    item = ident(first)
+    unfinished(first, files)
+    detail = api.get(API + 'appScreenshots/' + item)['data']
+    require(ident(detail) == item)
+    unfinished(detail, files)
+    require(local == slots(api) and find(api, local['tr'], target[1]) == group)
+    current, = rows(api, group)
+    require(ident(current) == item)
+    unfinished(current, files)
+    made = {}
+    operations = detail['attributes'].get('uploadOperations') or current['attributes'].get('uploadOperations')
+    if operations:
+        raw = files['01-level201.png']
+        for request in parts(operations, raw):
+            with urlopen(request, timeout=60) as response:
+                require(200 <= response.status < 300)
+        change(api, 'appScreenshots', {'uploaded': True, 'sourceFileChecksum': checksum(raw)}, item=item)
+        made[item] = '01-level201.png'
+        print(*target, made[item], 'committed', flush=True)
+    else:
+        # This single ID was reserved during this task. Apple does not return
+        # the original transient PUT URLs here. No screenshot was committed.
+        require(not first['attributes'].get('uploadOperations'))
+        request = Request(API + 'appScreenshots/' + item, method='DELETE',
+                          headers={'Authorization': 'Bearer ' + api.token()})
+        with urlopen(request, timeout=45) as response:
+            require(response.status == 204)
+        require(not rows(api, group))
+        print('Released unfilled task reservation only', flush=True)
+    for name, raw in files.items():
+        if name in made.values():
+            continue
+        require({ident(r) for r in rows(api, group)} == set(made))
+        item = upload(api, group, name, raw)
+        require(item not in made)
+        made[item] = name
+        print(*target, name, 'committed', flush=True)
+    deadline = time.monotonic() + 420
+    while not inspect(api, group, made, files):
+        require(time.monotonic() < deadline)
+        time.sleep(8)
+    require(slots(api) == local)
+    verify_completed(api, local, *target, files)
 
 
 def populate(api, images):
@@ -237,12 +306,8 @@ def populate(api, images):
         group = find(api, local[locale], kind)
         current = rows(api, group) if group else []
         if current:
-            if ((locale, kind) == ('tr', 'APP_IPHONE_67') and len(pending) == 3
-                    and our_reservation(current, files)):
-                release_unfilled(api, group, current, files)
-            else:
-                print(locale, kind, 'occupied, left untouched', flush=True)
-                continue
+            print(locale, kind, 'occupied, left untouched', flush=True)
+            continue
         if not group:
             result = change(api, 'appScreenshotSets', {'screenshotDisplayType': kind},
                             ('appStoreVersionLocalization', 'appStoreVersionLocalizations', local[locale]))
@@ -278,7 +343,7 @@ def main():
     images = read_artifact(Path(os.environ['RUNNER_TEMP']) / 'gallery-source.zip')
     key = base64.b64decode(''.join(os.environ.pop('ASC_PRIVATE_KEY_BASE64').split()), validate=True)
     api = Connect(CONFIG, os.environ.pop('ASC_KEY_ID'), os.environ.pop('ASC_ISSUER_ID'), key)
-    populate(api, images)
+    finish_draft(api, images)
 
 
 if __name__ == '__main__':

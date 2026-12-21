@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gallery:
-    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'f0e2fd7a21f7db722eec7e96fe61eed0b0e83b20' && github.run_attempt == '1'
+    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'df92c9110e45cf213da5c055035639ae35ab67c5' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -31,7 +31,7 @@ jobs:
         run: |
           gh api repos/ilker-Akbal/PUNCH_FACTORY/actions/artifacts/17395235788/zip > "$RUNNER_TEMP/gallery-source.zip"
           echo "a45471764840a01733b9ddb70cbe5f738a19e7515be56feb991af0cd4168ff33  $RUNNER_TEMP/gallery-source.zip" | sha256sum --check
-      - name: Fill empty draft sets and finish only the verified task reservation
+      - name: Verify 21 finished screenshots and complete only the outstanding Turkish iPhone set
         env:
           APPROVED_SOURCE: b033181f4e058c5155d9fbd040fa6ecfd3352b2e
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}

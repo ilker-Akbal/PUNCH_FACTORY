@@ -110,3 +110,15 @@ class Tests(unittest.TestCase):
                           {'assetDeliveryState': {'state': 'COMPLETE'}},
                           {'sourceFileChecksum': 'not empty'}, {'uploadOperations': [{}]}]:
                 self.assertFalse(g.our_reservation([{**item, 'attributes': {**meta, **attrs}}], files))
+
+    def test_pending_identity_and_no_delivered_content(self):
+        meta = dict(fileName='01-level201.png', fileSize=1, assetDeliveryState={'state': 'AWAITING_UPLOAD'})
+        files = {'01-level201.png': b'1'}
+        with patch.object(g, 'STALE', {g.hashlib.sha256(b'ours').hexdigest()}), contextlib.redirect_stdout(io.StringIO()):
+            g.unfinished({'id': 'ours', 'attributes': meta}, files)
+            with self.assertRaises(ValueError):
+                g.unfinished({'id': 'other', 'attributes': meta}, files)
+            for bad in [{'assetDeliveryState': {'state': 'FAILED'}}, {'sourceFileChecksum': 'hash'},
+                        {'imageAsset': {'width': 1320}}, {'fileName': 'other.png'}, {'fileSize': 2}]:
+                with self.assertRaises(ValueError):
+                    g.unfinished({'id': 'ours', 'attributes': {**meta, **bad}}, files)
