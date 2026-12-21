@@ -126,11 +126,19 @@ def parts(operations, raw):
     for op in sorted(operations, key=lambda value: value['offset']):
         address = urlsplit(op['url'])
         require(address.scheme == 'https' and address.hostname and
-                address.hostname.endswith('.blobstore.apple.com') and address.port in (None, 443)
+                re.fullmatch(r'[a-z0-9.-]+\.(?:apple|icloud)\.com', address.hostname)
+                and address.port in (None, 443) and address.hostname != 'api.appstoreconnect.apple.com'
                 and not address.username and not address.password and not address.fragment)
         require(op['method'] == 'PUT' and op['offset'] == offset and op['length'] > 0)
         headers = {h['name']: h['value'] for h in op['requestHeaders']}
-        require(all(k.lower() not in ('authorization', 'host', 'cookie', 'proxy-authorization') for k in headers))
+        for key, value in headers.items():
+            require(key.lower() not in ('cookie', 'proxy-authorization', 'transfer-encoding', 'connection'))
+            if key.lower() == 'host':
+                require(value.lower() == address.netloc.lower())
+            if key.lower() == 'authorization':
+                require(value.startswith('AWS4-HMAC-SHA256 '))
+            if key.lower() == 'content-length':
+                require(int(value) == op['length'])
         end = offset + op['length']
         require(end <= len(raw))
         chunks.append(Request(op['url'], data=raw[offset:end], headers=headers, method='PUT'))
@@ -148,7 +156,20 @@ def upload(api, group, name, raw):
     result = change(api, 'appScreenshots', {'fileName': name, 'fileSize': len(raw)},
                     ('appScreenshotSet', 'appScreenshotSets', group))
     item = ident(result)
-    for request in parts(result['attributes']['uploadOperations'], raw):
+    operations = result['attributes']['uploadOperations']
+    try:
+        transfers = parts(operations, raw)
+    except Exception:
+        print('Reservation guard', hashlib.sha256(item.encode()).hexdigest(), len(operations))
+        for op in operations:
+            host = urlsplit(op['url']).hostname or ''
+            print('Operation metadata', op.get('method') == 'PUT', op.get('offset') == 0,
+                  op.get('length') == len(raw), host.endswith('.apple.com'),
+                  host.endswith('.blobstore.apple.com'), host.endswith('.icloud.com'),
+                  'headers', [h['name'].lower() for h in op['requestHeaders']
+                              if h['name'].lower() in ('authorization','host','cookie','content-length')])
+        raise
+    for request in transfers:
         with urlopen(request, timeout=60) as response:
             require(200 <= response.status < 300)
     change(api, 'appScreenshots', {'uploaded': True, 'sourceFileChecksum': checksum(raw)}, item=item)
@@ -172,16 +193,56 @@ def inspect(api, group, made, images):
     return ready
 
 
+# The initial run found no sets, created the first reservation and stopped
+# before committing any file. Two read-only inventories confirmed this exact
+# unfilled reservation and the lack of reusable upload operations.
+STALE = {'1d061044ee388148cf39d53c827b62ceee10436353cb6fd3400ef09801616523'}
+
+
+def our_reservation(rows_in_set, files):
+    if len(rows_in_set) != 1:
+        return False
+    item = rows_in_set[0]
+    attrs = item['attributes']
+    return (hashlib.sha256(ident(item).encode()).hexdigest() in STALE
+            and attrs.get('assetDeliveryState', {}).get('state') == 'AWAITING_UPLOAD'
+            and attrs.get('fileName') == '01-level201.png'
+            and attrs.get('fileSize') == len(files['01-level201.png'])
+            and not attrs.get('sourceFileChecksum') and not attrs.get('imageAsset')
+            and not attrs.get('uploadOperations'))
+
+
+def release_unfilled(api, group, current, files):
+    require(our_reservation(current, files))
+    item = ident(current[0])
+    require(find(api, slots(api)['tr'], 'APP_IPHONE_67') == group)
+    require(our_reservation(rows(api, group), files))
+    detail = api.get(API+'appScreenshots/'+item)['data']
+    require(ident(detail) == item and our_reservation([detail], files))
+    request = Request(API+'appScreenshots/'+item, method='DELETE',
+                      headers={'Authorization': 'Bearer ' + api.token()})
+    with urlopen(request, timeout=45) as response:
+        require(response.status == 204)
+    require(not rows(api, group))
+    print('Released unfilled task reservation only', flush=True)
+
+
 def populate(api, images):
     local = slots(api)
     pending = {}
-    for (locale, kind), files in images.items():
+    for locale, kind in sorted(images, key=lambda pair: pair == ('tr', 'APP_IPHONE_67')):
+        files = images[locale, kind]
         print(locale, kind, 'inspect', flush=True)
         require(local == slots(api))
         group = find(api, local[locale], kind)
-        if group and rows(api, group):
-            print(locale, kind, 'occupied, left untouched', flush=True)
-            continue
+        current = rows(api, group) if group else []
+        if current:
+            if ((locale, kind) == ('tr', 'APP_IPHONE_67') and len(pending) == 3
+                    and our_reservation(current, files)):
+                release_unfilled(api, group, current, files)
+            else:
+                print(locale, kind, 'occupied, left untouched', flush=True)
+                continue
         if not group:
             result = change(api, 'appScreenshotSets', {'screenshotDisplayType': kind},
                             ('appStoreVersionLocalization', 'appStoreVersionLocalizations', local[locale]))
@@ -208,62 +269,6 @@ def populate(api, images):
     require(not pending)
 
 
-def inventory(api, images):
-    """Read-only compatibility check. No Apple resource IDs, URLs or headers in logs."""
-    local = slots(api)
-    for locale, kind in images:
-        found = [r for r in api.list('appStoreVersionLocalizations/' + local[locale] + '/appScreenshotSets', {})
-                 if r['attributes']['screenshotDisplayType'] == kind]
-        require(len(found) <= 1)
-        if not found:
-            print(locale, kind, 'absent', flush=True)
-            continue
-        opaque = found[0]['id']
-        require(isinstance(opaque, str) and 0 < len(opaque) <= 1024)
-        print(locale, kind, 'set', len(opaque), 'strict', bool(re.fullmatch('[a-zA-Z0-9_-]{1,128}', opaque)),
-              'extra-characters', sorted({ord(c) for c in opaque if not c.isalnum() and c not in '_-'}))
-        from urllib.parse import quote
-        require(opaque not in ('.', '..'))
-        items = rows(api, quote(opaque, safe=''))
-        print(locale, kind, 'files', len(items))
-        for item in items:
-            if item['attributes'].get('assetDeliveryState', {}).get('state') != 'AWAITING_UPLOAD':
-                print('occupied by an existing screenshot')
-                continue
-            resource = api.get(API+'appScreenshots/'+ident(item)+
-                               '?fields[appScreenshots]=fileName,fileSize,sourceFileChecksum,uploadOperations,assetDeliveryState')['data']
-            require(ident(resource) == ident(item))
-            attrs = resource['attributes']
-            print('pin', hashlib.sha256(ident(item).encode()).hexdigest())
-            filename = attrs.get('fileName')
-            expected = images[locale,kind].get(filename)
-            state = attrs.get('assetDeliveryState', {}).get('state')
-            print('matches', bool(expected and len(expected) == attrs.get('fileSize')),
-                  'status', state if state in ('AWAITING_UPLOAD','UPLOAD_COMPLETE','COMPLETE','FAILED') else 'other',
-                  'id-format', bool(re.fullmatch('[a-zA-Z0-9_-]{1,128}', item['id'])), len(item['id']))
-            print('reserved-first', filename == '01-level201.png', 'parts', len(attrs.get('uploadOperations') or []))
-            for op in attrs.get('uploadOperations') or []:
-                url = urlsplit(op['url'])
-                print('provider', 'blob' if url.hostname.endswith('.blobstore.apple.com') else 'apple'
-                      if url.hostname.endswith('.apple.com') else 'icloud'
-                      if url.hostname.endswith('.icloud.com') else 'amazon' if url.hostname.endswith('.amazonaws.com') else 'other')
-                if url.hostname.endswith(('.apple.com', '.icloud.com')):
-                    print('service', '.'.join(url.hostname.split('.')[-3:]) if re.fullmatch('[a-z-]{1,24}', url.hostname.split('.')[-3]) else 'unlisted')
-                else:
-                    print('domain', '.'.join(url.hostname.split('.')[-2:]) if re.fullmatch('[a-z-]{1,32}', url.hostname.split('.')[-2]) else 'other')
-                print('part', op.get('method') == 'PUT', url.scheme == 'https',
-                      url.hostname.endswith('.blobstore.apple.com'), url.hostname.endswith('.apple.com'),
-                      url.port in (None,443), op.get('offset') == 0, op.get('length') == attrs.get('fileSize'),
-                      'sensitive-header', any(h['name'].lower() in ('authorization','host','cookie','proxy-authorization')
-                                              for h in op.get('requestHeaders',[])))
-                try:
-                    print('allowed requests', len(parts(attrs['uploadOperations'], expected)))
-                except Exception as exc:
-                    import traceback
-                    print('part guard', type(exc).__name__, traceback.extract_tb(exc.__traceback__)[-2].lineno)
-    print('Read-only gallery inspection completed')
-
-
 def main():
     require(os.environ.get('GITHUB_REPOSITORY') == 'ilker-Akbal/PUNCH_FACTORY'
             and os.environ.get('GITHUB_REF') == 'refs/heads/main'
@@ -273,7 +278,7 @@ def main():
     images = read_artifact(Path(os.environ['RUNNER_TEMP']) / 'gallery-source.zip')
     key = base64.b64decode(''.join(os.environ.pop('ASC_PRIVATE_KEY_BASE64').split()), validate=True)
     api = Connect(CONFIG, os.environ.pop('ASC_KEY_ID'), os.environ.pop('ASC_ISSUER_ID'), key)
-    inventory(api, images)
+    populate(api, images)
 
 
 if __name__ == '__main__':

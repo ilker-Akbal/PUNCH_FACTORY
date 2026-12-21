@@ -97,3 +97,16 @@ class Tests(unittest.TestCase):
             self.assertFalse(blob.has_header('Authorization'))
             self.assertEqual(json.loads(commit.data)['data']['attributes'],
                              dict(uploaded=True, sourceFileChecksum=g.checksum(b'12')))
+
+    def test_unfilled_task_reservation_only(self):
+        meta = dict(fileName='01-level201.png', fileSize=1, assetDeliveryState={'state': 'AWAITING_UPLOAD'})
+        item = {'id': 'ours', 'attributes': meta}
+        files = {'01-level201.png': b'1'}
+        self.assertFalse(g.our_reservation([item], files))
+        with patch.object(g, 'STALE', {g.hashlib.sha256(b'ours').hexdigest()}):
+            self.assertTrue(g.our_reservation([item], files))
+            self.assertFalse(g.our_reservation([item, item], files))
+            for attrs in [{'imageAsset': {'height': 5}}, {'fileName': 'other.png'}, {'fileSize': 2},
+                          {'assetDeliveryState': {'state': 'COMPLETE'}},
+                          {'sourceFileChecksum': 'not empty'}, {'uploadOperations': [{}]}]:
+                self.assertFalse(g.our_reservation([{**item, 'attributes': {**meta, **attrs}}], files))
