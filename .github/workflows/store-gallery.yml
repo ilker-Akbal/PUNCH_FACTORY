@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   gallery:
-    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'eeaa12b142bcd7301ac5fa6ea03d0ef21fdd16a6' && github.run_attempt == '1'
+    if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.event.before == 'fc317e02333d1659d21afed422bf1f35a3283d4e' && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:

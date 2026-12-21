@@ -227,20 +227,40 @@ def inventory(api, images):
         items = rows(api, quote(opaque, safe=''))
         print(locale, kind, 'files', len(items))
         for item in items:
-            attrs = item['attributes']
+            if item['attributes'].get('assetDeliveryState', {}).get('state') != 'AWAITING_UPLOAD':
+                print('occupied by an existing screenshot')
+                continue
+            resource = api.get(API+'appScreenshots/'+ident(item)+
+                               '?fields[appScreenshots]=fileName,fileSize,sourceFileChecksum,uploadOperations,assetDeliveryState')['data']
+            require(ident(resource) == ident(item))
+            attrs = resource['attributes']
+            print('pin', hashlib.sha256(ident(item).encode()).hexdigest())
             filename = attrs.get('fileName')
             expected = images[locale,kind].get(filename)
             state = attrs.get('assetDeliveryState', {}).get('state')
             print('matches', bool(expected and len(expected) == attrs.get('fileSize')),
                   'status', state if state in ('AWAITING_UPLOAD','UPLOAD_COMPLETE','COMPLETE','FAILED') else 'other',
                   'id-format', bool(re.fullmatch('[a-zA-Z0-9_-]{1,128}', item['id'])), len(item['id']))
+            print('reserved-first', filename == '01-level201.png', 'parts', len(attrs.get('uploadOperations') or []))
             for op in attrs.get('uploadOperations') or []:
                 url = urlsplit(op['url'])
+                print('provider', 'blob' if url.hostname.endswith('.blobstore.apple.com') else 'apple'
+                      if url.hostname.endswith('.apple.com') else 'icloud'
+                      if url.hostname.endswith('.icloud.com') else 'amazon' if url.hostname.endswith('.amazonaws.com') else 'other')
+                if url.hostname.endswith(('.apple.com', '.icloud.com')):
+                    print('service', '.'.join(url.hostname.split('.')[-3:]) if re.fullmatch('[a-z-]{1,24}', url.hostname.split('.')[-3]) else 'unlisted')
+                else:
+                    print('domain', '.'.join(url.hostname.split('.')[-2:]) if re.fullmatch('[a-z-]{1,32}', url.hostname.split('.')[-2]) else 'other')
                 print('part', op.get('method') == 'PUT', url.scheme == 'https',
                       url.hostname.endswith('.blobstore.apple.com'), url.hostname.endswith('.apple.com'),
                       url.port in (None,443), op.get('offset') == 0, op.get('length') == attrs.get('fileSize'),
                       'sensitive-header', any(h['name'].lower() in ('authorization','host','cookie','proxy-authorization')
                                               for h in op.get('requestHeaders',[])))
+                try:
+                    print('allowed requests', len(parts(attrs['uploadOperations'], expected)))
+                except Exception as exc:
+                    import traceback
+                    print('part guard', type(exc).__name__, traceback.extract_tb(exc.__traceback__)[-2].lineno)
     print('Read-only gallery inspection completed')
 
 
