@@ -3,7 +3,10 @@ from pathlib import Path
 import os,sys,subprocess,json,hashlib,re,zipfile,shutil
 import android_env
 ROOT=Path(__file__).resolve().parents[1]
-D=ROOT/'build/b52'
+BUILD7=os.environ.get('PF_BUILD7')=='1'
+D=ROOT/('build/b52/build7' if BUILD7 else 'build/b52')
+D.mkdir(parents=True,exist_ok=True)
+CODE='16' if BUILD7 else '15'
 ST=D/('stage-bundle' if sys.argv[1:]==['bundle'] else 'stage')
 OUT=D/'packages'
 APP='com.ilkerakbal.punchfactory'
@@ -52,10 +55,10 @@ def build(target):
     cfg=(ROOT/'export_presets.cfg').read_text('utf8')
     cfg=re.sub('(?m)^keystore/.*$','',cfg)
     assert not re.search('(?im)^.*(?:password|secret)=',cfg)
-    cfg=cfg.replace('version/code=11','version/code=15')
-    assert cfg.count('version/code=15')==2
+    cfg=cfg.replace('version/code=11','version/code='+CODE)
+    assert cfg.count('version/code='+CODE)==2
     if target!='bundle':
-        project=project.replace('config/name="PUNCH FACTORY"','config/name="PUNCH FACTORY 5.2"')
+        project=project.replace('config/name="PUNCH FACTORY"','config/name="PUNCH FACTORY 5.2 B7"' if BUILD7 else 'config/name="PUNCH FACTORY 5.2"')
         cfg=cfg.replace('package/unique_name="'+APP+'"','package/unique_name="'+APP+'.lab52"')
     if target=='control':
         project=project.replace('run/main_scene="res://scenes/main.tscn"','run/main_scene="res://blank.tscn"')
@@ -91,7 +94,7 @@ def build(target):
     elif target!='bundle':
         aapt=sorted((android_env.shared_sdk()/'build-tools').glob('*/aapt.exe'))[-1]
         md=run('info-'+target,[aapt,'dump','badging',dest])
-        assert "name='"+APP+".lab52'" in md and "versionCode='15'" in md and 'arm64-v8a' in md and 'x86_64' in md
+        assert "name='"+APP+".lab52'" in md and "versionCode='"+CODE+"'" in md and 'arm64-v8a' in md and 'x86_64' in md
         run('signature-'+target,[android_env.java(),'-jar',aapt.parent/'lib/apksigner.jar','verify','--verbose','--print-certs',dest])
     (OUT/(target+'.json')).write_text(json.dumps(dict(engine='4.7.2',sources=source,files={f.name:sha(f) for f in files}),indent=2))
     print(target,sha(dest),flush=True)

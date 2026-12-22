@@ -212,8 +212,8 @@ func refresh(built=false,notice=""):
 	var unit=tr2(" Jeton"," coins")
 	_button(pane,app.t("back"),Rect2(18,16,139,100),_return)
 	_button(pane,tr2("Şehir","City") if not map_open else tr2("Dünya","World"),Rect2(169,16,157,100),city if not map_open else select.bind(a))
-	FactoryBalance.create(pane,false,e.wallet,Rect2(334,27,199,76))
-	FactoryBalance.create(pane,true,app.profile.assists.wallet,Rect2(541,27,163,76))
+	FactoryBalance.create(pane,false,FactoryBalance.visible_amount(app,false),Rect2(334,27,199,76))
+	FactoryBalance.create(pane,true,FactoryBalance.visible_amount(app,true),Rect2(541,27,163,76))
 	if map_open:
 		_txt(pane,tr2("Oyuncak Şehri","Toy City"),125,68,34,P.INK)
 		_txt(pane,(tr2("%d / 9 dünya tamamlandı","%d / 9 worlds complete")%int(W.count(e)/4)),195,62)
@@ -357,14 +357,18 @@ func _buy_online(offer:Dictionary,ticket:int):
 	if ticket!=sequence or blocked or map_open or get_parent()!=app.page or app.current_screen!="factory":return
 	var privacy=app.mobile.privacy
 	if not privacy.online_city(offer):return
+	var part=privacy.city_share(offer)
+	var bill={"city_step":offer.step,"contribution":part}
+	var legacy=privacy.retryable("city:"+str(offer.step)) and not app.profile.commerce.outbox.has("part")
+	if legacy:bill.erase("contribution")
 	var deliver=func(id):
 		if ticket!=sequence or get_parent()!=app.page or app.profile.commerce.get("outbox",{}).get("id")!=id:return
-		var next=FactoryPacks.Costs.build(app.profile,app.store.account_owner,offer)
+		var next=FactoryPacks.Costs.build(app.profile,app.store.account_owner,offer,0 if legacy else part)
 		if next.is_empty() or not app._commit_profile(next):return
 		app.next_build_after=Time.get_ticks_msec()+720
 		app.sound.play("upgrade")
 		refresh(true)
-	privacy.confirm_online("city:"+str(offer.step),{"city_step":offer.step},W.title(index,en),str(offer.cost)+tr2(" Jeton"," coins"),deliver)
+	privacy.confirm_online("city:"+str(offer.step),bill,W.title(index,en),str(offer.cost)+tr2(" Jeton"," coins"),deliver)
 
 func purchase(i:int,offer:Dictionary,ticket:int):
 	if not is_inside_tree() or not is_visible_in_tree() or blocked or map_open or ticket!=sequence or i!=index:return

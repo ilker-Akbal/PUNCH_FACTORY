@@ -8,8 +8,8 @@ from urllib.request import Request
 from connect import API, PREVIOUS, TARGET, urlopen
 
 NOTES = {
-    "tr": "Apple veya Google ile giriş yapın ve yeniden açılışta bulut kaydını ve bakiyeyi kontrol edin. Ana menü, Bölümler ve Koleksiyon ekranlarında banner yerleşimine bakın. Mağazadaki ödüllü reklamları, günlük sınırı ve fabrika yükseltmelerinde eski yatırımın nasıl düşüldüğünü deneyin. Yalnızca silinmek üzere ayrılmış bir deneme hesabıyla yeniden doğrulamayı, iptali ve Sandbox hesabını silmeyi deneyin. Misafir kaydı korunmalı. Kişisel hesabınızı silmeyin. Gerçek ödeme yapmayın.",
-    "en-US": "Sign in with Apple or Google and check the cloud save and balance after relaunch. Check banner placement on Home, Levels and Collection. Try rewarded ads in the shop, daily limits and credit for past factory upgrades. Only with a disposable test account, check reauthentication, cancellation and Sandbox account deletion. The guest save should remain. Do not delete a personal account or make real payments."
+    "tr": "Misafir ve bağlı hesapla fiyatları, satın alma düğmelerini ve Reklamları Kaldır hakkını geri yüklemeyi kontrol edin. Apple veya Google ile girişten sonra oyunu kapatıp açın. İlerleme ve bakiye korunmalı. Uygun geçişlerde üç yeni bölümde bir, en az 60 saniye arayla reklam fırsatı oluşur. Ödüllü videolar isteğe bağlıdır. Silme ve yeniden giriş için yalnızca ayrı bir deneme hesabı kullanın. Gerçek ödeme yapmayın.",
+    "en-US": "Check prices, purchase buttons and Restore Purchases for Remove Ads as a guest and after sign-in. Relaunch after signing in with Apple or Google and check progress and balance. Eligible breaks occur every third new campaign win, at least 60 seconds apart. Rewarded videos remain optional. Only delete and recreate a disposable test account. Do not make real payments."
 }
 
 

@@ -203,6 +203,15 @@ test('verify original Google bytes, reject altered query and duplicate fields',a
   function signed(s){return s+'&signature='+sign('sha256',Buffer.from(s),privateKey).toString('base64url')+'&key_id=12'}
   const msg=signed(raw)
   assert.equal((await signedReward(msg,load)).item,'Hint')
+  assert.equal((await signedReward(msg,load)).at,1735689600)
+  const micros=raw.replace('1735689600000','1735689600000123')
+  assert.equal((await signedReward(signed(micros),load)).at,1735689600)
+  await assert.rejects(signedReward(signed(raw.replace('1735689600000','17356896000001')),load))
+  let stage=''
+  await assert.rejects(signedReward(msg,async()=>{throw Error('offline')},s=>stage=s))
+  assert.equal(stage,'ssv_keys')
+  await assert.rejects(signedReward(msg.replace('123','124'),load,s=>stage=s))
+  assert.equal(stage,'ssv_signature')
   await assert.rejects(signedReward(msg.replace('%48','H'),load))
   await assert.rejects(signedReward(signed(raw+'&reward_amount=1'),load))
   assert.throws(()=>strictJSON('{"x":1,"x":2}'))
@@ -222,7 +231,7 @@ test('health, closed endpoints and scoped Apple facts',async()=>{
 })
 
 test('three different daily orders, UTC, undo path, one reservation per series',async()=>{
-  const db=await setup(), day='2025-01-01', env={DB:db,SCOPE:'Production',REVIEWED_MARKETS:reviewed}
+  const db=await setup(), day='2025-01-01', env={DB:db,SCOPE:'Production',LIVE_ADS:'approved',REVIEWED_MARKETS:reviewed}
   const orders=ordersFor(day).map(level=>level.solution)
   const submit=(orders,t0=t)=>command(env,id,'daily',{day,orders},t0,ios)
   await assert.rejects(submit(orders,t-1))
@@ -386,10 +395,11 @@ const ios={country:'TR',platform:'ios',os:'26.2'}
 const reviewed=JSON.stringify({TR:{ios:{approved:true,age_signal:'not_required',min_version:16}}})
 
 test('ad policy is restricted to reviewed regions, platform and both admin grants',()=>{
-  const scope={SCOPE:'Production'}
+  const scope={SCOPE:'Production',LIVE_ADS:'approved'}
   const row={approved:true,age_signal:'not_required',min_version:16}
   assert.equal(distribution(scope,id,ios).enabled,false)
   scope.REVIEWED_MARKETS=JSON.stringify({TR:{ios:row,android:{...row,age_signal:'adult'}}})
+  assert.equal(distribution({...scope,LIVE_ADS:undefined},id,ios).enabled,false)
   assert.deepEqual(distribution(scope,id,ios),{enabled:true,country:'TR',rules:{ios:row}})
   for(const bad of [undefined,'XX','tr','TR-1'])assert.equal(distribution(scope,id,{...ios,country:bad}).enabled,false)
   for(const bad of [{ads:false},{eligible:false}])assert.equal(distribution(scope,{...id,...bad},ios).enabled,false)
@@ -400,7 +410,7 @@ test('ad policy is restricted to reviewed regions, platform and both admin grant
 test('ordinary account, separate edge rules, signed ad settlement and loss of permissions',async()=>{
   const DB=storage()
   DB.conn.exec("UPDATE realm SET name='Production'")
-  const env={SCOPE:'Production',DB,REVIEWED_MARKETS:JSON.stringify({TR:{ios:{approved:true,age_signal:'not_required',min_version:16}}})}
+  const env={SCOPE:'Production',LIVE_ADS:'approved',DB,REVIEWED_MARKETS:JSON.stringify({TR:{ios:{approved:true,age_signal:'not_required',min_version:16}}})}
   const identity={provider:'google',owner:'new-player',authTime:t,eligible:false,ads:false,standard:true}
   const session=await command(env,identity,'session',{},t,ios)
   assert.equal(session.advertising.enabled,true)
@@ -429,7 +439,7 @@ test('edge lookup ignores locale, spoofed geolocation and client flags, applies 
   DB.conn.exec("UPDATE realm SET name='Production'")
   const row={approved:true,age_signal:'not_required',min_version:'16.2',max_version:'26.2.1'}
   const market={ios:row,regions:{CA:{ios:row,android:{...row,min_version:13}}}}
-  const env={DB,SCOPE:'Production',REVIEWED_MARKETS:JSON.stringify({US:market})}
+  const env={DB,SCOPE:'Production',LIVE_ADS:'approved',REVIEWED_MARKETS:JSON.stringify({US:market})}
   async function get(country,regionCode,platform='ios',os='26.2'){
     const request=new Request('https://localhost/v1/ad-policy',{headers:{
       'Accept-Language':'en-US','CF-IPCountry':'US','X-State':'CA','X-PF-Platform':platform,'X-PF-Version':os}})
@@ -563,4 +573,71 @@ test('stalled pre-revocation deletion expires without erasing the player',async(
   await cleanup(DB,t+601)
   assert.equal(DB.conn.prepare('SELECT count(*) n FROM deletion_jobs').get().n,0)
   assert.equal(DB.conn.prepare('SELECT deleting FROM players WHERE owner=?').get(uid).deleting,0)
+})
+
+test('Build 7 explicit new login after erasure, persistent provider sessions and replay boundaries',async()=>{
+  for (const provider of ['apple','google']){
+    const DB=storage(),env={SCOPE:'Sandbox',DB}, before={...id,provider}
+    const old=await command(env,before,'session',{mode:'login'},t)
+    await settle(DB,uid,coins,t)
+    const erased=t+90000
+    assert.equal((await command(env,before,'session',{mode:'restore'},erased)).wallet.coins,500)
+    await assert.rejects(command(env,before,'delete',{receipt:'b'.repeat(64)},erased))
+    const fresh={...before,authTime:erased}
+    assert.deepEqual(await command(env,fresh,'delete',{receipt:'b'.repeat(64)},erased),{deleted:true,sandbox:true})
+    await assert.rejects(command(env,{...fresh,iat:erased+3},'session',{mode:'login'},erased+5))
+    const next={...before,authTime:erased+5}
+    assert.deepEqual(await command(env,next,'session',{mode:'restore'},erased+5),{absent:true})
+    const player=await command(env,next,'session',{mode:'login'},erased+5)
+    assert.notEqual(player.account,old.account)
+    assert.equal(player.recreated,true)
+    assert.equal(player.wallet.coins,0)
+    assert.equal(player.progress.rev,0)
+    await assert.rejects(settle(DB,uid,coins,erased+12))
+    await cleanup(DB,erased+86401)
+    for(const path of ['session','sync','delete'])
+      await assert.rejects(command(env,{...fresh,iat:erased+86402},path,{},erased+86402))
+    assert.equal((await command(env,next,'session',{mode:'restore'},erased+86402)).account,player.account)
+    assert.equal((await command(env,{...next,authTime:erased+86403},'delete',{receipt:'c'.repeat(64)},erased+86403)).deleted,true)
+  }
+})
+test('Build 7 remove ads verifies its own type, account, refund and idempotence without minting currency',async()=>{
+  const product=bundle+'.remove_ads', transaction=digest('333')
+  const row={productId:product,appAccountToken:'holder',type:'Non-Consumable',bundleId:bundle,environment:'Production',
+    inAppOwnershipType:'PURCHASED',quantity:1,transactionId:'333'}
+  verifyFact(row,'Production','holder')
+  for(const bad of [{type:'Consumable'},{productId:coins.product},{environment:'Sandbox'},{appAccountToken:'other'},{quantity:2}])
+    assert.throws(()=>verifyFact({...row,...bad},'Production','holder'))
+  const DB=await setup()
+  await command({DB},{...id,owner:'two'},'session',{},t)
+  for(const revoked of [false,false,true,false]){
+    const fact=await settle(DB,uid,{product,transaction,revoked},t)
+    assert.equal(fact.verified,true)
+    await assert.rejects(settle(DB,'two',{product,transaction,revoked},t))
+  }
+  assert.equal(DB.conn.prepare('SELECT revoked FROM entitlements').get().revoked,1)
+  assert.equal((await balances(DB,uid)).wallet.coins,0)
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM ledger').get().n,0)
+})
+
+test('city after a local step, mixed funds, replay and insufficient balance',async()=>{
+  const db=await setup()
+  await settle(db,uid,coins,t)
+  const act={city_step:1,contribution:200}
+  for(let i=0;i<2;i++){
+    const bill=await spend(db,uid,key(40),act,t)
+    assert.equal(bill.wallet.coins,300)
+    assert.equal(bill.applied,200)
+    assert.deepEqual(bill.city_funds,{'1':200})
+    assert.equal(bill.built,0)
+  }
+  for(const input of [act,{city_step:1,contribution:1},{city_step:2,contribution:301},{city_step:0,contribution:0},
+      {city_step:0,contribution:301},{city_step:36,contribution:1},{city_step:2,contribution:-1}]){
+    await assert.rejects(spend(db,uid,key(41),input,t))
+  }
+  await settle(db,uid,diamonds,t)
+  const hint={helper:'hint',fund:'diamonds',binding:digest('first'),contribution:1}
+  for(let i=0;i<2;i++)assert.equal((await spend(db,uid,key(42),hint,t)).wallet.diamonds,9)
+  await assert.rejects(spend(db,uid,key(43),{...hint,helper:'undo'},t))
+  assert.equal((await balances(db,uid)).wallet.coins,300)
 })

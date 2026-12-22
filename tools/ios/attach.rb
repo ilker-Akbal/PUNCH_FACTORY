@@ -7,7 +7,7 @@ native = File.join(root, 'native/ios')
 config = JSON.parse(File.read(File.join(native, 'application.json')))
 base, headers = ARGV
 store_options = ARGV.drop(2)
-abort 'Invalid iOS channel' unless [[], ['--smoke'], ['--sandbox-iap']].include?(store_options)
+abort 'Invalid iOS channel' unless [[], ['--smoke'], ['--store-distribution']].include?(store_options)
 project = Xcodeproj::Project.open(File.join(base, 'PunchFactory.xcodeproj'))
 target = project.targets.find { |t| t.name == 'PunchFactory' } or abort 'Missing app target'
 abort 'Unexpected product type' unless target.product_type == 'com.apple.product-type.application'
@@ -54,8 +54,8 @@ target.build_configurations.each do |c|
   settings = c.build_settings
   settings.delete('VALID_ARCHS')
   settings['SWIFT_VERSION'] = '5.0'
-  if store_options == ['--sandbox-iap']
-    settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]'] = '$(inherited) PF_IOS_SANDBOX'
+  if store_options == ['--store-distribution']
+    settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]'] = '$(inherited) PF_IOS_PRODUCTION'
     if c.name == 'Release'
       # Bind the profile to this app, never to SwiftPM resource bundles.
       settings.delete_if { |key, _| key.match?(/\A(?:PROVISIONING_PROFILE(?:_SPECIFIER)?|CODE_SIGN_IDENTITY|CODE_SIGN_STYLE)(?:\[|\z)/) }
@@ -82,7 +82,12 @@ plist_path = File.join(source, 'PunchFactory-Info.plist')
 plist = Xcodeproj::Plist.read_from_path(plist_path)
 plist['CFBundleVersion'] = '$(CURRENT_PROJECT_VERSION)'
 plist['CFBundleShortVersionString'] = '$(MARKETING_VERSION)'
-plist['GADApplicationIdentifier'] = config.fetch('test_gad_app_id')
+app_id = config.fetch('test_gad_app_id')
+if store_options == ['--store-distribution']
+  app_id = JSON.parse(File.read(File.join(root, 'server/worker/placements.json'))).fetch('ios').fetch('app_id')
+  abort 'Unexpected GAD app' if app_id == config.fetch('test_gad_app_id')
+end
+plist['GADApplicationIdentifier'] = app_id
 plist['GADDelayAppMeasurementInit'] = true
 plist['FirebaseAppDelegateProxyEnabled'] = false
 plist['FirebaseAutomaticScreenReportingEnabled'] = false
@@ -108,4 +113,28 @@ plist['CFBundleDisplayName'] = 'PUNCH FACTORY'
   plist.delete(name) if plist[name].to_s.empty?
 end
 Xcodeproj::Plist.write_to_path(plist, plist_path)
+# Merge only our app target. Godot owns the existing required reasons and
+# embedded frameworks keep their original privacy declarations.
+manifests = Dir.glob(File.join(base, '**', 'PrivacyInfo.xcprivacy')).reject do |path|
+  path.match?(/\.(?:bundle|framework|xcframework|app)\//)
+end
+abort 'Cannot identify Godot app privacy manifest' unless manifests.length == 1
+manifest = Xcodeproj::Plist.read_from_path(manifests.first)
+app_privacy = Xcodeproj::Plist.read_from_path(File.join(native,'PrivacyInfo.xcprivacy'))
+abort 'Unexpected app tracking declaration' if manifest['NSPrivacyTracking'] == true
+%w[NSPrivacyCollectedDataTypes NSPrivacyAccessedAPITypes].each do |group|
+  name = group.delete_suffix('s')
+  rows = manifest[group] ||= []
+  app_privacy.fetch(group).each do |row|
+    existing = rows.find { |stored| stored.fetch(name) == row.fetch(name) }
+    if existing.nil?
+      rows << row
+    elsif name == 'NSPrivacyAccessedAPIType'
+      existing['NSPrivacyAccessedAPITypeReasons'] |= row.fetch('NSPrivacyAccessedAPITypeReasons')
+    elsif existing != row
+      abort 'Conflicting app privacy declarations'
+    end
+  end
+end
+Xcodeproj::Plist.write_to_path(manifest, manifests.first)
 project.save

@@ -12,6 +12,15 @@ CREATE TABLE IF NOT EXISTS players(
   revision INTEGER NOT NULL DEFAULT 0, progress TEXT, previous TEXT, cooldown INTEGER NOT NULL DEFAULT 0,
   created INTEGER NOT NULL
 );
+-- A recreated account must reject sessions from its predecessor even after
+-- the short-lived deletion fence expires. Cascades with this account.
+CREATE TABLE IF NOT EXISTS session_epochs(
+  owner TEXT PRIMARY KEY REFERENCES players(owner) ON DELETE CASCADE, since INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS entitlements(
+  reference TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES players(owner) ON DELETE CASCADE,
+  product TEXT NOT NULL, revoked INTEGER NOT NULL CHECK(revoked IN (0,1)), checked INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS access_overrides(
   owner TEXT PRIMARY KEY REFERENCES players(owner) ON DELETE CASCADE
 );
@@ -22,9 +31,16 @@ CREATE TABLE IF NOT EXISTS ledger(
 );
 CREATE INDEX IF NOT EXISTS balances ON ledger(owner,currency,delta);
 CREATE UNIQUE INDEX IF NOT EXISTS unique_upgrade ON ledger(owner,subject) WHERE kind='city';
+-- A server contribution can cover only part of a step after local earnings.
+-- One debit per step, even when a pre-upgrade client retries the full price.
+CREATE UNIQUE INDEX IF NOT EXISTS one_city_payment ON ledger(owner,subject) WHERE kind IN ('city','city_part');
 CREATE INDEX IF NOT EXISTS by_kind ON ledger(owner,kind);
 CREATE TABLE IF NOT EXISTS fences(reference TEXT PRIMARY KEY, expires INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS expiry ON fences(expires);
+CREATE TRIGGER IF NOT EXISTS new_epoch AFTER INSERT ON players BEGIN
+  INSERT INTO session_epochs(owner,since) VALUES(NEW.owner, max(NEW.created-300,coalesce(
+    (SELECT expires-86400+1 FROM fences WHERE reference='uid:'||NEW.owner),0)));
+END;
 CREATE TABLE IF NOT EXISTS tickets(
   ticket TEXT PRIMARY KEY, owner TEXT NOT NULL REFERENCES players(owner) ON DELETE CASCADE,
   slot TEXT NOT NULL, platform TEXT NOT NULL, bucket INTEGER NOT NULL, created INTEGER NOT NULL,

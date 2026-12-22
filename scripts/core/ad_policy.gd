@@ -5,7 +5,8 @@ extends RefCounted
 ## Commit advance().state with campaign completion, then consume the transient
 ## trigger on that result screen only. Never queue or reload the trigger.
 
-const STEP := 4
+const STEP := 3
+const INTERSTITIAL_GAP := 60
 const GAP := 120
 const DAILY := 6
 const LIMITS := {"coins":1, "diamond":1, "hint":1, "undo":2, "daily_bonus":1}
@@ -43,7 +44,7 @@ static func initial(completed_ids: Array) -> Dictionary:
 	for n in completed_ids:
 		if n is int and n >= 1 and n <= 300:
 			seen[str(n)] = true
-	return {"seen":seen, "count":0}
+	return {"seen":seen, "count":0, "cadence":3, "until":0}
 
 static func advance(state: Dictionary, mode: String, level: int, first_clear: bool) -> Dictionary:
 	var result := {"state":state, "trigger":false}
@@ -94,7 +95,8 @@ static func offer(c: Dictionary, slot: String, quota: Dictionary) -> Dictionary:
 	return {"left":left, "show":_ready(c), "wait_s":maxi(0, after - now)}
 
 static func valid(state,completed:Array)->bool:
-	if not state is Dictionary or state.size()!=2 or not state.get("count") is int or state.count<0 or state.count>completed.size():return false
+	if not state is Dictionary or not state.get("count") is int or state.count<0 or state.count>completed.size():return false
+	if state.size()!=2 and (state.size()!=4 or state.get("cadence")!=STEP or not state.get("until") is int or state.until<0):return false
 	return state.get("seen")==initial(completed).seen
 
 static func territory(config:Dictionary,os:String,version:int,region:String)->bool:

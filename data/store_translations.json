@@ -2,7 +2,6 @@
  "shop":{"tr":"Mağaza","en":"Shop"},
  "shop_environment_check":{"tr":"Mağaza ortamı doğrulanıyor…","en":"Verifying the store environment…"},
  "shop_environment_failed":{"tr":"Mağaza doğrulanamadı. Yenile veya oyuna dön.","en":"Store verification failed. Refresh or return to the game."},
- "pack_sandbox":{"tr":"Test bakiyesi yalnızca bu deneme kaydında kalır.","en":"Test balances stay in this test save only."},
  "daily_result":{"tr":"Günlük sonuç ve isteğe bağlı bonus","en":"Daily result and optional bonus"},
  "supporter":{"tr":"Destekçi Paketi","en":"Supporter Pack"},
  "supporter_sub":{"tr":"Fabrikanıza üç yeni görünüm","en":"Three new looks for your factory"},

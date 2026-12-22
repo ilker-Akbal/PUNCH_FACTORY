@@ -75,15 +75,23 @@ def stage(destination, number, smoke, sandbox_iap=False, api='', require_store=F
     if distribution:
         from service_config import distribution_settings
         mobile = distribution_settings(mobile, CONFIG['bundle_id'])
-        verified_service(mobile['api'], 'Production')
-        verified_service(mobile['review_api'], 'Sandbox')
+        for endpoint, scope in [(mobile['api'], 'Production'), (mobile['review_api'], 'Sandbox')]:
+            state = verified_service(endpoint, scope)
+            if state.get('commerce') != 7 or state.get('liveAds') is not False:
+                raise ValueError('Release service contract not ready')
+        # Keep the sandbox validator digest but no sample placements in a distribution PCK.
+        trial = destination/'scripts/core/trial_ads.gd'
+        if trial.exists():
+            src = trial.read_text('utf-8')
+            trial.write_text(src[:src.index('const IOS=')] + 'const IOS={}\n\nstatic func test_only(_slots):return false\n\n' +
+                             src[src.index('static func verified_units'):], encoding='utf-8')
         features = 'ios_production_iap,store_distribution'
     if api and (smoke or sandbox_iap):
         health = verified_sandbox_api(api, require_store=require_store)
         mobile.update(api=api, accounts=True, apple_oauth=True, account_store_ready=health.get('store') is True)
         if sandbox_iap:
             features += ',verified_sandbox_cloud'
-    config_path.write_text(json.dumps(mobile, indent=2) + '\n', encoding='utf-8')
+    config_path.write_text(json.dumps(mobile, indent=2, sort_keys=distribution) + '\n', encoding='utf-8', newline='\n')
     shutil.copy2(ROOT / 'store/assets/apple-icon-1024.png', destination / 'assets/apple-icon.png')
     shutil.copy2(ROOT / 'native/ios/LICENSE', destination / 'assets/STOREKIT_LICENSE.txt')
     (destination / 'export_presets.cfg').write_text(f'''[preset.0]
@@ -121,5 +129,5 @@ if __name__ == '__main__':
     parser.add_argument('--sandbox-iap', action='store_true')
     parser.add_argument('--store-distribution', action='store_true')
     args = parser.parse_args()
-    stage(args.destination, args.build, args.smoke, args.sandbox_iap, os.getenv('PF_SANDBOX_API',''),
-          require_store=os.getenv('PF_SIGNED_DELIVERY') == 'true', distribution=args.store_distribution)
+    stage(args.destination, args.build, args.smoke, args.sandbox_iap, '' if args.store_distribution else os.getenv('PF_SANDBOX_API',''),
+          require_store=not args.store_distribution and os.getenv('PF_SIGNED_DELIVERY') == 'true', distribution=args.store_distribution)

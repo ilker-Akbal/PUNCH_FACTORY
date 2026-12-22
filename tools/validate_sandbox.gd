@@ -32,10 +32,13 @@ class TestCloud extends "res://scripts/services/cloud_client.gd":
 		calls.append([path,data.get("code","")!=""])
 		return true
 	func check_policy(_callback:Callable):return false
+	func test_units(_callback:Callable):return false
 
 class Provider extends RefCounted:
 	var app
 	var refreshes=0
+	var restores=0
+	func restore():restores+=1
 	var orders=[]
 	var approvals=[]
 	var finishes=[]
@@ -62,7 +65,7 @@ class Provider extends RefCounted:
 		var key=FactoryPacks.identity("ios",id)
 		for file in [app.store.path,app.store.path+".bak"]:
 			var p=app.store._read_usable_document(file)
-			if p!=app.profile or not p.get("commerce",{}).get("purchases",{}).has(key):early=true
+			if p!=app.profile or (not p.get("commerce",{}).get("purchases",{}).has(key) and p.get("commerce",{}).get("ad_delivery",{}).get("ref")!=key):early=true
 		finishes.append(id)
 
 var checks=0
@@ -299,7 +302,9 @@ func storefront():
 			check(fake.approvals.size()==n+1 and fake.approvals.back()==[sku,"adult",true],"one adult guest authorization")
 			check(mobile.purchase_busy and mobile.overlay,"in flight")
 			event("purchase","cancelled" if tab=="coins" else "interrupted",{"product":sku})
-			check(not mobile.purchase_busy and not mobile.overlay and app.profile==seed,"cancel without credit")
+			var protected=seed.duplicate(true)
+			protected.ad_progress.until=app.profile.ad_progress.until
+			check(not mobile.purchase_busy and not mobile.overlay and app.profile==protected and protected.ad_progress.until>0,"cancel without credit")
 	check(fake.orders.size()==6 and fake.forbidden==0,"six requests and no ads")
 	privacy.withdraw()
 	open_shop()
@@ -486,7 +491,9 @@ func normal_delete(provider):
 	check(hit_caption(auth_button),"retry provider")
 	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
 	check(cloud.calls==[["session",false]] and mobile.overlay,"exchange token before continuing")
+	cloud.http_status=403
 	privacy.reply("session",false,{})
+	cloud.http_status=200
 	check(not mobile.overlay and privacy.local_guest() and original==app.profile,"server rejection cannot expose account")
 	check(hit_caption(auth_button),"fresh login")
 	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
@@ -497,7 +504,7 @@ func normal_delete(provider):
 	check(hit_caption(entry) and app.current_screen=="delete","open erasure without email")
 	var words=""
 	for label in app.page.find_children("*","Label",true,false):words+=label.text.to_lower()
-	check(("deneme hesab" in words or "test account" in words)==isolated,"only the disposable account in Sandbox")
+	check(("bu sürümdeki" in words or "for this edition" in words)==isolated and not "test account" in words and not "deneme hesab" in words,"only the disposable account in Sandbox")
 	deletion_layout()
 	privacy.confirm_delete(proof.code,owner,privacy.epoch,privacy.generation)
 	check(cloud.calls.is_empty() and privacy.busy=="","no confirmation from introduction screen")
@@ -610,7 +617,7 @@ func shop_copy(trial):
 			shop.select(currency)
 			var labels=[]
 			for node in shop.find_children("*","Label",true,false):labels.append(node.text)
-			check((app.t("pack_sandbox") in labels)==trial,"correct balance explanation "+lang)
+			check(not ("test balance" in " ".join(labels).to_lower() or "test bakiyesi" in " ".join(labels).to_lower()),"retail balance explanation "+lang)
 			if not trial:
 				var copy=" ".join(labels).to_lower()
 				for word in ["demo","test ","pilot","yakında","ileride eklenecek","yapılandırılmadı","not configured","coming soon"]:
@@ -755,6 +762,7 @@ func trial_ads():
 	app.size=Vector2(720,1500)
 	privacy.begin()
 	privacy.policy=true
+	mobile.apply_ownership(false,true)
 	privacy.trial_time=1735690800
 	privacy.trial_ticks=Time.get_ticks_msec()
 	catalog(prices)
@@ -841,6 +849,7 @@ func trial_ads():
 	privacy.foreground()
 	check(app.profile==before,"late reward after background cancellation ignored")
 	privacy.next_ms=0
+	privacy.automatic_ms=0
 	app._new_page("result")
 	app.completion_event.interstitial=true
 	event("interstitial","ready")
@@ -868,6 +877,158 @@ func trial_ads():
 	check(app.profile==saved and files(source)==hashes,"trial rewards survive restart, independent guest intact")
 	await close_app()
 
+func fixture_cloud():
+	var cloud=TestCloud.new()
+	privacy.add_child(cloud)
+	privacy.remote=cloud
+	mobile.review_selected=true
+	mobile.config.merge({"environment":"distribution","api":mobile.REVIEW_API,"accounts":true,"apple_oauth":true,"account_store_ready":true},true)
+	cloud.configure(mobile.REVIEW_API,privacy.reply)
+	environment()
+	catalog(prices)
+	return cloud
+
+func logged_shop(provider):
+	var slot="linked-"+provider+".json"
+	var owner="12345678-1234-1234-1234-123456789012"
+	var state={"account":owner,"provider":provider,"apple_linked":provider=="apple","wallet":{"coins":500,"diamonds":10},"progress":{"rev":0,"state":{}}}
+	launch(slot)
+	var cloud=fixture_cloud()
+	open_shop()
+	availability(6,"guest")
+	privacy.withdrawn=true
+	privacy.consent=false
+	privacy.sdk_ready=false
+	availability(6,"declined ads")
+	privacy.account()
+	privacy.auth(provider,"login")
+	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
+	privacy.reply("session",true,state)
+	check(privacy.connected_cache() and not privacy.awaiting_choice,provider+" auto-attached before choosing a save")
+	environment()
+	catalog(prices)
+	open_shop()
+	availability(6,provider+" login")
+	check(privacy.wallet.coins==500 and privacy.wallet.diamonds==10,"wallet ready")
+	check(FactoryBalance.visible_amount(app,false)==app.profile.economy.wallet+500,"visible wallet")
+	var account_path=app.store.path
+	var completed=app.profile.completed.duplicate()
+	check(not "fixture" in FileAccess.get_file_as_string(account_path),"credentials not in profile")
+	state.progress={"rev":1,"state":privacy.snapshot(app.profile)}
+	await close_app()
+	launch(slot)
+	cloud=fixture_cloud()
+	privacy.restore_account()
+	check(not mobile.can_buy(prices.keys()[0]) and mobile.overlay,"no orders while resolving identity")
+	event("resume_auth","offline",{"epoch":privacy.epoch,"account":owner})
+	check(privacy.offline_account and app.store.path==account_path and app.profile.completed==completed,"offline relaunch with matching cache")
+	privacy.restore_account()
+	event("resume_auth","ok",{"epoch":privacy.epoch,"token":"renewed","account":owner})
+	privacy.reply("session",true,state)
+	check(privacy.connected_cache() and privacy.user==owner and app.store.path==account_path and not privacy.offline_account,"restored account")
+	environment()
+	catalog(prices)
+	open_shop()
+	availability(6,provider+" restored")
+	privacy.restore_account()
+	event("resume_auth","ok",{"epoch":privacy.epoch,"token":"renewed","account":owner})
+	cloud.http_status=503
+	privacy.reply("session",false,{})
+	check(privacy.user==owner and privacy.offline_account and app.store.path==account_path,"503 keeps cache")
+	privacy.restore_account()
+	event("resume_auth","ok",{"epoch":privacy.epoch,"token":"renewed","account":owner})
+	cloud.http_status=200
+	privacy.reply("session",true,state)
+	privacy.sign_out()
+	check(privacy.local_guest() and app.store.path!=account_path,"explicit logout")
+	environment()
+	catalog(prices)
+	open_shop()
+	availability(6,"logout")
+	privacy.restore_account()
+	event("resume_auth","none",{"epoch":privacy.epoch})
+	check(privacy.local_guest() and not mobile.overlay,"manual logout retained")
+	privacy.auth(provider,"login")
+	event("auth","ok",{"epoch":privacy.epoch,"token":"renewed"})
+	cloud.http_status=403
+	privacy.reply("session",false,{})
+	check(privacy.local_guest(),"rejected login never adopts old wallet")
+	environment()
+	catalog(prices)
+	open_shop()
+	availability(6,"guest after 403")
+	await close_app()
+
+func no_ads():
+	launch("rights.json")
+	environment()
+	var full=prices.duplicate()
+	full[mobile.REMOVE]="fixture price"
+	var partial=full.duplicate()
+	partial.erase(prices.keys()[1])
+	catalog(partial)
+	open_shop()
+	availability(5,"one missing")
+	catalog(full)
+	availability(6,"all consumables before entitlement query")
+	shop.select("remove")
+	check(not mobile.automatic_allowed() and shop.get_node("RemoveAds").disabled,"ownership pending")
+	var status={"product":mobile.REMOVE,"environment":"sandbox","owned":false}
+	event("ownership","verified",status)
+	check(mobile.automatic_allowed(),"verified empty entitlements")
+	for lang in ["tr","en"]:
+		app.locale.language=lang
+		for scale in [1.0,1.25]:
+			FactoryPalette.text_scale=scale
+			FactoryPalette.high_contrast=scale>1
+			for tab in ["coins","diamonds","remove"]:
+				shop.select(tab)
+				var boxes=[]
+				FactoryLayout.collect(app.page,boxes)
+				for box in boxes:check(box.get("text_fits",true) and box.get("caption_fits",true),"store fit "+lang+" "+tab)
+	FactoryPalette.configure(app.profile.settings)
+	shop.select("remove")
+	var count=fake.orders.size()
+	var buy=shop.get_node("RemoveAds")
+	check(not buy.disabled,"one time product enabled")
+	tap(buy)
+	mobile.purchase(mobile.REMOVE)
+	check(fake.orders.size()==count+1 and fake.orders.back()==mobile.REMOVE,"one sheet")
+	var r=receipt(mobile.REMOVE,777701)
+	r.kind="permanent"
+	var wallet=app.profile.economy.wallet
+	privacy.ad_ready=true
+	deliver(r,mobile.REMOVE)
+	shop.select("remove")
+	check(mobile.removed and not mobile.automatic_allowed() and not privacy.ad_ready and shop.get_node("RemoveAds").disabled,"activation cancels automatic ads")
+	check(not fake.early and fake.finishes.has(r.id),"ack after two durable copies")
+	mobile.purchase(mobile.REMOVE)
+	check(fake.orders.size()==count+1,"no repeated charge")
+	availability(6,"right does not block consumables")
+	check(app.profile.economy.wallet==wallet,"no currency for permanent product")
+	await close_app()
+	launch("rights.json")
+	environment()
+	catalog(full)
+	status.owned=true
+	event("ownership","unknown",status)
+	check(mobile.removed and not mobile.automatic_allowed() and not mobile.can_buy(mobile.REMOVE),"protected on offline launch")
+	open_shop()
+	check(hit_caption(["Alımları geri yükle","Restore purchases"]),"restore tap")
+	event("ownership","verified",status)
+	event("restore","complete",{"pending":[]})
+	check(mobile.removed and fake.restores>0 and app.profile.economy.wallet==wallet,"restore without currency replay")
+	status.owned=false
+	event("ownership","verified",status)
+	shop.select("remove")
+	check(not mobile.removed and not shop.get_node("RemoveAds").disabled,"verified revocation")
+	event("store_environment","verified",{"environment":"sandbox","bundle":BUNDLE,"payments":false})
+	availability(0,"platform restriction")
+	check(privacy.automatic_wait("interstitial")==60 and privacy.automatic_wait("undo")==120 and privacy.automatic_wait("purchase")==120,"separate deadlines")
+	privacy.protect_transition("purchase")
+	check(app.profile.ad_progress.until>=int(Time.get_unix_time_from_system())+119,"durable protection after payment")
+	await close_app()
+
 func run():
 	# This standalone headless process must see the same OS.has_feature values
 	# as the internal device PCK. Never save settings or ship the test script.
@@ -885,5 +1046,7 @@ func run():
 	await distribution_routing()
 	await trial_ads()
 	await recover_after_restart()
+	for provider in ["apple","google"]:await logged_shop(provider)
+	await no_ads()
 	print("SANDBOX ",checks," checks, ",failures," failures")
 	quit(0 if failures==0 else 1)

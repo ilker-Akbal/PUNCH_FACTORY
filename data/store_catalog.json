@@ -21,6 +21,7 @@
       "id": "retro_dispatch"
     }
   ],
+  "remove_ads": {"id": "com.ilkerakbal.punchfactory.remove_ads", "type": "non_consumable"},
   "consumables": [
     {
       "id": "com.ilkerakbal.punchfactory.coins_500",

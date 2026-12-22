@@ -126,7 +126,7 @@ def archive_export(tmp, number, profile_id, certificate):
     options = tmp/'ExportOptions.plist'
     options.write_bytes(plistlib.dumps(dict(method='app-store-connect',destination='export',teamID=TEAM,
         provisioningProfiles={BUNDLE:profile_id},signingCertificate=certificate.fingerprint(hashes.SHA1()).hex().upper(),
-        signingStyle='manual',
+        signingStyle='manual',testFlightInternalTestingOnly=False,
         manageAppVersionAndBuildNumber=False,uploadSymbols=True)))
     run('xcodebuild','-exportArchive','-archivePath',archive,'-exportOptionsPlist',options,
         '-exportPath',tmp/'ipa',label='IPA export')
@@ -150,6 +150,7 @@ def reviewed_number(state, source, raw):
             or state.get('app_id') != CONFIG['app_id'] or state.get('version') != CONFIG['version']
             or state.get('pending_transfers') != 0 or state.get('target') != number
             or state.get('target_builds') != 0 or state.get('target_uploads') != 0
+            or state.get('remove_ads_verified') is not True or state.get('consumables_verified') != 6
             or state.get('previous_build') != PREVIOUS or state.get('previous_processing') != 'VALID'
             or state.get('previous_internal') != 'IN_BETA_TESTING'
             or state.get('previous_in_group') is not True or state.get('previous_group_has_testers') is not True):

@@ -31,6 +31,10 @@ func send(path:String,data:Dictionary):
 	if not available or token=="" or path not in ["session","delete","sync","reserve","cancel","quota","purchase","spend","merge","progress","daily"]:return false
 	return _request(path,data)
 
+func test_units(callback:Callable):
+	if not available:return false
+	return _request("test-ads",{},callback)
+
 func check_policy(callback:Callable):
 	if not available:return false
 	return _request("ad-policy",{},callback)
@@ -63,7 +67,7 @@ func _request(path:String,data:Dictionary,callback=done):
 	r.request_completed.connect(completed,CONNECT_ONE_SHOT)
 	# Never include age, local identifiers or a bearer in a guest policy lookup.
 	var headers=PackedStringArray(["X-PF-Platform: "+OS.get_name().to_lower(),"X-PF-Version: "+OS.get_version().replace("\n","").replace("\r","")])
-	var guest=path=="ad-policy" and token.is_empty()
+	var guest=path=="test-ads" or (path=="ad-policy" and token.is_empty())
 	if not guest:headers.append("Content-Type: application/json")
 	if not guest and path!="delete-status":headers.append("Authorization: Bearer "+token)
 	var result=r.request(url+path,headers) if guest else r.request(url+path,headers,HTTPClient.METHOD_POST,JSON.stringify(data))

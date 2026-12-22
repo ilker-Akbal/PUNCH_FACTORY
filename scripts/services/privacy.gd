@@ -1,6 +1,18 @@
 extends Node
 ## Production rewards always require SSV. The local journal is TestFlight-only.
 const TrialAds=preload("res://scripts/core/trial_ads.gd")
+var restore_started=false
+var restoring_identity=false
+var reconnect_at=0
+var refresh_at=0
+var offline_account=false
+var sync_after=0
+var syncing=false
+var awaiting_choice=false
+var last_snapshot=""
+var sent_snapshot=""
+var automatic_ms=0
+var ad_revision=0
 var sdk_ready=false
 var banner_state=""
 var ump_state="pending"
@@ -122,6 +134,8 @@ func begin():
 	var c=service.config
 	if c.environment=="distribution":
 		refresh_guest_policy()
+		if not service.distribution_pending and service.config.accounts and remote.available:
+			call_deferred("services_verified")
 		return
 	var env=c.ad_slots
 	enable_test=OS.has_feature("internal_ads") and c.environment=="official_test_ads" and not c.live_traffic
@@ -129,8 +143,7 @@ func begin():
 	var slot=env[platform]
 	if enable_test:
 		if platform=="ios" and not TrialAds.official(c):return
-		for unit in slot.values():
-			if not str(unit).begins_with("ca-app-pub-3940256099942544"):return
+		if not TrialAds.test_only(slot):return
 	policy=enable_test
 	if app.profile.audience.version==1 and policy and (enable_test or c.live_traffic):
 		native_call("consent",slot)
@@ -144,7 +157,7 @@ func refresh_guest_policy():
 # A new page or return from the background needs a fresh edge decision.
 # Never wait for the network in the continue button or interrupt gameplay.
 func refresh_policy():
-	if service.config.get("environment")!="distribution" or not active or not started or not adult() or withdrawn or delete_only or app.profile.audience.version!=1:return
+	if service.review_selected or service.config.get("environment")!="distribution" or not active or not started or offline_account or not adult() or withdrawn or delete_only or app.profile.audience.version!=1:return
 	if not local_guest() and (user.is_empty() or remote.token.is_empty()):return
 	policy_revision+=1
 	checked_page=-1
@@ -163,7 +176,7 @@ func page_ready()->bool:
 # Never accept an adult decision, market or grant from the local save.
 func distribution_policy(result:Dictionary):
 	var c=service.config
-	if c.get("environment")!="distribution":return
+	if c.get("environment")!="distribution" or service.review_selected:return
 	var platform=OS.get_name().to_lower()
 	var access=result.get("advertising",{})
 	var country=access.get("country","") if access is Dictionary else ""
@@ -197,12 +210,151 @@ func sandbox_owner(id)->bool:
 	if local_guest():return id=="" and app.store.sandbox_source!=null and (not remote.available or service.sandbox_cloud())
 	return service.sandbox_cloud() and service.config.get("account_store_ready")==true and id==user and connected_cache() and guest_store.sandbox_source!=null
 
+func purchase_reason()->String:
+	if not adult():return "age"
+	if not active:return "background"
+	if delete_only:return "delete_only"
+	if busy!="" or restoring_identity:return "session"
+	if not confirming.is_empty():return "confirming"
+	if request_id!="":return "overlay"
+	if offline_account:return "offline"
+	if awaiting_choice:return "conflict"
+	if not local_guest() and (not connected_cache() or remote.token.is_empty() or not service.config.get("account_store_ready",false)):return "account"
+	if service.store_channel=="sandbox" and not sandbox_owner(user):return "sandbox_owner"
+	if service.store_channel not in ["sandbox","standard","production"]:return "catalog"
+	return ""
+
 func allow_purchase() -> bool:
-	if delete_only or not adult() or not active or not confirming.is_empty() or busy!="" or not request_id.is_empty():
-		return false
-	if service.store_channel=="sandbox":
-		return sandbox_owner(user)
-	return service.store_channel in ["standard","production"] and (local_guest() or remote.available and not user.is_empty())
+	return purchase_reason()==""
+
+func services_verified():
+	if not adult() or not started or service.distribution_pending:return
+	if service.store_environment=="verified" and service.review_selected and not enable_test and not withdrawn and app.profile.audience.version==1:
+		remote.test_units(review_units)
+	if not restore_started and service.config.accounts and remote.available and service.config.get("environment")=="distribution":
+		restore_account()
+
+func review_units(_path,ok,result):
+	if not service.review_selected or not ok or not adult() or withdrawn or not result is Dictionary:return
+	if service.store_environment!="verified" or remote.url!=service.REVIEW_API:return
+	var units=result.get("units",{})
+	if not TrialAds.verified_units(units):return
+	enable_test=true
+	policy=true
+	service.config.review_units=units
+	if app.profile.audience.version==1:native_call("consent",units)
+
+func restore_account():
+	if not adult() or not active or not remote.available or busy!="" or service.purchase_busy or not confirming.is_empty() or app.current_screen in ["delete","delete_confirm","merge","game","mode_game","loss"]:return
+	restore_started=true
+	restoring_identity=true
+	reconnect_at=0
+	refresh_at=0
+	epoch+=1
+	busy="restore"
+	auth_deadline=Time.get_ticks_msec()+16000
+	if user.is_empty():service._set_overlay(true)
+	service.changed.emit()
+	if not native_call("resume_auth",{"audience":"adult"}):offline_retry()
+
+func cache_for(id):
+	var storage=SaveStore.new(deletion_base()+"."+id.sha256_text()+".account",false,false,false,true)
+	storage.account_owner=id.sha256_text()
+	return storage
+
+func offline_retry():
+	busy=""
+	auth_deadline=0
+	restoring_identity=false
+	reconnect_at=Time.get_ticks_msec()+20000
+	offline_account=true
+	service._set_overlay(false)
+	distribution_policy({})
+	service.changed.emit()
+
+func snapshot(profile):
+	var state={"board":profile.active.duplicate(true),"settings":profile.settings.duplicate(true),"completed":profile.completed.duplicate()}
+	var count=CircuitBook.count(profile.economy)
+	if count>0:state.city=count
+	return state
+
+func signature(state):
+	return JSON.stringify(state,"",true,true).sha256_text()
+
+func store_snapshot():
+	if syncing or awaiting_choice or offline_account or not connected_cache() or busy!="" or remote.token=="" or not available.has("progress"):return
+	var state=snapshot(app.profile)
+	sent_snapshot=signature(state)
+	if sent_snapshot==last_snapshot:return
+	syncing=true
+	if not remote.send("merge",{"snapshot":state,"rev":available.progress.rev,"choice":"local"}):syncing=false
+
+func prepare_account(result,was_restore):
+	var storage=cache_for(user)
+	var cached=storage.load_profile(app.levels)
+	var exists=storage.last_load_source!="new"
+	if not exists and (FileAccess.file_exists(storage.path) or FileAccess.file_exists(storage.path+".bak")):return false
+	var cloud=result.progress
+	if not cloud.get("rev") is int or cloud.rev<0 or not cloud.get("state") is Dictionary:return false
+	var local=cached if exists or was_restore or result.get("recreated",false) else app.profile
+	var view=snapshot(local)
+	if cloud.rev>0:
+		if not cloud.state.get("completed") is Array or not cloud.state.get("board") is Dictionary or not cloud.state.get("settings") is Dictionary:return false
+		var marker=cached.commerce.get("cloud_stamp","")
+		var synced=signature(cloud.state)
+		var local_hash=signature(view)
+		var has_local=not view.completed.is_empty() or not view.board.is_empty()
+		var has_remote=not cloud.state.completed.is_empty() or not cloud.state.board.is_empty()
+		var conflicting=view.completed!=cloud.state.completed or view.board!=cloud.state.board or view.get("city",0)!=cloud.state.get("city",0)
+		if conflicting and has_local and has_remote and marker!=local_hash and marker!=synced:
+			awaiting_choice=true
+			if exists and app.store.path!=storage.path:
+				if guest_store==null:guest_store=app.store
+				account_store=storage
+				change_store(storage,cached)
+			sync_screen()
+			return true
+		if not has_local or marker==local_hash or (not conflicting and not exists):view=cloud.state
+		last_snapshot=synced
+	else:last_snapshot=""
+	if not apply_state({"rev":cloud.rev+1,"state":view},last_snapshot):return false
+	offline_account=false
+	awaiting_choice=false
+	sync_after=Time.get_ticks_msec()+350
+	return true
+
+func session_event(e):
+	if e.get("epoch")!=epoch or busy!="restore":return
+	auth_deadline=0
+	var handle=e.get("account","")
+	if e.status=="none" or e.status=="invalid":
+		restoring_identity=false
+		busy=""
+		service._set_overlay(false)
+		if user!="" or e.status=="invalid":
+			clear_session()
+			app.show_home()
+		offline_account=false
+		service.changed.emit()
+		return
+	if e.status=="offline" or not e.get("token") is String or e.token.is_empty():
+		if handle is String and handle.length()==36 and user.is_empty() and not FileAccess.file_exists(deletion_base()+".pending-"+handle.sha256_text()):
+			var cache=cache_for(handle)
+			var p=cache.load_profile(app.levels)
+			if cache.last_load_source!="new" and p.audience.group=="adult":
+				user=handle
+				guest_store=app.store
+				account_store=cache
+				change_store(cache,p)
+				app.show_home()
+		offline_retry()
+		return
+	if not adult() or e.status!="ok" or (user!="" and user!=handle):
+		sign_out()
+		return
+	remote.token=e.token
+	busy="session"
+	if not remote.send("session",{"mode":"restore"}) and busy=="session":offline_retry()
 
 func parent_notice():
 	app._new_page("choices")
@@ -312,10 +464,6 @@ func choices():
 	app._new_page("choices")
 	text(tr2("Reklam tercihleri","Ad choices"),130,112,36)
 	text(tr2("Kişiselleştirme ve uygulamalar arası izleme kapalı. Reklamlar içerik ve genel bölgeye göre değişebilir. Tercihini geri çekince reklam istekleri durur.","Personalisation and cross-app tracking are off. Ads may vary by context and general region. Withdrawing stops ad requests."),286,327)
-	if trial_channel() and adult():
-		var stage="UMP · "+ump_state+"   SDK · "+("✓" if sdk_ready else "—")
-		if banner_state!="":stage+="   Banner · "+banner_state
-		text(stage,552,90,20)
 	if service.privacy_required:btn(app.t("privacy_options"),655,service.privacy_options)
 	elif trial_channel() and ump_state=="error" and app.profile.audience.version==1:
 		btn(tr2("Bağlantıyı yeniden dene","Retry connection"),655,retry_consent)
@@ -327,7 +475,7 @@ func retry_consent():
 	if not active or not adult() or not trial_channel() or not enable_test or not policy or withdrawn or app.profile.audience.version!=1:return
 	if app.current_screen!="choices" or ump_state!="error":return
 	ump_state="pending"
-	native_call("consent",service.config.ad_slots.ios)
+	native_call("consent",service.config.get("review_units",service.config.ad_slots.ios))
 	choices()
 
 func recheck_ads():
@@ -340,7 +488,7 @@ func recheck_ads():
 	consent=false
 	if enable_test and policy:
 		var platform=OS.get_name().to_lower()
-		if service.config.ad_slots.has(platform):native_call("consent",service.config.ad_slots[platform])
+		if service.config.ad_slots.has(platform):native_call("consent",service.config.get("review_units",service.config.ad_slots[platform]))
 	elif local_guest():refresh_guest_policy()
 	elif not delete_only:refresh_policy()
 	choices()
@@ -376,6 +524,14 @@ func change_store(storage,profile):
 	app._apply_settings()
 
 func clear_session():
+	restoring_identity=false
+	offline_account=false
+	syncing=false
+	awaiting_choice=false
+	refresh_at=0
+	reconnect_at=0
+	last_snapshot=""
+	service._set_overlay(false)
 	if busy in ["login","session","link","reauth","delete","deleting"]:service._set_overlay(false)
 	distribution_policy({})
 	if guest_store!=null:
@@ -415,6 +571,7 @@ func clear_session():
 	available.clear()
 	remote.cancel()
 	native_call("logout")
+	service.changed.emit()
 
 func sign_out():
 	clear_session()
@@ -445,7 +602,7 @@ func deletion_confirmed(result:Dictionary)->bool:
 
 func deletion_notice()->String:
 	if sandbox_deletion():
-		return tr2("Deneme hesabın silindi. Misafir kaydın korundu.","Test account deleted. Guest save retained.")
+		return tr2("Bu sürümdeki hesabın silindi. Misafir kaydın korundu.","Account for this edition deleted. Guest save retained.")
 	return tr2("Hesabın silindi. Misafir kaydın korundu.","Account deleted. Guest save retained.")
 
 func delete_screen():
@@ -464,7 +621,7 @@ func delete_screen():
 			btn(app.t("back"),980,account)
 		return
 	if sandbox_deletion():
-		text(tr2("Yalnız deneme hesabın, bulut kaydı ve deneme bakiyesi silinir. Asıl hesabın, misafir kaydın ve Apple veya Google bağlantın korunur.","Only your test account, cloud save and test balance will be deleted. Your main account, guest save and Apple or Google connection are safe."),198,231,25)
+		text(tr2("Yalnız bu sürümdeki oyun hesabın, bulut kaydın ve bakiyen silinir. Diğer sürümdeki hesabın, misafir kaydın ve Apple veya Google bağlantın korunur.","Only the game account, cloud save and balance for this edition will be deleted. Your other account, guest save and Apple or Google connection stay intact."),198,231,25)
 	else:
 		text(tr2("Oyun hesabın, bulut kaydın, oturumların ve çevrimiçi bakiyen kalıcı olarak silinir. Misafir kaydın ve Apple veya Google hesabın korunur.","Your game account, cloud save, sessions and online balance will be permanently deleted. Your guest save and Apple or Google account stay intact."),198,231,25)
 	text(tr2("Hesaptan ayrılmış işlem özetleri 180 gün, eski oturumları engelleyen kimlik özeti 24 saat saklanır.","Unlinked transaction digests are kept for 180 days. A user ID digest blocks old sessions for 24 hours."),441,182,23)
@@ -491,37 +648,56 @@ func deletion_retry(reason):
 func connected_cache()->bool:
 	return not delete_only and adult() and active and not user.is_empty() and remote.available and service.config.accounts and account_store!=null and account_store==app.store and app.store.account_owner==user.sha256_text() and guest_store!=null
 
+func city_share(offer:Dictionary)->int:
+	if not connected_cache() or busy!="" or offline_account or offer.is_empty() or offer!=CircuitBook.quote(app.profile.economy) or not app.profile.economy.collection.has("car"):return 0
+	var key="city:"+str(offer.step)
+	if retryable(key):return app.profile.commerce.outbox.get("part",offer.cost)
+	var covered=available.get("city_funds",{}).get(str(offer.step),0)
+	var part=covered if covered else maxi(0,int(offer.cost)-int(app.profile.economy.wallet))
+	if part<=0 or part>offer.cost or part+int(app.profile.economy.wallet)<offer.cost:return 0
+	if not covered and int(wallet.get("coins",0))<part:return 0
+	return part
+
 func online_city(offer:Dictionary)->bool:
-	return connected_cache() and busy=="" and not offer.is_empty() and offer.credit==0 and offer.step==available.get("built",-1) and offer==CircuitBook.quote(app.profile.economy) and app.profile.economy.collection.has("car") and (int(wallet.get("coins",0))>=offer.cost or retryable("city:"+str(offer.step)))
+	return city_share(offer)>0
 
 func retryable(key:String)->bool:
 	return app.profile.commerce.get("outbox",{}).get("id")==FactoryPacks.Costs.command(app.store.account_owner,key)
 
 func helper_source(kind:String,key:String)->String:
-	if not connected_cache() or busy!="" or app.session.mode!="campaign" or TrackPilot.remaining(app.profile,kind)>0:return ""
+	if not connected_cache() or busy!="" or offline_account or app.session.mode!="campaign" or TrackPilot.remaining(app.profile,kind)>0:return ""
 	if retryable(key):return app.profile.commerce.outbox.fund
 	if int(wallet.get(kind,0))>0:return kind
 	var cost=2 if kind=="hint" else 1
-	if int(app.profile.assists.wallet)<cost and int(wallet.get("diamonds",0))>=cost:return "diamonds"
+	if int(app.profile.assists.wallet)<cost and int(wallet.get("diamonds",0))+int(app.profile.assists.wallet)>=cost:return "diamonds"
 	return ""
 
 func confirm_online(key:String,action:Dictionary,title:String,price:String,apply:Callable):
-	if not connected_cache() or busy!="" or not apply.is_valid():return
+	if not connected_cache() or busy!="" or offline_account or not apply.is_valid():return
 	var ticket=generation
 	var owner=user
 	var id=FactoryPacks.Costs.command(app.store.account_owner,key)
+	if action.get("fund")=="diamonds" and action.get("helper")=="hint":
+		if retryable(key):
+			if app.profile.commerce.outbox.has("part"):action.contribution=app.profile.commerce.outbox.part
+		elif int(wallet.get("diamonds",0))<2:action.contribution=1
+	var explanation=tr2("Çevrimiçi cüzdandan kullan. Cihazdaki bakiyen değişmez.","Use your online wallet. Your device balance stays the same.")
+	if action.has("contribution"):
+		var total=CircuitBook.quote(app.profile.economy).cost if action.has("city_step") else 2
+		explanation=tr2("Bu cihazdan %d, çevrimiçi cüzdandan %d kullan.","Use %d from this device and %d from your online wallet.")%[total-action.contribution,action.contribution]
 	var go=func():
-		if not connected_cache() or busy!="" or ticket!=generation or owner!=user or not apply.is_valid():return
+		if not connected_cache() or busy!="" or offline_account or ticket!=generation or owner!=user or not apply.is_valid():return
 		var snapshot=app.profile.duplicate(true)
 		# Persist the stable operation key before network I/O. On timeout,
 		# repeating the same action obtains the original debit and no new charge.
 		snapshot.commerce.outbox={"id":id,"fund":action.get("fund","coins")}
+		if action.has("contribution"):snapshot.commerce.outbox.part=action.contribution
 		if not app._commit_profile(snapshot):return
 		pending_cost={"id":id,"owner":owner,"ticket":ticket,"apply":apply}
 		busy="spend"
 		service._set_overlay(true)
 		if not remote.send("spend",{"command":id,"action":action}) and busy=="spend":complete_cost(false,{})
-	app.confirm_cost(title,tr2("Çevrimiçi cüzdandan kullan. Cihazdaki bakiyen değişmez.","Use your online wallet. Your device balance stays the same."),price,0,go)
+	app.confirm_cost(title,explanation,price,0,go)
 
 func complete_cost(ok:bool,result:Dictionary):
 	if busy!="spend" or pending_cost.is_empty():return
@@ -529,12 +705,14 @@ func complete_cost(ok:bool,result:Dictionary):
 	pending_cost={}
 	busy=""
 	service._set_overlay(false)
-	if not ok or pending.owner!=user or not connected_cache() or not pending.apply.is_valid() or generation!=pending.ticket or result.get("command")!=pending.id or not result.get("wallet") is Dictionary:
+	if not ok or pending.owner!=user or not connected_cache() or not pending.apply.is_valid() or generation!=pending.ticket or result.get("command")!=pending.id or result.get("applied",0)!=app.profile.commerce.get("outbox",{}).get("part",0) or not result.get("wallet") is Dictionary:
 		message=tr2("İşlem doğrulanamadı. Aynı işlemi yeniden dene.","Could not confirm. Retry the same action.")
 		return
 	wallet=result.wallet
 	available.built=result.built
+	available.city_funds=result.get("city_funds",{})
 	pending.apply.call(pending.id)
+	FactoryBalance.refresh(app)
 
 func diagnostic(stage,reason="rejected",status=0):
 	# Never display or log provider messages, URLs, raw payloads or server fields.
@@ -542,10 +720,11 @@ func diagnostic(stage,reason="rejected",status=0):
 	diagnosis=key+" / "+(reason if reason in ["timeout","cancelled","rejected","offline","invalid"] else "rejected")
 	if status is int and status>=100 and status<=599:diagnosis+=" / "+str(status)
 	print("PF_SIGNIN ",diagnosis)
-	return "\n"+diagnosis if enable_test or OS.is_debug_build() else ""
+	return ""
 
 func auth(provider,op):
 	if app.store.sandbox_source!=null and not service.sandbox_cloud():return
+	if service.distribution_pending or (service.needs_environment() and service.store_environment!="verified" and op!="delete"):return
 	if not active or not adult() or not remote.available or not service.config.accounts or busy!="" or service.purchase_busy or not service.pending.is_empty() or not confirming.is_empty():return
 	if delete_only and op!="delete":return
 	if op=="delete" and (app.current_screen!="delete" or provider!=deletion_provider()):return
@@ -553,6 +732,8 @@ func auth(provider,op):
 	if op not in ["login","reauth","link","delete"] or (op=="login")!=(user==""):return
 	epoch+=1
 	busy=op
+	reconnect_at=0
+	restoring_identity=false
 	diagnosis=""
 	auth_deadline=Time.get_ticks_msec()+160000
 	service._set_overlay(true)
@@ -560,6 +741,18 @@ func auth(provider,op):
 		handle({"kind":"auth","status":"failed","epoch":epoch,"stage":"auth_config"})
 
 func reply(path,ok,result):
+	if path=="merge" and syncing:
+		syncing=false
+		if not connected_cache():return
+		if ok and result.get("rev")==available.progress.rev+1 and result.get("state") is Dictionary:
+			available.progress=result
+			last_snapshot=sent_snapshot
+			if signature(snapshot(app.profile))==last_snapshot:
+				var next=app.profile.duplicate(true)
+				next.commerce.cloud_stamp=last_snapshot
+				app._commit_profile(next)
+		else:reconnect_at=Time.get_ticks_msec()+9000
+		return
 	if path=="delete":
 		finish_deletion(ok,result)
 		return
@@ -584,6 +777,9 @@ func reply(path,ok,result):
 			service.note="unverified"
 			service.changed.emit()
 		if path=="session":
+			if remote.http_status not in [401,403] and (restoring_identity or service.config.get("environment")=="distribution"):
+				offline_retry()
+				return
 			clear_session()
 			message=tr2("Oyun sunucusu oturumu doğrulayamadı. Yerel kaydın korunuyor.","The game server could not confirm your session. Your local save is safe.")+diagnostic(remote.failure_stage if remote.failure_stage!="" else "session","rejected",remote.http_status)
 			account()
@@ -598,8 +794,13 @@ func reply(path,ok,result):
 		if app.current_screen=="account":account()
 		return
 	if path=="session":
+		var was_restore=restoring_identity
+		restoring_identity=false
 		busy=""
 		service._set_overlay(false)
+		if was_restore and result.get("absent")==true:
+			sign_out()
+			return
 		if result.get("delete_only")==true:
 			distribution_policy({})
 			if not result.get("account") is String or result.account.length()!=36 or (user!="" and user!=result.account):
@@ -623,21 +824,35 @@ func reply(path,ok,result):
 			sign_out()
 			return
 		user=result.account
+		offline_account=false
+		refresh_at=Time.get_ticks_msec()+2700000
 		native_call("owner",{"id":user})
 		wallet=result.wallet
 		available=result
 		policy_revision+=1
 		distribution_policy(result)
-		service.resume()
 		message=""
-		account()
+		if not prepare_account(result,was_restore):
+			sign_out()
+			return
+		if not awaiting_choice:
+			if not was_restore:account()
+			elif app.current_screen=="home":app.show_home()
+			elif app.current_screen=="account":account()
+			service.resume()
+		service.changed.emit()
 		if service.config.live_traffic and consent:remote.send("quota",{})
 	elif path=="purchase":
 		var tx=result.get("transaction","")
 		var receipt=confirming.get(tx,{})
 		confirming.erase(tx)
+		if receipt.get("product")==service.REMOVE and receipt.get("account")==user and result.get("product")==service.REMOVE and result.get("verified")==true and result.get("revoked") is bool:
+			service.apply_ownership(not result.revoked,true)
+			service.native.finish(receipt.id)
+			return
 		if user!="" and receipt.get("account")==user and result.get("verified")==true and result.get("product")==receipt.product and result.get("wallet") is Dictionary:
 			wallet=result.wallet
+			FactoryBalance.refresh(app)
 			if app._commit_profile(app.profile.duplicate(true)) and app.store.confirm_delivery(app.profile):
 				service.pending.erase(receipt.product)
 				service.native.finish(receipt.id)
@@ -653,6 +868,9 @@ func reply(path,ok,result):
 			account()
 			return
 		available.progress=result
+		awaiting_choice=false
+		last_snapshot=signature(result.state)
+		service.resume()
 		sync_screen()
 	elif path in ["quota","daily"]:
 		quota=result
@@ -674,12 +892,14 @@ func reply(path,ok,result):
 			pending_refresh=0
 		wallet=result.wallet
 		if result.has("built"):available.built=result.built
+		if result.has("city_funds"):available.city_funds=result.city_funds
+		FactoryBalance.refresh(app)
 		if result.get("advertising",{}).get("enabled")!=true:distribution_policy({})
 		elif not policy:refresh_policy()
 		if service.config.live_traffic and consent:remote.send("quota",{})
 
 func deliver_owned(receipt):
-	if delete_only or not FactoryPacks.valid(receipt) or user=="" or receipt.get("account")!=user or not remote.available:return
+	if delete_only or (not FactoryPacks.valid(receipt) and receipt.get("product")!=service.REMOVE) or user=="" or receipt.get("account")!=user or not remote.available:return
 	var key=receipt.id.sha256_text()
 	if confirming.has(key):return
 	confirming[key]=receipt
@@ -705,15 +925,15 @@ func sync_screen():
 	btn(app.t("back"),1052,account)
 
 func merge(choice):
-	if delete_only or user=="" or busy!="" or app.current_screen!="merge":return
+	if delete_only or user=="" or busy!="" or syncing or app.current_screen!="merge":return
 	merge_gen=generation
 	if not app.store.save_profile(app.profile):return
 	local_backup=app.profile.duplicate(true)
-	var snapshot={"board":app.profile.active,"settings":app.profile.settings,"completed":app.profile.completed}
+	var chosen=snapshot(app.profile)
 	busy="merge"
-	if not remote.send("merge",{"snapshot":snapshot,"choice":choice,"rev":available.progress.rev}):busy=""
+	if not remote.send("merge",{"snapshot":chosen,"choice":choice,"rev":available.progress.rev}):busy=""
 
-func apply_state(result):
+func apply_state(result,stamp=""):
 	if app.store.sandbox_source!=null and not service.sandbox_cloud():return false
 	# The guest file and account data have separate stores. Do not copy receipts,
 	# paid funds, local purchases, ad tickets or audience data from a peer.
@@ -732,11 +952,26 @@ func apply_state(result):
 		profile=r.profile
 	profile.audience=app.profile.audience.duplicate()
 	profile.ad_progress.seen=AdPolicy.initial(profile.completed).seen
+	profile.commerce.cloud_stamp=stamp if stamp!="" else signature(state)
 	var steps=available.get("built",0)
 	if not steps is int or steps<0 or steps>CircuitBook.LIMIT:return false
-	while CircuitBook.count(profile.economy)<steps and profile.economy.collection.has("car"):
-		var restored=FactoryPacks.Costs.build(profile,storage.account_owner,CircuitBook.quote(profile.economy))
-		if restored.is_empty():return false
+	var parts=available.get("city_funds",{})
+	var target=state.get("city",0)
+	if not parts is Dictionary or not target is int or target<0 or target>CircuitBook.LIMIT:return false
+	target=maxi(steps,target)
+	for k in parts:
+		if not k is String or not k.is_valid_int() or str(int(k))!=k or int(k)<0 or int(k)>=CircuitBook.LIMIT or not parts[k] is int or parts[k]<=0 or parts[k]>CircuitBook.price(int(k)):return false
+		target=maxi(target,int(k)+1)
+	while CircuitBook.count(profile.economy)<target and profile.economy.collection.has("car"):
+		var offer=CircuitBook.quote(profile.economy)
+		var portion=parts.get(str(offer.step),0)
+		var restored={}
+		if offer.step<steps or portion>0:
+			restored=FactoryPacks.Costs.build(profile,storage.account_owner,offer,portion)
+		elif CircuitBook.can_build(profile.economy,offer):
+			# A cloud step never mints currency. Replay only local earned funds.
+			restored=CircuitBook.build(profile,offer)
+		if restored.is_empty():break
 		profile=restored
 	profile.active=state.board.duplicate(true)
 	profile.settings=state.settings.duplicate(true)
@@ -751,6 +986,9 @@ func apply_state(result):
 	return true
 
 func trial_channel():
+	if service.review_selected:
+		var base_slot=guest_store if guest_store!=null else app.store
+		return service.sandbox_cloud() and base_slot.sandbox_source!=null and not base_slot.sandbox_blocked and TrialAds.verified_units(service.config.get("review_units"))
 	if not OS.has_feature("internal_ads") or not OS.has_feature("ios_sandbox_iap") or OS.has_feature("ios_production_iap"):return false
 	if service.store_channel!="sandbox" or service.review_selected or service.distribution_pending or service.config.get("ios_store")!="sandbox":return false
 	if service.config.get("ios_bundle")!=FactoryPacks.BUNDLE:return false
@@ -759,7 +997,7 @@ func trial_channel():
 	return base.sandbox_source!=null and base.path!=base.sandbox_source.path and not base.sandbox_blocked and TrialAds.official(service.config)
 
 func trial_ready():
-	return enable_test and policy and started and sdk_ready and consent and active and not withdrawn and not delete_only and adult() and app.profile.audience.version==1 and service.store_environment=="verified" and trial_channel()
+	return not offline_account and not restoring_identity and enable_test and policy and started and sdk_ready and consent and active and not withdrawn and not delete_only and adult() and app.profile.audience.version==1 and service.store_environment=="verified" and trial_channel()
 
 func trial_now():
 	# UTC is for the isolated, non-transferable trial only. Production uses the server clock.
@@ -814,7 +1052,7 @@ func trial_earned(id):
 	if not TrialAds.award(candidate,id,grant.slot,grant.at,grant.day):return
 	if trial_save(candidate):
 		trial_refresh()
-		message=tr2("Deneme ödülü kaydedildi.","Test reward saved.")
+		message=tr2("Ödül kaydedildi.","Reward saved.")
 	else:message=tr2("Ödül kaydedilemedi.","Reward not saved.")
 	service.changed.emit()
 
@@ -885,8 +1123,8 @@ func summary_caption():
 	var summary=tr2("Kalan %d/6 · Yenilenme %02d:%02d:%02d","%d/6 left · Reset in %02d:%02d:%02d")%[int(quota.get("remaining",0)),remaining/3600,(remaining/60)%60,remaining%60]
 	if trial_ready():
 		var p=trial_profile()
-		var status=tr2("Deneme · %d Jeton · %d Elmas · %d ipucu · %d geri alma","Trial · %d coins · %d diamonds · %d hints · %d undos")%[p.economy.wallet,p.assists.wallet,TrackPilot.remaining(p,"hint"),TrackPilot.remaining(p,"undo")]
-		if guest_store!=null:status=tr2("Ödüller misafir deneme kaydına eklenir.","Rewards go to the guest test save.")
+		var status=tr2("%d Jeton · %d Elmas · %d ipucu · %d geri alma","%d coins · %d diamonds · %d hints · %d undos")%[p.economy.wallet,p.assists.wallet,TrackPilot.remaining(p,"hint"),TrackPilot.remaining(p,"undo")]
+		if guest_store!=null:status=tr2("Ödüller bu cihazdaki misafir kaydına eklenir.","Rewards go to the guest save on this device.")
 		return summary+"\n"+(status if message=="" else message)
 	return message if message!="" else summary
 
@@ -922,7 +1160,29 @@ func reserve_ad(slot,day):
 	grant_generation=generation
 	if not remote.send("reserve",{"slot":slot,"day":day,"platform":OS.get_name().to_lower()}):busy=""
 
+func cancel_automatic():
+	hide_banner()
+	app.completion_event.erase("interstitial")
+	ad_ready=false
+	loading=false
+	native_call("cancel_automatic")
+	if placement=="interstitial" and request_id!="" and close_by>0:finish()
+
+func automatic_wait(slot):
+	return AdPolicy.INTERSTITIAL_GAP if slot=="interstitial" else AdPolicy.GAP
+
+func transition_now():
+	return trial_now() if trial_time>0 and trial_channel() else int(Time.get_unix_time_from_system())
+
+func protect_transition(slot):
+	var wait=automatic_wait(slot)
+	automatic_ms=maxi(automatic_ms,Time.get_ticks_msec()+wait*1000)
+	var candidate=app.profile.duplicate(true)
+	candidate.ad_progress.until=maxi(int(candidate.ad_progress.get("until",0)),transition_now()+wait)
+	app._commit_profile(candidate)
+
 func purchase_cooldown():
+	protect_transition("purchase")
 	# Never interleave a store sheet and an ad, including cancelled purchases.
 	next_ms=maxi(next_ms,Time.get_ticks_msec()+AdPolicy.GAP*1000)
 	app.completion_event.erase("interstitial")
@@ -938,7 +1198,7 @@ func hide_banner():
 		app._layout()
 
 func reserve_banner():
-	if banner_height or not active or not adult() or withdrawn or app.profile.audience.version!=1 or app.size.y<1180:return
+	if not service.automatic_allowed() or banner_height or not active or not adult() or withdrawn or app.profile.audience.version!=1 or app.size.y<1180:return
 	if app.current_screen not in AdPolicy.BANNER:return
 	if started and enable_test and (not policy or ump_state in ["error","off"]):return
 	banner_deadline=Time.get_ticks_msec()+12000
@@ -967,7 +1227,7 @@ func place(ticket,physical=DisplayServer.screen_get_size()):
 	if generation!=ticket or not consent or not sdk_ready or not active or not page_ready() or withdrawn:return
 	var c=ctx()
 	c.safe_slot=app.size.y>=1180 and not app.page.has_node("LockedInfo")
-	if AdPolicy.banner(c) and not banner_reserved:
+	if service.automatic_allowed() and AdPolicy.banner(c) and not banner_reserved:
 		reserve_banner()
 		if not banner_height:return
 		banner_px=floori((banner_height-24.0)*physical.y/app.size.y)
@@ -977,7 +1237,7 @@ func place(ticket,physical=DisplayServer.screen_get_size()):
 		if banner_px<=0 or not native_call("banner",{"generation":generation,"max_px":banner_px}):
 			banner_state="size"
 			hide_banner()
-	if c.screen=="result" and AdPolicy.can_request(c) and not ad_ready and not loading:
+	if service.automatic_allowed() and c.screen=="result" and app.completion_event.get("interstitial",false) and AdPolicy.can_request(c) and not ad_ready and not loading:
 		loading=native_call("prepare")
 
 func advance(level,owner):
@@ -990,10 +1250,10 @@ func advance(level,owner):
 	c.result_saved=not app.save_failed
 	c.has_next=level<300
 	c.tutorial=level<3 or not CityDiscovery.pending(app.levels[level],app.profile.lessons,"campaign",true).is_empty() if level<300 else true
-	if c.now_s==0:
-		c.now_s=1+Time.get_ticks_msec()/1000
-		c.next_fullscreen_s=1+next_ms/1000
-	if page_ready() and AdPolicy.interstitial(c,trigger):
+	# A missed opportunity expires with this tap.
+	c.now_s=transition_now()
+	c.next_fullscreen_s=int(app.profile.ad_progress.get("until",0))
+	if service.automatic_allowed() and busy=="" and not service.purchase_busy and automatic_ms<=Time.get_ticks_msec() and page_ready() and AdPolicy.interstitial(c,trigger):
 		pending_level=level+1
 		pending_page=owner
 		ad_ready=false
@@ -1021,12 +1281,14 @@ func finish():
 
 func background():
 	active=false
+	app.completion_event.erase("interstitial")
 	policy_revision+=1
 	checked_page=-1
 	service.changed.emit()
 	if close_by>0:
 		trial_request.clear()
-		native_call("cancel")
+		if pending_level==0:finish()
+		else:native_call("cancel")
 	if banner_reserved:
 		banner_reserved=false
 		native_call("hide")
@@ -1040,12 +1302,21 @@ func foreground():
 	service.changed.emit()
 	if not request_id.is_empty():close_by=Time.get_ticks_msec()+3000
 	elif enable_test:place(generation)
-	if user!="" and not delete_only and busy=="" and app.current_screen not in ["delete","delete_confirm"]:
+	if (offline_account or user!="") and service.config.get("environment")=="distribution" and not delete_only and busy=="":
+		restore_account()
+	elif user!="" and not delete_only and busy=="" and app.current_screen not in ["delete","delete_confirm"]:
 		refresh_policy()
 		remote.send("sync",{})
 	elif local_guest():refresh_guest_policy()
 
 func _process(_dt):
+	var ticks=Time.get_ticks_msec()
+	if active and busy=="restore" and ticks>auth_deadline:offline_retry()
+	if active and busy=="" and ((reconnect_at>0 and ticks>=reconnect_at) or (refresh_at>0 and ticks>=refresh_at)):
+		restore_account()
+	if active and user!="" and not offline_account and ticks>=sync_after:
+		sync_after=ticks+12000
+		store_snapshot()
 	if active and busy in ["login","reauth","link","delete"] and auth_deadline>0 and Time.get_ticks_msec()>auth_deadline:
 		handle({"kind":"auth","status":"failed","epoch":epoch,"stage":"auth_config","reason":"timeout"})
 	if active and next_recovery>0 and Time.get_ticks_msec()>=next_recovery and busy=="":
@@ -1184,7 +1455,7 @@ func confirm_delete(code,owner,stamp,page):
 	busy="deleting"
 	next_recovery=Time.get_ticks_msec()+5000
 	app._new_page("delete")
-	text(tr2("Deneme hesabın siliniyor…","Deleting your test account…") if sandbox_deletion() else tr2("Hesabın siliniyor…","Deleting your account…"),420,185,32)
+	text(tr2("Bu sürümdeki hesabın siliniyor…","Deleting your account for this edition…") if sandbox_deletion() else tr2("Hesabın siliniyor…","Deleting your account…"),420,185,32)
 	# A request may fail synchronously, including invoking reply before returning.
 	var payload={"receipt":receipt} if sandbox_deletion() else {"code":code,"receipt":receipt}
 	if not remote.send("delete",payload) and busy=="deleting":finish_deletion(false,{})
@@ -1199,7 +1470,7 @@ func finish_deletion(ok,result):
 	var removed=remove_account_cache(deletion_base(),user.sha256_text())
 	clear_session()
 	app._new_page("delete_done")
-	text(tr2("Deneme hesabın silindi","Test account deleted") if sandbox_deletion() else tr2("Hesabın silindi","Account deleted"),200,140,37)
+	text(tr2("Bu sürümdeki hesabın silindi","Account for this edition deleted") if sandbox_deletion() else tr2("Hesabın silindi","Account deleted"),200,140,37)
 	text(tr2("Bulut kaydın silindi. Misafir olarak oynamaya devam edebilirsin.","Your cloud save was deleted. You can keep playing as a guest."),404,238)
 	if not removed:
 		text(tr2("Bu cihazda önbelleğin bir kısmı kaldı.","Some cached account data remains on this device."),675,158,23)
@@ -1208,6 +1479,9 @@ func finish_deletion(ok,result):
 func handle(e):
 	var kind=e.get("kind","")
 	var status=e.get("status","")
+	if kind=="resume_auth":
+		session_event(e)
+		return true
 	if kind=="auth":
 		if e.get("epoch")!=epoch or busy not in ["login","reauth","link","delete"]:return true
 		service._set_overlay(false)
@@ -1227,13 +1501,13 @@ func handle(e):
 					deletion_retry(tr2("Apple doğrulaması tamamlanmadı.","Apple verification did not finish."))
 					return true
 				app._new_page("delete_confirm")
-				text(tr2("Yalnız deneme hesabını kalıcı olarak silmek istiyor musun?","Permanently delete only your test account?") if sandbox_deletion() else tr2("Hesabı kalıcı olarak silmek istiyor musun?","Permanently delete this account?"),324,213)
+				text(tr2("Yalnız bu sürümdeki oyun hesabını kalıcı olarak silmek istiyor musun?","Permanently delete just the game account for this edition?") if sandbox_deletion() else tr2("Hesabı kalıcı olarak silmek istiyor musun?","Permanently delete this account?"),324,213)
 				btn(tr2("Silinmesini onayla","Confirm deletion"),682,confirm_delete.bind(code,user,epoch,generation))
 				btn(app.t("back"),904,account)
 			elif op in ["link","login"]:
 				busy="session"
 				service._set_overlay(true)
-				if not remote.send("session",{}) and busy=="session":reply("session",false,{})
+				if not remote.send("session",{"mode":"login" if op=="login" else "restore"}) and busy=="session":reply("session",false,{})
 		elif op=="delete" and adult() and app.current_screen=="delete":
 			deletion_retry(tr2("Doğrulama tamamlanmadı. Silme isteği gönderilmedi.","Verification did not finish. No deletion request was sent.")+diagnostic(e.get("stage"),e.get("reason")))
 		else:
@@ -1280,7 +1554,7 @@ func handle(e):
 		return true
 	if kind=="interstitial":
 		loading=false
-		ad_ready=status=="ready" and policy and consent and not withdrawn
+		ad_ready=status=="ready" and service.automatic_allowed() and policy and consent and not withdrawn
 		return true
 	if kind!="ad":return false
 	var id=e.get("id","")
@@ -1294,12 +1568,15 @@ func handle(e):
 		remote.send("sync",{})
 	if request_id=="" or request_id!=id:return true
 	if status=="open":
+		if not active and close_by>0:return true
 		if close_by>0 and trial_ready():trial_open()
 		close_by=0
-		next_ms=Time.get_ticks_msec()+120000
+		protect_transition(placement)
+		next_ms=Time.get_ticks_msec()+AdPolicy.GAP*1000
 		reporting=placement
 	elif status in ["closed","unavailable"]:
 		if status=="closed":
+			protect_transition(placement)
 			next_ms=maxi(next_ms,Time.get_ticks_msec()+AdPolicy.GAP*1000)
 		elif not trial_request.is_empty():message=tr2("Reklam yüklenemedi. Tekrar dene.","Ad unavailable. Try again.")
 		elif issued.has(id):

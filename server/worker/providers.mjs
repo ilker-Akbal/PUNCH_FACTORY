@@ -1,6 +1,6 @@
 import {createHash,createPublicKey,sign,verify} from 'node:crypto'
 import {Buffer} from 'node:buffer'
-import {bundle,products,requireValid as check} from './game.mjs'
+import {bundle,products,removeAds,requireValid as check} from './game.mjs'
 
 const project='punch-factory'
 export const digest=s=>createHash('sha256').update(s).digest('hex')
@@ -101,9 +101,11 @@ async function apple(env){
   return verifiers.get(env.SCOPE)
 }
 export function verifyFact(row,scope,handle){
-  check(row.bundleId===bundle && row.environment===scope && products.has(row.productId) &&
+  const permanent=row.productId===removeAds
+  check(typeof handle==='string' && handle.length>0 && row.bundleId===bundle && row.environment===scope &&
+    (permanent || products.has(row.productId)) &&
     row.appAccountToken?.toLowerCase()===handle && row.inAppOwnershipType==='PURCHASED' &&
-    row.type==='Consumable' && row.quantity===1 && /^[1-9][0-9]{0,29}$/.test(row.transactionId))
+    row.type===(permanent?'Non-Consumable':'Consumable') && row.quantity===1 && /^[1-9][0-9]{0,29}$/.test(row.transactionId))
 }
 export async function purchase(env,proof,handle){
   check(typeof proof==='string' && proof.length<65536 && env.IAP_PRIVATE_KEY && env.IAP_KEY_ID && env.IAP_ISSUER_ID)
@@ -117,7 +119,7 @@ export async function purchase(env,proof,handle){
   const fact=await verifier.verifyAndDecodeTransaction(latest.signedTransactionInfo)
   verifyFact(fact,env.SCOPE,handle)
   check(row.productId===fact.productId && row.transactionId===fact.transactionId)
-  return {product:row.productId,transaction:digest(row.transactionId),revoked:fact.revocationDate!=null||row.revocationDate!=null}
+  return {product:row.productId,transaction:digest(row.transactionId),revoked:fact.revocationDate!=null||row.revocationDate!=null||fact.revocationReason!=null||row.revocationReason!=null}
 }
 export async function refundNotification(env,signedPayload){
   const v=await apple(env)
@@ -131,19 +133,28 @@ export async function refundNotification(env,signedPayload){
   check(fact.revoked)
   return {handle,fact}
 }
-export async function signedReward(raw, load=keys) {
+export async function signedReward(raw, load=keys, stage=()=>{}) {
+  stage("ssv_format")
   // Verify Google's exact bytes before decoding URL fields. Never log the URL.
   check(raw.length>0 && raw.length<8192 && !/[^!-~]/.test(raw))
   const pieces=/^(.+)&signature=([A-Za-z0-9_-]+={0,2})&key_id=([0-9]+)$/.exec(raw)
   check(pieces)
   const [,body,sig,kid]=pieces
+  stage('ssv_keys')
   const key=(await load('https://www.gstatic.com/admob/reward/verifier-keys.json',kid)).get(kid)
-  check(key && verify('sha256',Buffer.from(body,'ascii'),key,Buffer.from(sig,'base64url')))
+  check(key)
+  stage('ssv_signature')
+  check(verify('sha256',Buffer.from(body,'ascii'),key,Buffer.from(sig,'base64url')))
+  stage('ssv_fields')
   const args=new URLSearchParams(body)
   const obj=Object.fromEntries(args)
   check([...args].length===Object.keys(obj).length && !args.has('signature') && !args.has('key_id'))
   for(const k of ['reward_amount','timestamp','ad_unit'])check(/^[0-9]{1,16}$/.test(obj[k]))
   check(typeof obj.transaction_id==='string' && obj.transaction_id.length>0 && obj.transaction_id.length<=256)
+  // The Google parameter table names milliseconds but its example is
+  // 16 digits. Convert only those exact widths after signature validation.
+  check(/^[1-9][0-9]{12}(?:[0-9]{3})?$/.test(obj.timestamp))
+  const at=Number(obj.timestamp.slice(0,10))
   return {event:'ad:'+digest(obj.transaction_id),ticket:obj.custom_data,unit:obj.ad_unit,
-    item:obj.reward_item,quantity:Number(obj.reward_amount),at:Math.floor(Number(obj.timestamp)/1000)}
+    item:obj.reward_item,quantity:Number(obj.reward_amount),at}
 }

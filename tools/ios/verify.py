@@ -18,13 +18,14 @@ def check_store_resources(pck, kind):
     if kind not in {"simulator", "device", "archive", "ipa"}:
         raise ValueError("Unknown iOS artifact")
     simulator = kind == "simulator"
-    if (b'ios_check.gd' in pck) != simulator or any(marker in pck for marker in (
-            b'validate_sandbox.gd', b'validate_packs.gd', b'fixture price', b'ios_production_iap')):
-        raise ValueError("Wrong iOS test resources")
-    channel = b'catalog' if simulator else b'sandbox'
-    if (b'internal_ads' not in pck or (b'ios_sandbox_iap' in pck) == simulator
-            or b'"environment": "official_test_ads"' not in pck
-            or b'"ios_store": "' + channel + b'"' not in pck):
+    required = ((b'internal_ads', b'"environment": "official_test_ads"', b'"ios_store": "catalog"', b'ios_check.gd')
+                if simulator else (b'ios_production_iap', b'store_distribution', b'"environment": "distribution"',
+                                   b'"ios_store": "production"', b'"account_store_ready": true'))
+    excluded = (b'validate_sandbox.gd', b'validate_packs.gd', b'fixture price', b'ios_sandbox_iap') + (
+        (b'ios_production_iap', b'store_distribution') if simulator else
+        (b'internal_ads', b'ios_check.gd', b'ca-app-pub-3940256099942544/', b'ca-app-pub-3940256099942544~',
+         b'"ios_store": "sandbox"', b'"environment": "official_test_ads"', b'verified_sandbox_cloud'))
+    if any(x in pck for x in excluded) or not all(x in pck for x in required):
         raise ValueError("Unexpected iOS commerce or ad mode")
     digest = hashlib.sha256(pck).hexdigest()
     if kind in {"archive", "ipa"}:
@@ -60,12 +61,22 @@ def privacy_inventory(app, manifests):
                 tracking_sources=tracking, tracking_domains=sorted(domains))
 
 
+def production_config():
+    sys.path.insert(0, str(ROOT/'tools'))
+    try:
+        from service_config import distribution_settings
+        return distribution_settings(json.loads((ROOT/'data/mobile_services.json').read_text()),CONFIG["bundle_id"])
+    finally:
+        sys.path.pop(0)
+
+
 def verify(app, kind, number):
+    config = None if kind == 'simulator' else production_config()
     plist = plistlib.loads((app / "Info.plist").read_bytes())
     expected = {
         "CFBundleIdentifier": CONFIG["bundle_id"], "CFBundleVersion": str(number),
         "CFBundleShortVersionString": CONFIG["version"], "CFBundleDisplayName": "PUNCH FACTORY",
-        "GADApplicationIdentifier": CONFIG["test_gad_app_id"], "GADDelayAppMeasurementInit": True,
+        "GADApplicationIdentifier": CONFIG["test_gad_app_id"] if not config else config["ad_slots"]["ios"]["app_id"], "GADDelayAppMeasurementInit": True,
         "MinimumOSVersion": CONFIG["minimum_ios"],
         "DTPlatformName": "iphonesimulator" if kind == "simulator" else "iphoneos",
     }
@@ -101,12 +112,27 @@ def verify(app, kind, number):
     pck = (app / "PunchFactory.pck").read_bytes()
     assert len(pck) > 100000
     pck_digest = check_store_resources(pck, kind)
+    if config:
+        expected_json = (json.dumps(config, indent=2, sort_keys=True)+'\n').encode()
+        if expected_json not in pck or b'com.ilkerakbal.punchfactory.remove_ads' not in pck:
+            raise ValueError('Missing or modified release configuration')
+        if b'ca-app-pub-3940256099942544/' in binary or b'ca-app-pub-3940256099942544~' in binary:
+            raise ValueError('Demo placements in application executable')
     manifests = [str(p.relative_to(app)) for p in app.rglob("PrivacyInfo.xcprivacy")]
     assert "PrivacyInfo.xcprivacy" in manifests
     for framework in ("GoogleMobileAds", "UserMessagingPlatform"):
         root = f"Frameworks/{framework}.framework"
         assert f"{root}/PrivacyInfo.xcprivacy" in manifests and (app / root / framework).is_file()
+    app_privacy = privacy_inventory(app, ['PrivacyInfo.xcprivacy'])
+    for usage in ('UserID', 'GameplayContent', 'PurchaseHistory'):
+        category = app_privacy['declared_data']['NSPrivacyCollectedDataType'+usage]
+        if not category['linked'] or category['tracking'] or 'NSPrivacyCollectedDataTypePurposeAppFunctionality' not in category['purposes']:
+            raise ValueError('Incomplete app privacy declaration')
+    if 'CA92.1' not in app_privacy['required_reasons'].get('NSPrivacyAccessedAPICategoryUserDefaults', []):
+        raise ValueError('Missing app preferences reason')
     inventory = privacy_inventory(app, manifests)
+    inventory['app_only'] = app_privacy
+    inventory['tracking_categories'] = sorted(k for k,v in inventory['declared_data'].items() if v['tracking'])
     inventory['att_usage_description'] = bool(plist.get('NSUserTrackingUsageDescription'))
     versions = json.loads((EVIDENCE / f"packages-{'simulator' if kind == 'simulator' else 'device'}.json").read_text())
     pins = {p['identity']: p['state']['version'] for p in versions['pins']}

@@ -291,6 +291,7 @@ func _sanitize_profile(raw: Dictionary) -> Dictionary:
 	if release_city:
 		CircuitBook.attach(result.economy)
 		result.ad_progress=_normalize_numbers(raw.get("ad_progress",AdPolicy.initial(result.completed)))
+		if result.ad_progress.get("cadence")!=AdPolicy.STEP:result.ad_progress=AdPolicy.initial(result.completed)
 		result.audience=_normalize_numbers(raw.get("audience",result.audience))
 	return result
 
@@ -314,7 +315,7 @@ const TrialAds=preload("res://scripts/core/trial_ads.gd")
 
 func _trial_valid(raw):
 	if not raw.economy.has("ad_trial"):return true
-	return release_city and sandbox_source!=null and sandbox_source.path!=path and account_owner=="" and OS.has_feature("internal_ads") and OS.has_feature("ios_sandbox_iap") and not OS.has_feature("ios_production_iap") and raw.get("schema_version")==SCHEMA_VERSION and TrialAds.valid(raw.economy)
+	return release_city and sandbox_source!=null and sandbox_source.path!=path and account_owner=="" and ((OS.has_feature("internal_ads") and OS.has_feature("ios_sandbox_iap") and not OS.has_feature("ios_production_iap")) or (OS.has_feature("store_distribution") and OS.has_feature("ios_production_iap") and not OS.has_feature("ios_sandbox_iap"))) and raw.get("schema_version")==SCHEMA_VERSION and TrialAds.valid(raw.economy)
 
 func _current_assists_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false

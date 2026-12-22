@@ -1,5 +1,6 @@
 {
-  "campaign_step": 4,
+  "campaign_step": 3,
+  "interstitial_cooldown_s": 60,
   "fullscreen_cooldown_s": 120,
   "utc_daily_total": 6,
   "rewards": {

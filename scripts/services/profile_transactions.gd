@@ -86,7 +86,14 @@ func assist(profile: Dictionary,command_data: Dictionary,online_command:String="
 		candidate.assists.attempts[mode].paid_hints[key]=move
 	elif operation!=ctx.id+":undo:"+str(ctx.serial): return _reject(profile,"invalid_helper")
 	if cost>0 or grant:
-		if funded:FactoryPacks.Costs.remember(candidate,store.account_owner,operation)
+		if funded:
+			var bill=profile.commerce.get("outbox",{})
+			var part=bill.get("part",0)
+			if bill.get("id")!=online_command:return _reject(profile,"stale_helper")
+			if part:
+				if part!=1 or cost!=2 or bill.fund!="diamonds" or candidate.assists.wallet<1:return _reject(profile,"stale_helper")
+				candidate.assists.wallet-=1
+			FactoryPacks.Costs.remember(candidate,store.account_owner,operation,part)
 		else:candidate.assists.wallet-=cost
 		candidate.assists.operations[operation]={"kind":kind,"attempt":ctx.id,"state_key":key,"cost":cost}
 		if grant:

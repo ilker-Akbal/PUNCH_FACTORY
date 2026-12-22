@@ -25,19 +25,27 @@ func _initialize() -> void:
 	for requirement in ["adult","verified","child",null]:
 		rule.age_signal=requirement
 		check(not Rules.territory(reviewed,"ios",26,"TR"),"declaration cannot grant ads")
+	check(Rules.INTERSTITIAL_GAP==60 and Rules.GAP==120,"independent 60/120 second intervals")
+	c.next_fullscreen_s=86460
+	c.now_s=86459
+	check(not Rules.interstitial(c,true),"59 seconds protected")
+	c.now_s=86460
+	check(Rules.interstitial(c,true) and not Rules.interstitial(c,false),"60 seconds only with new trigger")
+	c.next_fullscreen_s=86410
+	c.now_s=86410
 	var s := Rules.initial([])
 	var opportunities := 0
 	for level in range(1,301):
 		var r := Rules.advance(s,"campaign",level,true)
 		check(not s.seen.has(str(level)),"input stays unchanged")
-		check(r.trigger == (level % 4 == 0),"cadence")
+		check(r.trigger == (level % 3 == 0),"cadence")
 		c.has_next = level < 300
 		if Rules.interstitial(c, r.trigger):
 			opportunities += 1
 		s = r.state
 		check(not Rules.advance(s,"campaign",level,true).trigger,"duplicate")
 		check(Rules.advance(s,"campaign",level,false).state==s,"replay")
-	check(opportunities==74,"final level has no next")
+	check(opportunities==99,"final level has no next")
 	c.has_next=true
 	s=Rules.initial([1,2,3,4,5])
 	check(Rules.advance(s,"campaign",4,true).state.count==0,"migration")

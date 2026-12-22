@@ -8,9 +8,21 @@ const IOS={
 	"rewarded":"ca-app-pub-3940256099942544/1712485313"
 }
 
+static func test_only(slots):
+	if IOS.is_empty():return false
+	for unit in slots.values():
+		if not str(unit).begins_with(IOS["app_id"].split("~")[0]):return false
+	return true
+
+static func verified_units(u):
+	if not u is Dictionary or u.size()!=3:return false
+	for key in ["banner","interstitial","rewarded"]:
+		if not u.get(key) is String:return false
+	return (u.banner+"|"+u.interstitial+"|"+u.rewarded).sha256_text()=="937494680857f3ab4b704d6d40227583600f6ef449d60966d82ca1c471e16e3b"
+
 static func official(config):
 	var slots=config.get("ad_slots",{})
-	return config.get("environment")=="official_test_ads" and config.get("tracking")==false and config.get("live_traffic")==false and slots.get("environment")=="official_test_ads" and slots.get("live_traffic")==false and slots.get("ios")==IOS and config.get("ios_rewarded_unit")==IOS.rewarded
+	return config.get("environment")=="official_test_ads" and config.get("tracking")==false and config.get("live_traffic")==false and slots.get("environment")=="official_test_ads" and slots.get("live_traffic")==false and slots.get("ios")==IOS and config.get("ios_rewarded_unit")==IOS.get("rewarded","")
 
 static func empty():
 	return {"until":0,"grants":{},"uses":{}}

@@ -21,47 +21,86 @@ func refresh() -> void:
 		remove_child(child)
 		child.queue_free()
 	buttons.clear()
-	FactoryBalance.create(self,false,app.profile.economy.wallet,Rect2(32,30,214,78))
-	FactoryBalance.create(self,true,app.profile.assists.wallet,Rect2(474,30,214,78))
+	FactoryBalance.create(self,false,FactoryBalance.visible_amount(app,false),Rect2(32,30,214,78))
+	FactoryBalance.create(self,true,FactoryBalance.visible_amount(app,true),Rect2(474,30,214,78))
 	label(app.t("shop"),Rect2(246,14,228,108),34)
-	for i in 2:
-		var key=["coins","diamonds"][i]
-		button(app.t(key+"_tab"),Rect2(32+336*i,142,320,110),func(): select(key),selected==key).tab=true
-	var index=0
-	for sku in FactoryPacks.catalog():
-		var pack=FactoryPacks.catalog()[sku]
-		if pack.currency!=selected: continue
-		_card(sku,pack.amount,index)
-		index+=1
+	var names=[app.t("coins_tab"),app.t("diamonds_tab"),tr2("Reklamsız","Remove Ads")]
+	for i in 3:
+		var key=["coins","diamonds","remove"][i]
+		button(names[i],Rect2(32+222*i,142,212,104),func(): select(key),selected==key).tab=true
 	var service=app.mobile
-	var status=service.note
-	if status in ["","owned","reward_saved","complete","no_current_purchases","revoked","restoring","restore_unavailable"]:
-		status=service.store_status
-	var environment_failed=service.needs_environment() and service.store_environment=="failed"
-	if service.needs_environment() and service.store_environment!="verified":
-		status="environment_failed" if environment_failed else "environment_check"
-	if not service.receipt_retries.is_empty(): status="save_failed"
+	if selected=="remove":_permanent(service)
+	else:
+		var index=0
+		for sku in FactoryPacks.catalog():
+			var pack=FactoryPacks.catalog()[sku]
+			if pack.currency!=selected:continue
+			_card(sku,pack.amount,index)
+			index+=1
+	var help=service.receipt_retries.size()>0
 	var offers=service.privacy and service.privacy.offers_visible()
-	var sandbox=service.privacy and service.privacy.trial_channel()
-	if offers and sandbox and status=="ready":
-		label(app.t("pack_sandbox"),Rect2(30,950,660,72),23)
-	else:label(app.t("shop_"+status),Rect2(32,950,656,72),24)
-	if offers:
-		button("Earn with ads" if app.locale.language=="en" else "Reklamla kazan",Rect2(32,1024,656,101),service.privacy.earn)
-	else:label(app.t("pack_sandbox" if sandbox else "pack_device"),Rect2(30,1052,660,72),24)
-	var refresh_needed=service.native!=null and (service.prices.size()!=6 or environment_failed or status in ["verification_unavailable","unavailable","unverified"])
-	var needs_retry=not service.receipt_retries.is_empty() or refresh_needed
-	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)
-	if not service.receipt_retries.is_empty():
-		button(app.t("retry_save"),Rect2(318,1140,370,110),service.retry_save,true)
+	var reason=service.purchase_reason(service.REMOVE if selected=="remove" else buttons.keys()[0])
+	var status=service.note
+	if status in ["","owned","reward_saved","complete","no_current_purchases","revoked","restoring","restore_unavailable"]:status=service.store_status
+	var line=app.t("shop_"+status)
+	if status=="ready":
+		line=tr2("Fiyatları mağaza belirler.","Prices are set by the store.")
+		if service.privacy and service.privacy.local_guest():line=app.t("pack_device")
+	match reason:
+		"restricted":line=tr2("Bu cihazda satın alma izni kapalı.","Purchases are restricted on this device.")
+		"session","confirming","account","payment":line=tr2("İşlem tamamlanıyor…","Finishing your request…")
+		"conflict":line=tr2("Devam etmek için kaydını seç.","Choose a save to continue.")
+		"offline":line=tr2("Bağlantı gelince tekrar dene.","Reconnect to try again.")
+		"price","store":line=tr2("Fiyat alınamadı. Yeniden dene.","Price unavailable. Please try again.")
+		"environment","route":line=app.t("shop_environment_check" if service.store_environment=="checking" else "shop_environment_failed")
+		"ownership":line=tr2("Satın alımlar kontrol ediliyor…","Checking purchases…")
+		"pending":line=app.t("pack_pending")
+	if help:line=app.t("shop_save_failed")
+	if reason=="" and service.note in ["restoring","restore_unavailable","no_current_purchases","complete"]:
+		line=app.t("shop_"+service.note)
+	if service.removed and selected=="remove":line=tr2("Reklamsız oynuyorsun.","Ad removal is active.")
+	label(line,Rect2(28,928,664,87),22)
+	var restore=button(tr2("Alımları geri yükle","Restore purchases"),Rect2(32,1022,328 if offers else 656,102),service.restore)
+	restore.disabled=service.native==null or service.store_channel=="catalog" or service.restoring or service.purchase_busy
+	if offers:button(tr2("Reklamla kazan","Earn with ads"),Rect2(374,1022,314,102),service.privacy.earn)
+	var refresh_needed=service.native!=null and (service.prices.size()<7 or reason in ["environment","store","offline","conflict","ownership"] or status in ["verification_unavailable","unavailable","unverified"])
+	button(app.t("back"),Rect2(32,1140,268 if help or refresh_needed else 656,110),app.show_home)
+	if help:button(app.t("retry_save"),Rect2(316,1140,372,110),service.retry_save,true)
 	elif refresh_needed:
-		var retry=button(app.t("pack_refresh"),Rect2(318,1140,370,110),service.refresh_store)
-		retry.disabled=(service.store_status=="loading" and not environment_failed) or service.purchase_busy
+		var retry=button(app.t("pack_refresh"),Rect2(316,1140,372,110),service.refresh_store)
+		retry.disabled=service.purchase_busy or (service.store_status=="loading" and service.store_environment!="failed")
+		if reason=="conflict":
+			retry.queue_free()
+			button(tr2("Kayıt seç","Choose save"),Rect2(316,1140,372,110),service.privacy.sync_screen,true)
 	app.call_deferred("dump_layout")
+
+func tr2(tr_value,en_value):return en_value if app.locale.language=="en" else tr_value
+
+func _permanent(service):
+	var panel=FactoryMenus.panel(self,Rect2(32,268,656,650))
+	panel.draw.connect(func():
+		var c=Vector2(328,99)
+		panel.draw_circle(c+Vector2(0,5),77,Color("b0d7cf"),true,-1,true)
+		panel.draw_circle(c,77,Color("ddf7ec"),true,-1,true)
+		panel.draw_style_box(FactoryPalette.box(Color.WHITE,11,FactoryPalette.INK,5),Rect2(c-Vector2(49,34),Vector2(98,68)))
+		panel.draw_colored_polygon(PackedVector2Array([c+Vector2(-12,-19),c+Vector2(21,0),c+Vector2(-12,19)]),Color("128474"))
+		for width in [19,11]:
+			panel.draw_line(c+Vector2(-47,47),c+Vector2(47,-47),Color.WHITE if width==19 else Color("db4d28"),width,true)
+		for d in [-1,1]:
+			var star=c+Vector2(101*d,27*d)
+			panel.draw_colored_polygon(PackedVector2Array([star+Vector2(0,-19),star+Vector2(5,-4),star+Vector2(16,0),star+Vector2(5,4),star+Vector2(0,19),star+Vector2(-5,4),star+Vector2(-16,0),star+Vector2(-5,-4)]),Color("f3a320"))
+	)
+	label(tr2("Reklamları Kaldır","Remove Ads"),Rect2(48,455,624,76),38)
+	label(tr2("Banner ve otomatik geçiş reklamlarını kalıcı olarak kaldırır. İstersen ödüllü reklamları izlemeye devam edebilirsin.","Permanently removes banners and automatic interstitial ads. You can still choose to watch rewarded ads."),Rect2(71,530,578,174),25)
+	var price=service.prices.get(service.REMOVE,app.t("pack_missing"))
+	label(tr2("Tek seferlik","One-time purchase")+(" · "+price if not service.removed else ""),Rect2(56,709,608,72),24)
+	var buy=button(tr2("Sahipsin","Owned") if service.removed else app.t("pack_buy"),Rect2(78,789,564,105),service.purchase.bind(service.REMOVE),true)
+	buy.disabled=not service.can_buy(service.REMOVE)
+	buy.name="RemoveAds"
 
 func _card(sku: String,amount: int,index: int) -> void:
 	var service=app.mobile
-	var y=282+224*index
+	var y=262+221*index
 	var panel=FactoryMenus.panel(self,Rect2(32,y,656,206))
 	var gems=selected=="diamonds"
 	_pack_art(panel,gems,index)

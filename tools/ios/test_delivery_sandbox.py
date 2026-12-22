@@ -129,7 +129,7 @@ class StorePackaging(unittest.TestCase):
             with patch.object(export, "verified_service", side_effect=ValueError):
                 with self.assertRaises(ValueError):
                     export.stage(self.tmp / "missing", 5, False, distribution=True)
-            with patch.object(export, "verified_service") as inspect:
+            with patch.object(export, "verified_service", return_value=dict(commerce=7,liveAds=False)) as inspect:
                 dest = self.tmp / "future"
                 export.stage(dest, 5, False, distribution=True)
                 self.assertEqual([c.args for c in inspect.call_args_list], [
@@ -142,6 +142,26 @@ class StorePackaging(unittest.TestCase):
             preset = (dest / "export_presets.cfg").read_text()
             self.assertIn("ios_production_iap,store_distribution", preset)
             self.assertNotIn("ios_sandbox_iap", preset)
+
+    def test_store_candidate_keeps_one_routing_path_and_no_sample_units(self):
+        import sys
+        trial = Path('scripts/core/trial_ads.gd')
+        (self.src / trial.parent).mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / trial, self.src / trial)
+        with patch.object(export,'ROOT',self.src), patch.object(sys,'path',[str(ROOT/'tools'),*sys.path]):
+            for name,state in [('live',dict(commerce=7,liveAds=True)),('stale',dict(commerce=6,liveAds=False))]:
+                with patch.object(export,'verified_service',return_value=state),self.assertRaises(ValueError):
+                    export.stage(self.tmp/name,7,False,distribution=True)
+            dest = self.tmp/'release'
+            with patch.object(export,'verified_service',return_value=dict(commerce=7,liveAds=False)):
+                export.stage(dest,7,False,distribution=True)
+            for path in (trial,Path('data/mobile_services.json')):
+                self.assertNotIn('3940256099942544',(dest/path).read_text(encoding='utf-8'))
+            self.assertIn('verified_units',(dest/trial).read_text(encoding='utf-8'))
+            deployed = (dest/'data/mobile_services.json').read_bytes()
+            self.assertEqual(json.loads(deployed),verify.production_config())
+            self.assertEqual(deployed,(json.dumps(verify.production_config(), indent=2, sort_keys=True)+'\n').encode())
+        self.assertIn('testFlightInternalTestingOnly=False',(ROOT/'tools/ios/distribute.py').read_text())
 
     def test_separate_store_project_never_repurposes_internal_product(self):
         import sys, plistlib
@@ -158,7 +178,7 @@ class StorePackaging(unittest.TestCase):
         info = dict(CFBundleIdentifier=configs.BUNDLE, GADDelayAppMeasurementInit=True,
                     GADApplicationIdentifier=export.CONFIG["test_gad_app_id"])
         plist.write_bytes(plistlib.dumps(info))
-        with patch.object(configs,"ROOT",self.src), patch.object(export,"ROOT",self.src), patch.object(export,"verified_service"):
+        with patch.object(configs,"ROOT",self.src), patch.object(export,"ROOT",self.src), patch.object(export,"verified_service",return_value=dict(commerce=7,liveAds=False)):
             # Never invoke a native ad SDK in this test.
             export.stage(base/"game", 5, False, distribution=True)
             project.write_text("PF_IOS_SANDBOX")
@@ -223,14 +243,14 @@ class StorePackaging(unittest.TestCase):
     def test_build_forwards_mode_to_godot_and_swift(self):
         sh = (ROOT / "tools/build_ios_rc.sh").read_text(encoding="utf8")
         self.assertRegex(sh, r'simulator\).*set -- --smoke ;;')
-        self.assertRegex(sh, r'device\).*set -- --sandbox-iap ;;')
+        self.assertRegex(sh, r'device\).*set -- --store-distribution ;;')
         for program in ("configure_ios_export.py", "attach.rb"):
             self.assertRegex(sh, program + r'.*"\$@"')
         rb = (ROOT / "tools/ios/attach.rb").read_text(encoding="utf8")
-        self.assertIn("if store_options == ['--sandbox-iap']", rb)
+        self.assertIn("if store_options == ['--store-distribution']", rb)
         self.assertIn("SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]", rb)
-        self.assertIn("PF_IOS_SANDBOX", rb)
-        self.assertNotIn("PF_IOS_PRODUCTION", rb)
+        self.assertNotIn("PF_IOS_SANDBOX", rb)
+        self.assertIn("PF_IOS_PRODUCTION", rb)
         for path in ("project.godot", "tools/build52.py"):
             self.assertNotIn("ios_sandbox_iap", (ROOT / path).read_text(encoding="utf8"))
 
@@ -265,15 +285,15 @@ class StorePackaging(unittest.TestCase):
 
 
 class ResourceChecks(unittest.TestCase):
-    device = b'internal_ads,ios_sandbox_iap "ios_store": "sandbox" "environment": "official_test_ads"'
+    device = b'ios_production_iap,store_distribution "ios_store": "production" "environment": "distribution" "account_store_ready": true'
     simulator = b'internal_ads ios_check.gd "ios_store": "catalog" "environment": "official_test_ads"'
 
     def test_artifact_mismatch_and_fixture_rejection(self):
         verify.check_store_resources(self.simulator, "simulator")
         verify.check_store_resources(self.device, "device")
         for blob in (self.simulator, self.device + b"ios_check.gd", self.device + b"validate_sandbox.gd",
-                     self.device + b"fixture price", self.device + b"ios_production_iap",
-                     self.device.replace(b"ios_sandbox_iap", b""), self.device.replace(b"internal_ads", b"")):
+                     self.device + b"fixture price", self.device + b"ios_sandbox_iap", self.device + b"internal_ads", self.device + b"ca-app-pub-3940256099942544/",
+                     self.device.replace(b"ios_production_iap", b""), self.device.replace(b"store_distribution", b"")):
             with self.assertRaises(ValueError):
                 verify.check_store_resources(blob, "device")
         with self.assertRaises(ValueError):

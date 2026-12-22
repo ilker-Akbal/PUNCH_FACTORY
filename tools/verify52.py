@@ -4,7 +4,9 @@ from zipfile import ZipFile
 from verify_packages import ROOT, SDK, JAVA, pck_entries
 from service_config import internal, BUNDLE
 
-B=ROOT/'build/b52'
+BUILD7=os.environ.get('PF_BUILD7')=='1'
+B=ROOT/('build/b52/build7' if BUILD7 else 'build/b52')
+CODE='16' if BUILD7 else '15'
 OUT=B/'packages'
 WIN=OUT/'windows/PunchFactory-5.2.exe'
 APK=OUT/'android/PunchFactory-5.2.apk'
@@ -90,21 +92,25 @@ def main():
     _,previous=pck_entries(ROOT/'build/b51/packages/windows/PunchFactory-City.pck')
     for key in ('levels','store_catalog','products','factory_catalog'):
         key='data/'+key+'.json'
-        assert files[key]==previous[key]
+        if key=='data/store_catalog.json' and BUILD7:
+            current=json.loads(files[key])
+            assert current.pop('remove_ads')=={'type':'non_consumable','id':BUNDLE+'.remove_ads'}
+            assert current==json.loads(previous[key])
+        else:assert files[key]==previous[key]
     command(JAVA,'-jar',SDK/'lib/apksigner.jar','verify',APK)
     command(SDK/'zipalign.exe','-c','-P','16','4',APK)
     tree=command(SDK/'aapt.exe','dump','xmltree',APK,'AndroidManifest.xml')
     assert not any(x in tree for x in ['FirebaseInitProvider','MobileAdsInitProvider','ACCESS_ADSERVICES','permission.AD_ID','ACCESS_FINE_LOCATION','ACCESS_COARSE_LOCATION'])
     assert 'ca-app-pub-3940256099942544~3347511713' in tree
     info=command(SDK/'aapt.exe','dump','badging',APK)
-    assert "name='"+BUNDLE+".lab52' versionCode='15' versionName='1.0.0'" in info
+    assert "name='"+BUNDLE+".lab52' versionCode='"+CODE+"' versionName='1.0.0'" in info
     out['permissions']=re.findall(r"uses-permission: name='([^']+)'",info)
     out['zipalign_16k']=out['apk_verified']=True
     if bundle:
         bt=ROOT/'.local/mobile-tools/bundletool-all-1.18.3.jar'
         command(JAVA,'-jar',bt,'validate','--bundle='+str(AAB))
         xml=command(JAVA,'-jar',bt,'dump','manifest','--bundle='+str(AAB))
-        assert 'package="'+BUNDLE+'"' in xml and 'versionCode="15"' in xml
+        assert 'package="'+BUNDLE+'"' in xml and 'versionCode="'+CODE+'"' in xml
         assert not any(x in xml for x in ['FirebaseInitProvider','MobileAdsInitProvider','permission.AD_ID','ACCESS_ADSERVICES'])
         v=command(JAVA.parent/'jarsigner.exe','-J-Duser.language=en','-verify',AAB)
         assert 'jar verified.' in v and 'jar is unsigned' not in v

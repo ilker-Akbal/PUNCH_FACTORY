@@ -332,6 +332,10 @@ func run() -> void:
 		for sku in shop.buttons:
 			check(sku+" price guard",FactoryPacks.catalog()[sku].currency==currency and shop.buttons[sku].disabled and not app.mobile.can_buy(sku))
 		await capture("shop_"+currency)
+	shop.select("remove")
+	var remove=shop.get_node("RemoveAds")
+	check("separate permanent item in catalog",remove.disabled and not app.mobile.can_buy(app.mobile.REMOVE))
+	await capture("shop_remove")
 	# Simulator-only fixture for the reported level. Restore the test profile
 	# before the separate earned-currency and cold-relaunch assertions.
 	var original=app.profile.duplicate(true)

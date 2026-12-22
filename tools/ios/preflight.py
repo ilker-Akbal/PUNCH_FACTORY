@@ -33,13 +33,22 @@ def inspect(client, save, expected=None):
     save(store_version=client.config['version'], store_state=client.store_version())
     previous = client.prior_release()
     route, _, _ = prior_group(client, previous, save)
-    catalog = json.loads((ROOT/'data/store_catalog.json').read_text())['consumables']
+    book = json.loads((ROOT/'data/store_catalog.json').read_text())
+    catalog = book['consumables']
     expected = {item['id'] for item in catalog}
     products = [r['attributes'] for r in client.list(client.app+'/inAppPurchasesV2', {})]
     actual = {p['productId'] for p in products if p['inAppPurchaseType']=='CONSUMABLE'}
     save(consumables_verified=len(expected & actual), eligible=False)
     if len(expected)!=6 or expected != actual or sum(p['inAppPurchaseType']=='CONSUMABLE' for p in products)!=6:
         raise RuntimeError('Unexpected Apple consumable catalog')
+    sku = 'com.ilkerakbal.punchfactory.remove_ads'
+    states = {'READY_TO_SUBMIT','APPROVED','PENDING_BINARY_APPROVAL','WAITING_FOR_REVIEW','IN_REVIEW'}
+    rights = [p for p in products if p['productId']==sku]
+    if (book.get('remove_ads') != {'id':sku,'type':'non_consumable'} or len(rights)!=1
+            or rights[0]['inAppPurchaseType']!='NON_CONSUMABLE'
+            or any(row.get('state') not in states for row in products if row['productId'] in expected | {sku})):
+        raise RuntimeError('Incomplete sale catalog or invalid Remove Ads product')
+    save(remove_ads_verified=True, remove_ads_state=rights[0]['state'])
     client.target=candidate
     save(target=candidate)
     save(eligible=True, existing_record_verified=True)

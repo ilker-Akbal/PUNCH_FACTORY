@@ -13,7 +13,7 @@ mkdir -p "$out/xcode" "$evidence"
 case "$kind" in
   # The official 4.7.2 simulator archive contains Intel objects only.
   simulator) sdk=iphonesimulator; arch=x86_64; destination='generic/platform=iOS Simulator'; set -- --smoke ;;
-  device) sdk=iphoneos; arch=arm64; destination='generic/platform=iOS'; set -- --sandbox-iap ;;
+  device) sdk=iphoneos; arch=arm64; destination='generic/platform=iOS'; set -- --store-distribution ;;
   *) exit 2 ;;
 esac
 python3 tools/configure_ios_export.py "$out/game" --build "$number" "$@"

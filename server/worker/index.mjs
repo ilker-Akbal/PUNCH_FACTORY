@@ -1,6 +1,6 @@
 import {randomUUID, randomBytes} from 'node:crypto'
 import {Buffer} from 'node:buffer'
-import {price,products,offers,validate,verifyDaily,fields,requireValid as check} from './game.mjs'
+import {price,products,removeAds,offers,validate,verifyDaily,fields,requireValid as check} from './game.mjs'
 import {digest,identify,purchase,refundNotification,revokeApple,signedReward} from './providers.mjs'
 import layout from './placements.json' with {type:'json'}
 
@@ -19,10 +19,22 @@ export async function balances(db,uid){
   const wallet=Object.fromEntries(currencies.map(k=>[k,0]))
   for(const row of results)wallet[row.currency]=Math.max(0,row.n)
   const {n:built}=await first(db,"SELECT count(*) n FROM ledger WHERE owner=? AND kind='city'",uid)
-  return {wallet,built}
+  const {results:parts}=await statement(db,"SELECT subject,-delta AS paid FROM ledger WHERE owner=? AND kind='city_part'",uid).all()
+  return {wallet,built,city_funds:Object.fromEntries(parts.map(row=>[row.subject.slice(5),row.paid]))}
 }
 export async function settle(db,uid,fact,t){
   const {product,transaction,revoked}=fact
+  if(product===removeAds){
+    check(match(transaction,/^[0-9a-f]{64}$/) && typeof revoked==='boolean')
+    const ref='ios:'+transaction
+    const r=await execute(db,`INSERT INTO entitlements(reference,owner,product,revoked,checked)
+      SELECT ?,?,?,?,? WHERE EXISTS(SELECT 1 FROM players WHERE owner=? AND deleting=0)
+      ON CONFLICT(reference) DO UPDATE SET revoked=max(revoked,excluded.revoked),checked=max(checked,excluded.checked)
+      WHERE owner=excluded.owner AND product=excluded.product`,ref,uid,product,+revoked,t,uid)
+    check(r.meta.changes===1)
+    const current=await first(db,'SELECT revoked FROM entitlements WHERE owner=? AND reference=?',uid,ref)
+    return {verified:true,product,transaction,revoked:!!current.revoked}
+  }
   const pack=products.get(product)
   check(pack && match(transaction,/^[0-9a-f]{64}$/) && typeof revoked==='boolean')
   const key='ios:'+transaction
@@ -39,7 +51,22 @@ export async function settle(db,uid,fact,t){
 export async function spend(db,uid,command,action,t){
   check(match(command,/^[a-f0-9]{32}$/))
   const key='spend:'+uid+':'+command
-  if(Object.hasOwn(action,'city_step')){
+  let applied=0
+  if(Object.hasOwn(action,'contribution')){
+    // No currency grant or unlock. This receipt attests only to the actual
+    // server debit. Local progress must independently fund the remainder.
+    const {contribution:part}=action
+    if(Object.hasOwn(action,'city_step')){
+      fields(action,['city_step','contribution'])
+      check(Number.isSafeInteger(part) && part>0 && part<=price(action.city_step))
+      await entry(db,key,uid,'coins',-part,'city_part','city:'+action.city_step,t).run()
+    }else{
+      fields(action,['helper','fund','binding','contribution'])
+      check(action.helper==='hint' && action.fund==='diamonds' && part===1 && match(action.binding,/^[0-9a-f]{64}$/))
+      await entry(db,key,uid,'diamonds',-1,'assist','hint:'+action.binding,t).run()
+    }
+    applied=part
+  }else if(Object.hasOwn(action,'city_step')){
     fields(action,['city_step'])
     const step=action.city_step
     await entry(db,key,uid,'coins',-price(step),'city','city:'+step,t).run()
@@ -50,7 +77,7 @@ export async function spend(db,uid,command,action,t){
     const cost=fund==='diamonds'&&helper==='hint'?2:1
     await entry(db,key,uid,fund,-cost,'assist',helper+':'+binding,t).run()
   }
-  return {command,...await balances(db,uid)}
+  return {command,applied,...await balances(db,uid)}
 }
 export async function quota(db,uid,t) {
   const used=Object.fromEntries(Object.keys(offers).map(k=>[k,0]))
@@ -79,7 +106,10 @@ export async function award(db,event,t) {
   const {platform,slot,offer}=pairs[0]
   check(event.item===offer.item && event.quantity===offer.qty && Number.isSafeInteger(event.at) && event.at<=t+60)
   // Only an explicitly marked, signed panel probe can succeed without a ticket.
-  if(event.ticket==='pf_panel_check')return {accepted:true,credited:false}
+  if(event.ticket==='pf_panel_check'){
+    check(event.at>=t-3600)
+    return {accepted:true,credited:false}
+  }
   check(match(event.ticket,/^[\w-]{43}$/))
   const ticket=digest(event.ticket)
   const row=await first(db,'SELECT * FROM tickets WHERE ticket=? AND platform=? AND slot=?',ticket,platform,slot)
@@ -103,6 +133,7 @@ export async function merge(db,uid,row,data){
   const selected=data.choice==='local'?data.snapshot:data.choice==='remote'?old:JSON.parse(row.previous||'null')
   check(selected?.completed)
   const state={...selected,completed:[...new Set([...(old.completed||[]),...data.snapshot.completed])].sort((a,b)=>a-b)}
+  if(old.city || data.snapshot.city)state.city=Math.max(old.city||0,data.snapshot.city||0)
   validate(state)
   const text=JSON.stringify(state)
   check(Buffer.byteLength(text)<120000)
@@ -114,7 +145,9 @@ export async function merge(db,uid,row,data){
 export async function eraseLocal(db,uid,t,receipt=null){
   await db.batch([
     statement(db,`INSERT OR IGNORE INTO fences SELECT reference,? FROM ledger WHERE owner=? AND kind IN ('purchase','reward','refund')`,t+180*86400,uid),
-    statement(db,'INSERT OR IGNORE INTO fences VALUES(?,?)','uid:'+uid,t+86400),
+    statement(db,`INSERT INTO fences SELECT ?,? WHERE EXISTS(SELECT 1 FROM players WHERE owner=? AND deleting=1)
+      OR EXISTS(SELECT 1 FROM deletion_jobs WHERE receipt=? AND owner=? AND phase IN ('confirmed','erasing'))
+      ON CONFLICT(reference) DO UPDATE SET expires=max(expires,excluded.expires)`,'uid:'+uid,t+86400,uid,receipt,uid),
     statement(db,'DELETE FROM players WHERE owner=? AND deleting=1',uid),
     statement(db,`UPDATE deletion_jobs SET phase=CASE WHEN phase='confirmed' THEN 'done' ELSE 'purged' END,owner=NULL
       WHERE receipt=? AND owner=? AND phase IN ('confirmed','erasing')
@@ -140,7 +173,7 @@ async function deleteAccount(env,id,data,t){
     // cascade is recoverable by the status endpoint or the scheduled event.
     const [claim]=await db.batch([
       statement(db,`INSERT INTO deletion_jobs SELECT ?,?,?,'confirmed'
-        WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)`,receipt,uid,t,'uid:'+uid,t),
+        WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>=?)`,receipt,uid,t,'uid:'+uid,id.authTime+86400),
       statement(db,`UPDATE players SET deleting=1 WHERE owner=? AND EXISTS(
         SELECT 1 FROM deletion_jobs WHERE receipt=? AND owner=? AND phase='confirmed')`,uid,receipt,uid)
     ])
@@ -151,7 +184,7 @@ async function deleteAccount(env,id,data,t){
   }
   // Claim before revocation. Only a fresh, verified provider may start a job.
   const claim=await execute(db,`INSERT INTO deletion_jobs SELECT ?,?,?,'revoking'
-    WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)`,receipt,uid,t,'uid:'+uid,t)
+    WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>=?)`,receipt,uid,t,'uid:'+uid,id.authTime+86400)
   check(claim.meta.changes===1)
   try{
     if(id.apple)await revokeApple(env,id.apple,data.code)
@@ -216,7 +249,7 @@ export function distribution(env,id,context){
 function publicAdPolicy(env,context){
   const deny={enabled:false}
   const {country,region,platform,os}=context||{}
-  if(env.SCOPE!=='Production'||typeof country!=='string'||country==='XX'||
+  if(env.SCOPE!=='Production'||env.LIVE_ADS!=='approved'||typeof country!=='string'||country==='XX'||
       !/^[A-Z]{2}$/.test(country)||!['ios','android'].includes(platform)||!env.REVIEWED_MARKETS)return deny
   try{
     const market=JSON.parse(env.REVIEWED_MARKETS)[country]
@@ -240,24 +273,39 @@ export async function command(env,id,path,data,t,context){
   // An ID verified against Firebase and its current linked provider suffices
   // for ordinary cloud saves. No age, UID or consent value comes from the
   // request body. Removing a previous override must not re-open access.
-  // Refreshing a shared Firebase token must not extend a pre-erasure
-  // Sandbox session past the 24-hour fence. Require a fresh provider login.
-  if(env.SCOPE==='Sandbox')check(Number.isInteger(id.authTime) && id.authTime<=t && t-id.authTime<86400)
-  if(path==='session')fields(data,[])
+  // iat changes on token refresh. Only Firebase's verified auth_time proves
+  // a provider sign-in after deletion. A silent restore never creates a row.
+  const mode=path==='session' ? data.mode : undefined
+  if(path==='session'){
+    fields(data,mode===undefined?[]:['mode'])
+    check(mode===undefined || ['login','restore'].includes(mode))
+  }
+  const saved=await first(db,'SELECT created FROM players WHERE owner=?',uid)
+  const epoch=await first(db,'SELECT since FROM session_epochs WHERE owner=?',uid)
+  const fence=await first(db,'SELECT expires FROM fences WHERE reference=? AND expires>?','uid:'+uid,t)
+  if(env.SCOPE==='Sandbox' || epoch || fence)check(Number.isInteger(id.authTime) && id.authTime<=t)
+  if(epoch)check(id.authTime>=epoch.since)
+  if(fence)check(id.authTime>fence.expires-86400)
+  if(path==='session' && !saved){
+    if(mode==='restore')return {absent:true}
+    check(Number.isInteger(id.authTime) && id.authTime<=t && t-id.authTime<=300)
+    if(fence)check(mode==='login')
+  }
   if(id.standard!==true && path==='session')await execute(db,
     'INSERT OR IGNORE INTO access_overrides SELECT owner FROM players WHERE owner=?',uid)
   const standard=id.standard===true && !await first(db,'SELECT 1 FROM access_overrides WHERE owner=?',uid)
   const normal=standard || id.eligible===true
   if(path==='session' && !normal){
-    check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
+    check(!fence || saved || mode==='login')
     const player=await first(db,"SELECT handle FROM players WHERE owner=?",uid)
     return {delete_only:true,account:player?.handle||randomUUID(),provider:id.provider,apple_linked:!!id.apple}
   }
   check(path==='delete'||normal)
-  if(path==='session'){
+  if(path==='session' && !saved){
     await execute(db,`INSERT INTO players(owner,handle,created)
-      SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)
-      ON CONFLICT(owner) DO NOTHING`,uid,randomUUID(),t,'uid:'+uid,t)
+      SELECT ?,?,? WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>=?)
+      AND NOT EXISTS(SELECT 1 FROM deletion_jobs WHERE owner=?)
+      ON CONFLICT(owner) DO NOTHING`,uid,randomUUID(),t,'uid:'+uid,id.authTime+86400,uid)
   }
   const row=await first(db,'SELECT * FROM players WHERE owner=?',uid)
   if(row && id.eligible===true && path==='session')
@@ -271,7 +319,7 @@ export async function command(env,id,path,data,t,context){
   switch(path){
     case 'ad-policy':fields(data,[]);return {advertising}
     case 'session':
-      return {account:row.handle,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),
+      return {account:row.handle,recreated:!!fence && !saved,apple_linked:!!id.apple,provider:id.provider,progress:progress(row),
         advertising,...await balances(db,uid)}
     case 'sync':fields(data,[]);return {...await balances(db,uid),progress:progress(row),advertising}
     case 'progress':fields(data,[]);return progress(row)
@@ -329,8 +377,10 @@ export default {
       const db=env.DB
       if(callback){
         check(request.method==='GET' && env.SCOPE==='Production')
-        const event=await signedReward(request.url.slice(request.url.indexOf('?')+1))
+        const event=await signedReward(request.url.slice(request.url.indexOf('?')+1),undefined,s=>{stage=s})
+        stage='ssv_scope'
         check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        stage='ssv_placement'
         return json(await award(db,event,t))
       }
       if(request.method==='GET' && url.pathname==='/v1/ad-policy'){
@@ -338,9 +388,16 @@ export default {
         // A policy response never creates a player, permission, ticket or balance.
         return json({advertising:publicAdPolicy(env,edge(request))})
       }
+      if(request.method==='GET' && url.pathname==='/v1/test-ads'){
+        check(env.SCOPE==='Sandbox' && !url.search && (await first(db,'SELECT name FROM realm'))?.name==='Sandbox')
+        return json({units:{"banner": "ca-app-pub-3940256099942544/2435281174", "interstitial": "ca-app-pub-3940256099942544/4411468910", "rewarded": "ca-app-pub-3940256099942544/1712485313"}})
+      }
       if(request.method==='GET' && url.pathname==='/v1/health'){
         check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
-        return json({service:'punch-factory',version:1,scope:env.SCOPE,db:true,sandboxDeletion:env.SCOPE==='Sandbox',
+        await first(db,'SELECT count(*) n FROM session_epochs WHERE 0')
+        await first(db,'SELECT count(*) n FROM entitlements WHERE 0')
+        check((await first(db,"SELECT name FROM sqlite_master WHERE type='trigger' AND name='new_epoch'"))?.name==='new_epoch')
+        return json({service:'punch-factory',version:1,commerce:7,liveAds:env.SCOPE==='Production' && env.LIVE_ADS==='approved',scope:env.SCOPE,db:true,sandboxDeletion:env.SCOPE==='Sandbox',
           identity:!!env.FIREBASE_WEB_API_KEY,appleRevocation:!!env.APPLE_SIGN_IN_P8,
           store:!!(env.IAP_PRIVATE_KEY && env.IAP_ISSUER_ID && env.IAP_KEY_ID)})
       }
@@ -371,7 +428,7 @@ export default {
       const path=url.pathname.slice(4)
       stage=path==='session'?'d1_session':'command'
       return json(await command(env,id,path,body,t,edge(request)))
-    }catch{return json(url.pathname==='/v1/session'?{error:'operation_denied',stage}:{error:'operation_denied'},callback?400:403)}
+    }catch{return json(callback || url.pathname==='/v1/session'?{error:'operation_denied',stage}:{error:'operation_denied'},callback?400:403)}
   },
   async scheduled(_,env){
     check((await first(env.DB,'SELECT name FROM realm'))?.name===env.SCOPE)

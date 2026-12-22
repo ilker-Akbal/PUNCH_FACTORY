@@ -31,6 +31,15 @@ import java.util.*;
 /** Real SDK boundary. GDScript authorizes settlement only after verified durable delivery. */
 public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUpdatedListener {
     private String PRODUCT="";
+    private static final String REMOVE="com.ilkerakbal.punchfactory.remove_ads";
+    private boolean removeOwned=false, rightsReady=false;
+    private int rightsGeneration=0;
+    private void ownership(boolean owned, boolean known) {
+        if(owned || known) removeOwned=owned;
+        rightsReady=known;
+        if(!rightsReady || removeOwned) { hide(); transition=null; }
+        event("ownership",known?"verified":"unknown","owned",removeOwned,"product",REMOVE);
+    }
     private BillingClient billing;
     private final Set<String> packs=new LinkedHashSet<>();
     private final Map<String,ProductDetails> offers=new HashMap<>();
@@ -190,7 +199,7 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
             @Override public void onAdFailedToShowFullScreenContent(AdError e){adShowing=false;event("ad","unavailable","id",ticket);}
         };
         if(slot.equals("interstitial")){
-            if(transition==null){adShowing=false;event("ad","unavailable","id",ticket);return;}
+            if(!rightsReady || removeOwned || transition==null){adShowing=false;event("ad","unavailable","id",ticket);return;}
             InterstitialAd ad=transition;transition=null;
             ad.setFullScreenContentCallback(cb);ad.show(getActivity());return;
         }
@@ -219,14 +228,15 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
                 case "consent":if(started)consentStart(d);break;
                 case "pause_ads":revision++;allowed=false;transition=null;hide();break;
                 case "stop_ads":revision++;allowed=false;transition=null;slots=null;hide();break;
+                case "cancel_automatic":transition=null;hide();break;
                 case "hide":hide();break;
                 case "cancel":revision++;break;
-                case "banner":if(enabled())placeBanner(d);break;
+                case "banner":if(enabled() && rightsReady && !removeOwned)placeBanner(d);break;
                 case "prepare":
                     if(!enabled())return;
                     int attempt=revision;
                     InterstitialAd.load(getActivity(),slots.getString("interstitial"),request(),new InterstitialAdLoadCallback(){
-                        @Override public void onAdLoaded(InterstitialAd ad){if(attempt==revision && enabled()){transition=ad;event("interstitial","ready");}}
+                        @Override public void onAdLoaded(InterstitialAd ad){if(attempt==revision && enabled() && rightsReady && !removeOwned){transition=ad;event("interstitial","ready");}}
                         @Override public void onAdFailedToLoad(LoadAdError e){event("interstitial","failed","code",e.getCode());}
                     });
                     break;
@@ -289,16 +299,19 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
         UserMessagingPlatform.showPrivacyOptionsForm(getActivity(),error->{ event("overlay","closed"); if(attempt==revision)consentResult(error); });
     }); }
     @UsedByGodot public void reconcile() { ui(()-> {
-        if(billing==null || packs.size()!=6 || packs.contains(PRODUCT)) { event("store","unavailable"); return; }
+        if(billing==null || packs.size()!=6 || packs.contains(PRODUCT) || packs.contains(REMOVE)) { event("store","unavailable"); return; }
         List<QueryProductDetailsParams.Product> query=new ArrayList<>();
-        for(String id:packs) query.add(QueryProductDetailsParams.Product.newBuilder()
+        Set<String> sale=new LinkedHashSet<>(packs);
+        sale.add(REMOVE);
+        final int generation=++rightsGeneration;
+        for(String id:sale) query.add(QueryProductDetailsParams.Product.newBuilder()
             .setProductId(id).setProductType(BillingClient.ProductType.INAPP).build());
         billing.queryProductDetailsAsync(QueryProductDetailsParams.newBuilder().setProductList(query).build(),(result,details)->ui(()-> {
             offers.clear();
             Map<String,String> prices=new HashMap<>();
             if(result.getResponseCode()==BillingClient.BillingResponseCode.OK) {
                 for(ProductDetails d:details.getProductDetailsList()) {
-                    if(!packs.contains(d.getProductId()) || !BillingClient.ProductType.INAPP.equals(d.getProductType())) continue;
+                    if(!sale.contains(d.getProductId()) || !BillingClient.ProductType.INAPP.equals(d.getProductType())) continue;
                     List<ProductDetails.OneTimePurchaseOfferDetails> list=d.getOneTimePurchaseOfferDetailsList();
                     if(list==null || list.isEmpty() || list.get(0).getPriceAmountMicros()<=0 || list.get(0).getFormattedPrice().isEmpty()) continue;
                     offers.put(d.getProductId(),d);
@@ -309,20 +322,24 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
                 "prices",new JSONObject(prices),"code",result.getResponseCode());
         }));
         billing.queryPurchasesAsync(QueryPurchasesParams.newBuilder().setProductType(BillingClient.ProductType.INAPP).build(),(r,purchases)->ui(()-> {
-            if(r.getResponseCode()!=BillingClient.BillingResponseCode.OK) { event("restore","unavailable","code",r.getResponseCode()); return; }
+            if(generation!=rightsGeneration)return;
+            if(r.getResponseCode()!=BillingClient.BillingResponseCode.OK) { ownership(false,false);event("restore","unavailable","code",r.getResponseCode()); return; }
+            boolean hasRemove=false;
             JSONArray waiting=new JSONArray();
             for(Purchase owned:purchases) {
                 if(owned.getPurchaseState()==Purchase.PurchaseState.PENDING && owned.getProducts().size()==1)
                     waiting.put(owned.getProducts().get(0));
+                if(owned.getProducts().contains(REMOVE))hasRemove=true;
                 accept(owned,"");
             }
+            if(!hasRemove && generation==rightsGeneration)ownership(false,true);
             event("restore",purchases.isEmpty()?"no_current_purchases":"complete","pending",waiting);
         }));
     }); }
     @UsedByGodot public void restore() { reconcile(); }
     @UsedByGodot public void purchase(String sku) { ui(()-> {
         ProductDetails product=offers.get(sku);
-        if(billing==null || !billing.isReady() || product==null || publicKey.isEmpty() || !requested.isEmpty()) {
+        if(billing==null || !billing.isReady() || product==null || (REMOVE.equals(sku) && (!rightsReady || removeOwned)) || publicKey.isEmpty() || !requested.isEmpty()) {
             event("purchase","unavailable","product",sku); return;
         }
         ProductDetails.OneTimePurchaseOfferDetails offer=product.getOneTimePurchaseOfferDetailsList().get(0);
@@ -351,7 +368,8 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
     private void accept(Purchase p,String expected) {
         String sku=p.getProducts().size()==1?p.getProducts().get(0):"";
         boolean pack=packs.contains(sku);
-        if((!pack && !PRODUCT.equals(sku)) || (!expected.isEmpty() && !sku.equals(expected)) ||
+        if(REMOVE.equals(sku))ownership(false,false);
+        if((!pack && !PRODUCT.equals(sku) && !REMOVE.equals(sku)) || (!expected.isEmpty() && !sku.equals(expected)) ||
             !getActivity().getPackageName().equals(p.getPackageName()) || p.getQuantity()!=1) {
             event("purchase","invalid_purchase","product",expected); return;
         }
@@ -365,10 +383,11 @@ public final class PunchFactoryMobile extends GodotPlugin implements PurchasesUp
             if(!check.verify(Base64.decode(p.getSignature(),Base64.DEFAULT)) || p.getPurchaseToken().isEmpty()) {
                 event("purchase","unverified","product",sku); return;
             }
+            if(REMOVE.equals(sku)){rightsGeneration++;ownership(true,true);}
             verified.put(p.getPurchaseToken(),p);
             JSONObject proof=new JSONObject().put("data",p.getOriginalJson()).put("signature",p.getSignature());
             JSONObject receipt=new JSONObject().put("platform","android").put("id",p.getPurchaseToken()).put("product",sku)
-                .put("kind",pack?"consumable":"legacy").put("quantity",1)
+                .put("kind",pack?"consumable":REMOVE.equals(sku)?"permanent":"legacy").put("quantity",1)
                 .put("account",p.getAccountIdentifiers()==null ? "" : p.getAccountIdentifiers().getObfuscatedAccountId())
                 .put("bundle",p.getPackageName()).put("proof",proof.toString()).put("revoked",false);
             event("receipt","verified","receipt",receipt,"requested",expected);

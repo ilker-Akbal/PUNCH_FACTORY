@@ -16,7 +16,7 @@ import GoogleSignIn
     private var banner: BannerView?
     private var bannerGeneration = 0
     private var cloudSandbox = false
-    private var selectingDistribution = false
+    private var routeVerified = false
     private var accountsEnabled = false
     private var units = [String:String]()
     private var interstitial: InterstitialAd?
@@ -63,12 +63,158 @@ import GoogleSignIn
     private var adsInitialized = false
     private var testUnits = false
     private var bannerLimit = 0
+    #if !PF_IOS_PRODUCTION
     private let officialUnits = [
         "app_id":"ca-app-pub-3940256099942544~1458002511",
         "banner":"ca-app-pub-3940256099942544/2435281174",
         "interstitial":"ca-app-pub-3940256099942544/4411468910",
         "rewarded":"ca-app-pub-3940256099942544/1712485313"
     ]
+    #endif
+    private let removeID = "com.ilkerakbal.punchfactory.remove_ads"
+    private var automaticBlocked = true
+    private var automaticGeneration = 0
+    private var ownershipGeneration = 0
+    private var routeGeneration = 0
+    private var pinnedRoute: String?
+    private var authListener: NSObjectProtocol?
+    private var authScope: String { "PF.Auth." + storeChannel }
+    private var ownerKey: String? {
+        guard FirebaseApp.app() != nil, let uid=Auth.auth().currentUser?.uid else { return nil }
+        let digest = SHA256.hash(data:Data(uid.utf8)).map { String(format:"%02x",$0) }.joined()
+        return authScope + ".owner." + digest
+    }
+    private func resolveStore() {
+        #if PF_IOS_PRODUCTION && !PF_IOS_SANDBOX && !targetEnvironment(simulator)
+        guard Bundle.main.bundleIdentifier == "com.ilkerakbal.punchfactory", !started else { return }
+        routeGeneration += 1
+        let stamp = routeGeneration
+        Task {
+            var cached = true
+            var route = UserDefaults.standard.string(forKey:"PF.VerifiedStore")
+            do {
+                guard case .verified(let app) = try await AppTransaction.shared,
+                      app.bundleID == Bundle.main.bundleIdentifier,
+                      app.environment == .sandbox || app.environment == .production else {
+                    event("route","failed"); return
+                }
+                route = app.environment == .sandbox ? "sandbox" : "production"
+                cached = false
+            } catch { /* An offline hint selects a save only. No payment authority. */ }
+            guard stamp == routeGeneration, !started else {return}
+            guard let channel=route, ["sandbox","production"].contains(channel) else {
+                event("route","failed"); return
+            }
+            pinnedRoute=channel
+            routeVerified = !cached
+            if !cached {UserDefaults.standard.set(channel,forKey:"PF.VerifiedStore")}
+            event("route",cached ? "offline" : "verified",["environment":channel,"bundle":"com.ilkerakbal.punchfactory"])
+        }
+        #endif
+    }
+    private func cancelAutomatic(){
+        automaticGeneration += 1
+        interstitial=nil
+        hideBanner()
+    }
+    private func ownership(_ owned:Bool, verified:Bool) {
+        let key="PF.AdFree."+storeChannel
+        if verified { UserDefaults.standard.set(owned,forKey:key) }
+        let protected=owned || (!verified && UserDefaults.standard.bool(forKey:key))
+        automaticBlocked=protected || !verified
+        if automaticBlocked {cancelAutomatic()}
+        event("ownership",verified ? "verified" : "unknown",["product":removeID,"owned":protected,"environment":storeChannel])
+    }
+    private func refreshOwnership() async {
+        ownershipGeneration += 1
+        let ticket=ownershipGeneration
+        guard let app=await verifiedApp() else { if ticket==ownershipGeneration {ownership(false,verified:false)};return }
+        var current=false
+        var uncertain=false
+        for await entry in Transaction.currentEntitlements {
+            switch entry {
+            case .verified(let item):
+                if item.productID==removeID && item.productType == .nonConsumable &&
+                    item.appBundleID==expectedBundle && item.environment==app.environment &&
+                    item.revocationDate==nil && item.revocationReason==nil && item.ownershipType == .purchased {
+                    current=true
+                }
+            case .unverified(let unsafe, _):
+                if unsafe.productID == removeID {uncertain=true}
+            }
+        }
+        guard ticket==ownershipGeneration else {return}
+        if !current && UserDefaults.standard.bool(forKey:"PF.AdFree."+storeChannel) {
+            // A transient empty sequence isn't a signed refund.
+            if let latest=await Transaction.latest(for:removeID), case .verified(let tx)=latest,
+               tx.productID==removeID,tx.environment==app.environment,tx.appBundleID==expectedBundle,
+               tx.productType == .nonConsumable,tx.revocationDate != nil {
+                if ticket==ownershipGeneration {ownership(false,verified:true)}
+            } else if ticket==ownershipGeneration {ownership(true,verified:false)}
+            return
+        }
+        ownership(current,verified:!uncertain)
+    }
+    private func detachListener() {
+        if let authListener, FirebaseApp.app() != nil {Auth.auth().removeStateDidChangeListener(authListener)}
+        authListener=nil
+    }
+    private func restoreSession(_ stamp:Int) {
+        guard accountsEnabled, pinnedRoute==storeChannel,
+              let file=Bundle.main.path(forResource:"GoogleService-Info",ofType:"plist"),
+              let options=FirebaseOptions(contentsOfFile:file),options.projectID=="punch-factory",
+              options.bundleID==Bundle.main.bundleIdentifier else {
+            event("resume_auth","offline",["epoch":stamp]);return
+        }
+        if FirebaseApp.app()==nil {FirebaseApp.configure(options:options)}
+        detachListener()
+        authAttempt=UUID()
+        let attempt=authAttempt
+        authListener=Auth.auth().addStateDidChangeListener { [weak self] _, value in
+            Task { @MainActor [weak self] in
+                guard let self, attempt==self.authAttempt, self.authListener != nil else {return}
+                self.detachListener()
+                let defaults=UserDefaults.standard
+                guard let user=value, user.uid==Auth.auth().currentUser?.uid,
+                      !defaults.bool(forKey:self.authScope+".signedOut") else {
+                    self.event("resume_auth","none",["epoch":stamp]);return
+                }
+                // Never exchange a Firebase identity from the other distribution realm.
+                let owner=self.ownerKey.flatMap { defaults.string(forKey:$0) } ?? ""
+                if owner.isEmpty && !(self.storeChannel=="sandbox" && !defaults.bool(forKey:"PF.FirstUpgrade")) {
+                    self.event("resume_auth","none",["epoch":stamp]);return
+                }
+                var response:[String:Any]=["epoch":stamp,"account":owner]
+                guard self.routeVerified else {
+                    self.event("resume_auth","offline",response)
+                    return
+                }
+                do {
+                    if let apple=user.providerData.first(where:{$0.providerID=="apple.com"}) {
+                        let state: ASAuthorizationAppleIDProvider.CredentialState = try await withCheckedThrowingContinuation { next in
+                            ASAuthorizationAppleIDProvider().getCredentialState(forUserID:apple.uid){ state,error in
+                                if let error {next.resume(throwing:error)} else {next.resume(returning:state)}
+                            }
+                        }
+                        guard attempt==self.authAttempt else {return}
+                        if state == .revoked || state == .notFound {
+                            self.event("resume_auth","invalid",["epoch":stamp]);return
+                        }
+                    }
+                    let token=try await user.getIDToken(forcingRefresh:true)
+                    guard attempt==self.authAttempt,Auth.auth().currentUser?.uid==user.uid,!token.isEmpty else {return}
+                    response["token"]=token
+                    self.event("resume_auth","ok",response)
+                } catch {
+                    guard attempt==self.authAttempt else {return}
+                    let err=error as NSError
+                    let revoked=err.domain=="FIRAuthErrorDomain" && [17005,17011,17017,17021].contains(err.code)
+                    self.event("resume_auth",revoked ? "invalid" : "offline",response)
+                }
+            }
+        }
+    }
+
     private var loading = false
     private var showing = false
     private var operation = ""
@@ -112,14 +258,19 @@ import GoogleSignIn
             storeChannel = "sandbox"
         }
         #elseif PF_IOS_PRODUCTION && !PF_IOS_SANDBOX && !targetEnvironment(simulator)
-        if config["ios_store"] as? String == "production", accountsEnabled,
+        if let pinnedRoute, config["ios_store"] as? String == pinnedRoute, accountsEnabled,
            config["environment"] as? String == "distribution",
            config["live_traffic"] as? Bool == false,
-           endpoint == "https://punch-factory-production.ilkerakbal2.workers.dev/v1/",
+           endpoint == (pinnedRoute=="sandbox" ? "https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/" : "https://punch-factory-production.ilkerakbal2.workers.dev/v1/"),
            config["review_api"] as? String == "https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/" {
-            selectingDistribution = true
-            storeChannel = "production"
+            storeChannel = pinnedRoute
+            cloudSandbox = pinnedRoute == "sandbox"
+            testUnits = cloudSandbox
         }
+        #endif
+        #if targetEnvironment(simulator)
+        automaticBlocked=false
+        event("ownership","verified",["product":removeID,"owned":false,"environment":"catalog"])
         #endif
         if storeChannel != "catalog" {
             updates = Task { [weak self] in
@@ -205,15 +356,7 @@ import GoogleSignIn
                   app.bundleID == expectedBundle else { return nil }
             // Only Apple's verified app can select the environment. Pin it
             // for this process, including restore and unsolicited updates.
-            if selectingDistribution {
-                if app.environment == .sandbox {
-                    storeChannel = "sandbox"
-                    cloudSandbox = true
-                } else if app.environment != .production {
-                    return nil
-                }
-                selectingDistribution = false
-            }
+            if let pinnedRoute, pinnedRoute != storeChannel {return nil}
             guard (storeChannel == "sandbox" && app.environment == .sandbox) ||
                   (storeChannel == "production" && app.environment == .production) else { return nil }
             return app
@@ -230,8 +373,10 @@ import GoogleSignIn
             let app = await verifiedApp()
             guard generation == environmentCheck else { return }
             readyToBuy = app != nil
+            if readyToBuy {routeVerified=true}
             event("store_environment", readyToBuy ? "verified" : "failed",
-                  ["bundle": expectedBundle, "environment": storeChannel])
+                  ["bundle": expectedBundle, "environment": storeChannel, "payments":AppStore.canMakePayments])
+            if readyToBuy {await refreshOwnership()} else {ownership(false,verified:false)}
         }
     }
 
@@ -261,12 +406,12 @@ import GoogleSignIn
             defer { querying = false }
             products.removeAll()
             guard !expectedBundle.isEmpty, Bundle.main.bundleIdentifier == expectedBundle,
-                  packIDs.count == 6, !packIDs.contains(productID) else {
+                  packIDs.count == 6, !packIDs.contains(productID), !packIDs.contains(removeID), productID != removeID else {
                 event("store", "verification_unavailable"); return
             }
             do {
-                for item in try await Product.products(for: Array(packIDs)) {
-                    if packIDs.contains(item.id), item.type == .consumable, item.price > 0,
+                for item in try await Product.products(for: Array(packIDs) + [removeID]) {
+                    if (packIDs.contains(item.id) && item.type == .consumable) || (item.id == removeID && item.type == .nonConsumable), item.price > 0,
                        !item.displayPrice.isEmpty { products[item.id] = item }
                 }
                 event("store", products.isEmpty ? "unavailable" : "ready",
@@ -285,9 +430,10 @@ import GoogleSignIn
         let context = ["product": sku]
         let permission = authorizedSKU
         authorizedSKU = nil
-        guard permission == sku, readyToBuy, !ordering, pendingSKU == nil, !querying,
-              transactions.isEmpty, packIDs.contains(sku), let product = products[sku],
-              product.id == sku, product.type == .consumable, product.price > 0,
+        guard permission == sku, readyToBuy, AppStore.canMakePayments, !ordering, pendingSKU == nil, !querying,
+              transactions.isEmpty, let product = products[sku], product.id == sku,
+              ((packIDs.contains(sku) && product.type == .consumable) ||
+                (sku==removeID && !automaticBlocked && product.type == .nonConsumable)), product.price > 0,
               !product.displayPrice.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             event("purchase", "unavailable", context); return
         }
@@ -298,7 +444,9 @@ import GoogleSignIn
             defer { ordering = false }
             // Never rely on a cached UI decision across an await or a foreground change.
             let app = await verifiedApp()
-            guard generation == environmentCheck, readyToBuy, !querying, UIApplication.shared.applicationState == .active,
+            if sku==removeID {await refreshOwnership()}
+            guard (sku != removeID || !automaticBlocked), AppStore.canMakePayments,
+                  generation == environmentCheck, readyToBuy, !querying, UIApplication.shared.applicationState == .active,
                   owner == account, storeChannel != "sandbox" || owner == nil || cloudSandbox,
                   transactions.isEmpty, pendingSKU == nil else {
                 event("purchase", "interrupted", context); return
@@ -333,14 +481,24 @@ import GoogleSignIn
         let sku = transaction.productID
         let pack = packIDs.contains(sku) && transaction.productType == .consumable
         let legacy = sku == productID && transaction.productType == .nonConsumable
-        guard (pack || legacy), requested.isEmpty || (pack && requested == sku),
+        let permanent = sku == removeID && transaction.productType == .nonConsumable && transaction.ownershipType == .purchased
+        guard (pack || legacy || permanent), requested.isEmpty || ((pack || permanent) && requested == sku),
               transaction.appBundleID == expectedBundle, transaction.purchasedQuantity == 1,
               !pack || (transaction.revocationDate == nil && transaction.revocationReason == nil &&
                         transaction.ownershipType == .purchased),
               let app = await verifiedApp(), transaction.environment == app.environment,
-              transaction.appAccountToken == account, storeChannel != "sandbox" || account == nil || cloudSandbox else {
+              (transaction.appAccountToken == account || (permanent && requested.isEmpty)), storeChannel != "sandbox" || account == nil || cloudSandbox else {
             if !requested.isEmpty { event("purchase", "invalid_purchase", context) }
             return
+        }
+        if permanent {
+            ownershipGeneration += 1
+            if transaction.revocationDate != nil || transaction.revocationReason != nil {
+                ownership(false,verified:true)
+                await refreshOwnership()
+            } else {
+                ownership(true,verified:true)
+            }
         }
         let id = String(transaction.id)
         if pendingSKU == sku { pendingSKU = nil }
@@ -350,7 +508,7 @@ import GoogleSignIn
             "bundle": transaction.appBundleID, "app_bundle": app.bundleID,
             "environment": storeChannel, "app_environment": storeChannel,
             "ownership": transaction.ownershipType == .purchased ? "purchased" : "shared",
-            "proof": result.jwsRepresentation, "kind": pack ? "consumable" : "legacy",
+            "proof": result.jwsRepresentation, "kind": pack ? "consumable" : (permanent ? "permanent" : "legacy"),
             "quantity": transaction.purchasedQuantity, "revoked": transaction.revocationDate != nil]
         event("receipt", "verified", ["receipt": receipt, "requested": requested])
     }
@@ -422,18 +580,22 @@ import GoogleSignIn
             return
         }
         #endif
+        if kind=="resolve_store" {resolveStore();return}
         guard started else { return }
         switch kind {
+        case "resume_auth":
+            if d["audience"] as? String=="adult" {restoreSession(cmd["epoch"] as? Int ?? -1)}
+        case "cancel_automatic":cancelAutomatic()
         case "authorize_purchase":
             authorizedSKU = nil
             guard readyToBuy, !ordering, pendingSKU == nil,
                   d["audience"] as? String == "adult",
                   let guest = d["guest"] as? Bool, guest == (account == nil),
                   storeChannel != "sandbox" || guest || cloudSandbox,
-                  let sku = d["product"] as? String, packIDs.contains(sku) else { return }
+                  let sku = d["product"] as? String, AppStore.canMakePayments, packIDs.contains(sku) || (sku==removeID && !automaticBlocked) else { return }
             authorizedSKU = sku
         case "auth":
-            guard accountsEnabled, d["audience"] as? String == "adult", storeChannel != "sandbox" || cloudSandbox else {
+            guard accountsEnabled, pinnedRoute == nil || routeVerified, d["audience"] as? String == "adult", storeChannel != "sandbox" || cloudSandbox else {
                 event("auth","failed",["epoch":cmd["epoch"] as? Int ?? -1,"stage":"auth_config"])
                 return
             }
@@ -454,6 +616,10 @@ import GoogleSignIn
             }
             beginAuth(d)
         case "logout":
+            detachListener()
+            UserDefaults.standard.set(true,forKey:authScope+".signedOut")
+            if let ownerKey { UserDefaults.standard.removeObject(forKey:ownerKey) }
+            UserDefaults.standard.set(true,forKey:"PF.FirstUpgrade")
             authorizedSKU = nil
             authAttempt = UUID()
             epoch = -1
@@ -466,19 +632,30 @@ import GoogleSignIn
             previous?.cancel()
             if FirebaseApp.app() != nil { try? Auth.auth().signOut(); GIDSignIn.sharedInstance.signOut() }
         case "owner":
-            guard accountsEnabled, storeChannel != "sandbox" || cloudSandbox else { return }
+            guard accountsEnabled, pinnedRoute == nil || routeVerified, storeChannel != "sandbox" || cloudSandbox else { return }
             authorizedSKU = nil
             account = UUID(uuidString: d["id"] as? String ?? "")
+            if let account,let ownerKey {
+                UserDefaults.standard.set(account.uuidString.lowercased(),forKey:ownerKey)
+                UserDefaults.standard.set(false,forKey:authScope+".signedOut")
+                UserDefaults.standard.set(true,forKey:"PF.FirstUpgrade")
+            }
         case "consent":
-            guard let items = d as? [String:String], let app = items["app_id"], app == Bundle.main.object(forInfoDictionaryKey:"GADApplicationIdentifier") as? String,
-                  Bundle.main.bundleIdentifier == expectedBundle, items["rewarded"] == adUnit else {return}
+            guard let items = d as? [String:String], Bundle.main.bundleIdentifier == expectedBundle,
+                  let app = Bundle.main.object(forInfoDictionaryKey:"GADApplicationIdentifier") as? String else {return}
             #if PF_IOS_SANDBOX || targetEnvironment(simulator)
-            guard testUnits && items == officialUnits else {
+            guard testUnits && items == officialUnits && items["app_id"]==app && items["rewarded"]==adUnit else {
                 event("consent","error",["can_request_ads":false])
                 return
             }
             #else
-            guard storeChannel == "production", !testUnits, !items.values.contains(where: { $0.hasPrefix("ca-app-pub-3940256099942544") }) else { return }
+            if storeChannel=="sandbox" && cloudSandbox && testUnits && readyToBuy {
+                guard items.count==3, let b=items["banner"],let i=items["interstitial"],let r=items["rewarded"],
+                      SHA256.hash(data:Data((b+"|"+i+"|"+r).utf8)).map({String(format:"%02x",$0)}).joined()=="937494680857f3ab4b704d6d40227583600f6ef449d60966d82ca1c471e16e3b" else {return}
+                adUnit=r
+            } else {
+                guard storeChannel=="production",readyToBuy,!testUnits,items["app_id"]==app,items["rewarded"]==adUnit else {return}
+            }
             #endif
             units = items
             updateConsent()
@@ -492,7 +669,7 @@ import GoogleSignIn
             hideBanner()
             bannerGeneration = d["generation"] as? Int ?? 0
             bannerLimit = d["max_px"] as? Int ?? 0
-            guard allowed, permitsRequest, adsInitialized, let root = presenter, let view = root.view,
+            guard !automaticBlocked, allowed, permitsRequest, adsInitialized, let root = presenter, let view = root.view,
                   let window = view.window, let unit = units["banner"] else {
                 event("banner","failed",["generation":bannerGeneration])
                 return
@@ -518,11 +695,12 @@ import GoogleSignIn
             banner.load(adRequest())
         case "prepare":
             let attempt = revision
-            guard allowed, permitsRequest, adsInitialized, let unit = units["interstitial"] else { event("interstitial","failed"); return }
+            let serial=automaticGeneration
+            guard !automaticBlocked, allowed, permitsRequest, adsInitialized, let unit = units["interstitial"] else { event("interstitial","failed"); return }
             Task {
                 do {
                     let ad = try await InterstitialAd.load(with:unit,request:adRequest())
-                    guard revision == attempt, allowed, permitsRequest else {return}
+                    guard revision == attempt, serial==automaticGeneration, !automaticBlocked, allowed, permitsRequest else {return}
                     interstitial = ad
                     event("interstitial","ready")
                 } catch { event("interstitial","failed") }
@@ -530,13 +708,13 @@ import GoogleSignIn
         case "show":
             guard let id = d["id"] as? String, let slot = d["slot"] as? String else {return}
             guard allowed, !showing, permitsRequest, adsInitialized, (d["trial"] as? Bool) == testUnits,
-                  !testUnits || (units == officialUnits && (slot == "interstitial" || storeChannel == "sandbox" && readyToBuy)) else {
+                  !testUnits || (slot == "interstitial" || storeChannel == "sandbox" && readyToBuy) else {
                 event("ad","unavailable",["id":id])
                 return
             }
             operation = id
             if slot=="interstitial" {
-                guard let ad=interstitial else { event("ad","unavailable",["id":id]);return }
+                guard !automaticBlocked, UIApplication.shared.applicationState == .active, let ad=interstitial else { event("ad","unavailable",["id":id]);return }
                 interstitial=nil;showing=true;ad.fullScreenContentDelegate=self
                 ad.present(from:presenter)
             } else {
@@ -661,7 +839,7 @@ import GoogleSignIn
         } catch { if authAttempt == attempt {failAuth()} }
     }
     @objc func shutdown() {
-        hideBanner();updates?.cancel();updates=nil;callback=nil
+        detachListener();hideBanner();updates?.cancel();updates=nil;callback=nil
         if let observer {NotificationCenter.default.removeObserver(observer)}
     }
 }

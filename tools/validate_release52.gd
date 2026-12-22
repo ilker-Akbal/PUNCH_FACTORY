@@ -45,7 +45,7 @@ func run():
 	app.show_home()
 	for i in range(5,13):
 		var res=app.transactions.complete(app.profile,i)
-		check(res.ok and res.event.interstitial==(i%4==0),"cadence "+str(i))
+		check(res.ok and res.event.interstitial==(i in [7,10]),"cadence "+str(i))
 		app.profile=res.profile
 		var duplicate=app.transactions.complete(app.profile,i)
 		check(not duplicate.event.get("interstitial",false),"duplicate")
@@ -382,6 +382,12 @@ func online_costs(levels):
 		check(storage.save_profile(p),"pending command "+kind)
 		p=storage.load_profile(levels)
 		check(not t.assist(p,request,"bad").ok,"reject wrong command")
+		if kind=="hint":
+			var split=p.duplicate(true)
+			split.commerce.outbox.part=1
+			var mixed=t.assist(split,request,id)
+			check(mixed.ok and mixed.profile.assists.wallet==diamonds-1 and FactoryPacks.Costs.amount(mixed.profile,"diamonds")==1,"split hint uses exactly two diamonds")
+			check(storage.save_profile(p),"restore independent full-cost fixture")
 		var result=t.assist(p,request,id)
 		check(result.ok and result.profile.assists.wallet==diamonds and not result.profile.commerce.has("outbox"),"account expense "+kind)
 		if not result.ok:return
@@ -394,6 +400,10 @@ func online_costs(levels):
 	check(FactoryPacks.Costs.amount(paid,"coins")==300 and FactoryPacks.Costs.amount(paid,"diamonds")==3,"matches exact confirmed costs")
 	var saved=storage.last_saved_profile.duplicate(true)
 	check(storage.load_profile(levels)==saved and storage.confirm_delivery(saved),"primary and backup")
+	var combined=FactoryPacks.Costs.build(saved,storage.account_owner,CircuitBook.quote(saved.economy),100)
+	check(not combined.is_empty() and combined.economy.wallet==coins-200 and FactoryPacks.Costs.amount(combined,"coins")==400,"city second step combines 200 local and 100 online")
+	check(storage.save_profile(combined) and storage.load_profile(levels)==storage.last_saved_profile,"mixed receipts round-trip")
+	check(FactoryPacks.Costs.build(saved,storage.account_owner,CircuitBook.quote(saved.economy),301).is_empty(),"no oversubsidy")
 	var bad=saved.duplicate(true)
 	bad.commerce.funded.expenses["city:1"]="wrong"
 	check(not storage.save_profile(bad),"reject altered debit")

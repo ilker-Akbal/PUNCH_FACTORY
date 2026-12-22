@@ -5,6 +5,7 @@ import levels from '../../data/levels.json' with {type: 'json'}
 import catalog from '../../data/store_catalog.json' with {type: 'json'}
 import policy from '../policy.json' with {type: 'json'}
 export const offers = policy.rewards
+export const removeAds = catalog.remove_ads.id
 export const products = new Map(catalog.consumables.map(p => [p.id,p]))
 export const bundle = 'com.ilkerakbal.punchfactory'
 export function requireValid(ok) {
@@ -67,7 +68,10 @@ function reachable(level,a,b){
   return false
 }
 export function validate(state) {
-  fields(state,['completed','board','settings'])
+  const city=Object.hasOwn(state,'city')
+  fields(state,city?['completed','board','settings','city']:['completed','board','settings'])
+  if(city)requireValid(Number.isSafeInteger(state.city) && state.city>=0 && state.city<=36 &&
+    (!state.city || state.completed?.length>=2))
   const {board,settings:s,completed:ids}=state
   requireValid(Array.isArray(ids) && ids.length<=300 && ids.every((v,i)=>v===i+1))
   const flags=['sound','haptics','high_contrast','reduced_motion']

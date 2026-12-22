@@ -235,6 +235,9 @@ class CheckpointTests(unittest.TestCase):
                 large=13<=i<=19 or i>=25, belt=0, coins=coins,
                 trial=stock[0],rescue=stock[1],diamonds=diamonds,level=completed+1,
                 screen='practice' if step.startswith('practice') else 'factory' if step=='night_track' else 'game'))
+        records.insert(9, dict(records[8],step='shop_remove',sequence=10))
+        for r in records[10:28]:
+            r['sequence']+=1
         return records
 
     def test_contract(self):
@@ -250,6 +253,7 @@ class CheckpointTests(unittest.TestCase):
                                 (16,'screen','game'),(19,'level',301),(24,'diamonds',9),(27,'sequence',28),
                                 (3,'obsolete',['Info']),(0,'checks',[dict(passed=False)])]:
             rows=self.records()
+            if index>=9:index+=1
             rows[index][key]=value
             with self.subTest(step=rows[index]['step']), self.assertRaises(sim.SimError):
                 sim.verify_records(rows)

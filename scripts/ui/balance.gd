@@ -16,9 +16,19 @@ static func create(parent: Node,gems: bool,value: int,rect: Rect2) -> FactoryBal
 	chip.amount=FactoryPalette.label(chip,str(value),Rect2(62,0,rect.size.x-78,rect.size.y),30,Color.WHITE,true)
 	return chip
 
+static func visible_amount(app,gems:bool)->int:
+	var local=int(app.profile.assists.wallet if gems else app.profile.economy.wallet)
+	if app.mobile and app.mobile.privacy and app.mobile.privacy.connected_cache() and not app.mobile.privacy.offline_account:
+		return local+int(app.mobile.privacy.wallet.get("diamonds" if gems else "coins",0))
+	return local
+
+static func refresh(app):
+	for chip in app.get_tree().get_nodes_in_group("balances"):
+		if chip.is_visible_in_tree():chip.amount.text=str(visible_amount(app,chip.diamond))
+
 static func pair(app) -> void:
-	create(app.page,false,app.profile.economy.wallet,Rect2(32,26,236,76))
-	create(app.page,true,app.profile.assists.wallet,Rect2(484,26,204,76))
+	create(app.page,false,FactoryBalance.visible_amount(app,false),Rect2(32,26,236,76))
+	create(app.page,true,FactoryBalance.visible_amount(app,true),Rect2(484,26,204,76))
 
 func _draw() -> void:
 	var center=Vector2(37,size.y/2)

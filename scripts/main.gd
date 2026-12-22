@@ -67,6 +67,21 @@ func _ready() -> void:
 	session.committed.connect(_on_cut)
 	session.changed.connect(_on_changed)
 	_layout()
+	if mobile.distribution_pending:
+		_new_page("opening")
+		text_at("PUNCH FACTORY",Rect2(24,460,672,118),46)
+		get_tree().create_timer(14).timeout.connect(retry_opening)
+		return
+	finish_opening()
+
+func retry_opening():
+	if not mobile.distribution_pending:return
+	_new_page("opening")
+	text_at(t("shop_environment_failed"),Rect2(54,408,612,240),30)
+	button(mobile.privacy.tr2("Tekrar dene","Try again"),Rect2(70,700,580,116),func():
+		mobile.native.action(JSON.stringify({"action":"resolve_store","data":{}})))
+
+func finish_opening():
 	if not store.last_recovery.is_empty() or store.last_load_source=="backup": _save()
 	show_home()
 
@@ -109,7 +124,7 @@ func _notification(what: int) -> void:
 		if is_instance_valid(page): dismiss_cost()
 		if is_instance_valid(game): game.cancel_interaction(); game.finish_presentation()
 		if mode_controller!=null and mode_controller.in_game(): mode_controller.pause()
-		elif not profile.is_empty(): _save()
+		elif not profile.is_empty() and (mobile==null or not mobile.distribution_pending): _save()
 	if what==NOTIFICATION_APPLICATION_RESUMED and is_instance_valid(sound):
 		sound.suspend(current_screen in ["pause","mode_pause","settings"] or (mobile!=null and mobile.overlay))
 		if mobile!=null: mobile.resume()
@@ -118,7 +133,7 @@ func _notification(what: int) -> void:
 		elif what==NOTIFICATION_APPLICATION_RESUMED:mobile.privacy.foreground()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		if current_screen=="age":return
-		if mobile!=null and mobile.overlay: return
+		if mobile!=null and (mobile.overlay or mobile.distribution_pending): return
 		if current_screen in ["delete","delete_confirm"]:
 			if mobile.privacy.busy=="":mobile.privacy.account()
 			return
@@ -408,7 +423,7 @@ func show_game() -> void:
 	game.hint_delivery=assists.deliver_hint
 	game.hint_lookup=assists.cached_hint
 	game.stuck_query=assists.failed
-	game.balance_query=func(): return int(profile.assists.wallet)
+	game.balance_query=func(): return FactoryBalance.visible_amount(self,true)
 	game.rotations=assists.context().get("rotations",{}).duplicate()
 	game.equipment=profile.economy.equipped.duplicate() if session.mode=="campaign" else {}
 	game.premium_query=func(): return FactoryCommerce.effective_look(profile,"assembly")=="pastel_workshop"
