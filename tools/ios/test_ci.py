@@ -71,6 +71,25 @@ class Routing(unittest.TestCase):
             self.assertIn(f"steps.{step}.outcome == 'success'", sign)
         self.assertTrue(all('continue-on-error' not in s for j in self.jobs.values() for s in j['steps']))
 
+    def test_evidence_is_mandatory_and_separate_from_delivery(self):
+        revision = 'cf430e030ddbb5b0abf93d22962f4752f3646cd9'
+        for name in ('ios', 'ipad', 'device'):
+            steps = self.jobs[name]['steps']
+            checkout, upload = steps[-2:]
+            self.assertEqual(checkout['uses'], 'actions/checkout@v5')
+            self.assertEqual(checkout['with']['repository'], 'actions/upload-artifact')
+            self.assertEqual(checkout['with']['ref'], revision)
+            self.assertEqual(checkout['with']['path'], '.pf-uploader')
+            self.assertEqual(str(checkout['with']['persist-credentials']).lower(), 'false')
+            self.assertEqual(upload['uses'], './tools/ios/evidence')
+            self.assertEqual(upload['if'], 'always()')
+            self.assertNotIn('env', upload)
+            self.assertTrue(all(p.startswith('build/ios/evidence/') and p.endswith(('.png','.json'))
+                                for p in upload['with']['path'].splitlines()))
+            self.assertEqual('PF_FAMILY' in upload['with']['name'], name != 'device')
+        self.assertEqual(sum('distribute.py --deliver' in s.get('run', '')
+                             for job in self.jobs.values() for s in job['steps']), 1)
+
     @unittest.skipIf(sys.platform == 'win32', 'Bash check runs on the macOS runner')
     def test_real_shell_guards(self):
         sha = 'a' * 40

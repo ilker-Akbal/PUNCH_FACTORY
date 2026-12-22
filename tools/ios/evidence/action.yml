@@ -1,0 +1,12 @@
+name: Upload verified iOS evidence
+description: Bound retries to GitHub artifact creation timeouts before transfer.
+inputs:
+  name:
+    description: Unique artifact name for this run and device
+    required: true
+  path:
+    description: Evidence file patterns
+    required: true
+runs:
+  using: node24
+  main: upload.cjs
