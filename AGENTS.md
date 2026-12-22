@@ -7,6 +7,13 @@
 - Tek güncel teslim özeti `docs/GELISTIRME_RAPORU.md` dosyasıdır. Her teslimde bu dosyayı yeniden güncelle; uzun raporları sonuna ekleme. En fazla 500 kelime: sürüm/tarih, yedi fazın kısa durumu, tamamlanan işler, gerçek doğrulamalar, paket yolları, sınırlar ve sonraki aşama.
 - Ayrı faz/platform/test teslim raporları oluşturma. `docs/FAZ1_RAPORU.md` tarihsel kayıttır. Ham log, JSON, ekran görüntüsü ve manifestler ilgili klasörlerde tutulabilir. Son yanıtta da aynı tek sayfalık özeti kullan.
 
+## GitHub doğrulama süresi
+
+- Önce değişen alanı ve ona bağlı kontrolleri yerelde sına. Aynı kaynak, girdiler ve ortam için geçerli bir sonucu yalnız gerekçesi varsa tekrarla. Hazır düzeltmeleri mümkünse tek onaylı gönderimde topla.
+- iOS için normal gönderimde otomatik `fast` sonucunu izle. Bu kontrol Godot testlerini, Xcode simülatör derlemesini ve paket denetimini kapsar. Simülatörde oynanışı veya arm64 derlemesini geçmiş sayma.
+- Gerçek simülatör gerektiğinde imzasız `iphone-tr` ile başla. Cihaz ya da dil karşılaştırması gerekiyorsa `full` seç. TestFlight zaten iki cihazı, iki dili ve arm64 denetimini zorunlu çalıştırır. Aynı aday için önce ayrıca tam imzasız turu otomatik başlatma.
+- İmzalı teslimi yeniden çalıştırma. Hızlı test sonucu teslim izni sağlamaz. Kanıtları çalışma numarası, deneme numarası ve kaynak sürümüyle eşleştir.
+
 ## Android ortamı
 
 - Her görevde önce üst dizindeki DEV_ANDROID_RULES.md ve yerel ANDROID_ENV.local.md kaydını diskten oku, gerçek yolları doğrula. Tek kalıcı cihaz PunchFactory_Phase1 (API 34, emulator-5570). tools/android.ps1 mevcut cihazı kullanır. Fazlara özel cihaz oluşturma. Ek API testi ayrı kullanıcı onayı gerektirir. Ortak SDK/JDK/Gradle kullan. Korunan verileri sakla, temizlik öncesi sahiplik, etkin süreç, gerçek yol, boyut ve Windows önizlemesini kontrol et.

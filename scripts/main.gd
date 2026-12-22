@@ -118,9 +118,13 @@ func _notification(what: int) -> void:
 		elif what==NOTIFICATION_APPLICATION_RESUMED:mobile.privacy.foreground()
 	if what==NOTIFICATION_WM_GO_BACK_REQUEST:
 		if current_screen=="age":return
-		if current_screen in ["account","delete","link","report","choices","support","looks","merge"]:show_settings(settings_source);return
-		if current_screen=="earn":show_shop();return
 		if mobile!=null and mobile.overlay: return
+		if current_screen in ["delete","delete_confirm"]:
+			if mobile.privacy.busy=="":mobile.privacy.account()
+			return
+		if current_screen=="delete_done":show_home();return
+		if current_screen in ["account","link","report","choices","support","looks","merge"]:show_settings(settings_source);return
+		if current_screen=="earn":show_shop();return
 		# Some Android back dispatch paths deliver a second request for one key
 		# gesture. Keep that gesture from pausing and then leaving the pause page.
 		var now=Time.get_ticks_msec()

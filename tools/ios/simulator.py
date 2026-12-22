@@ -1,5 +1,6 @@
 """Exercise the simulator build through the game's UI methods on disposable devices."""
 from contextlib import contextmanager
+import argparse
 import json
 import os
 from pathlib import Path
@@ -322,14 +323,20 @@ def execute(device, locale, family):
         raise SimError('SDK activity before age selection')
 
 
-def run():
+def run(*, family_filter=None, iphone_tr=False):
+    if family_filter not in (None, 'iPhone', 'iPad') or (family_filter and iphone_tr):
+        raise SimError('Invalid simulator selection')
     OUT.mkdir(parents=True, exist_ok=True)
     runtimes = json.loads(sim('list','runtimes','--json'))['runtimes']
     runtime = max([r for r in runtimes if r.get('isAvailable') and '.iOS-' in r['identifier'] and int(r['version'].split('.')[0])>=26],
                   key=lambda r: tuple(map(int,r['version'].split('.'))))
     types = runtime.get('supportedDeviceTypes') or json.loads(sim('list','devicetypes','-j'))['devicetypes']
     retry_available = True
+    completed = []
+    selected = 'iPhone' if iphone_tr else family_filter
     for family,pattern in [('iPhone',r'iPhone (?:1[6-9]|2[0-9]) Pro Max'),('iPad',r'iPad Pro 13-inch')]:
+        if selected and family != selected:
+            continue
         chosen = next(d for d in types if re.search(pattern,d['name']))
         print(runtime['name'],chosen['name'],flush=True)
         selection = {
@@ -343,10 +350,12 @@ def run():
                 retry_available = False
             try:
                 sim('status_bar',device,'override','--time','9:41','--batteryState','charged','--batteryLevel','100', check=False)
-                for locale in ['tr','en']:
+                for locale in (('tr',) if iphone_tr else ('tr', 'en')):
                     execute(device,locale,family)
+                    completed.append((family, locale, 'adult'))
                     for audience in ('unknown','child','teen'):
                         protected_session(device,locale,family,audience)
+                        completed.append((family, locale, audience))
             except Exception:
                 sim('io',device,'screenshot',OUT/f'{family}-failure.png',check=False,timeout=120)
                 for report in (Path.home()/'Library/Logs/DiagnosticReports').glob('PunchFactory*.ips'):
@@ -357,7 +366,29 @@ def run():
                 # Do not echo application logs. They may contain SDK or user data.
                 print(f"{family}: see the last sanitized checkpoint")
                 raise
+    return completed
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--family', choices=('iPhone', 'iPad'))
+    group.add_argument('--iphone-tr', action='store_true')
+    args = parser.parse_args(argv)
+    done = run(family_filter=args.family, iphone_tr=args.iphone_tr)
+    # Only a complete, single-family TR + EN run may unlock the device job.
+    if args.family:
+        expected = [(args.family, lang, profile) for lang in ('tr', 'en')
+                    for profile in ('adult', 'unknown', 'child', 'teen')]
+        if done != expected:
+            raise SimError('Incomplete simulator coverage')
+        if 'GITHUB_OUTPUT' in os.environ:
+            revision = os.environ['GITHUB_SHA']
+            if not re.fullmatch('[0-9a-f]{40}', revision):
+                raise SimError('Invalid revision')
+            with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                print(f'coverage={args.family}-tr-en-{revision}', file=output)
 
 
 if __name__ == '__main__':
-    run()
+    main()

@@ -199,6 +199,7 @@ static func validate(economy: Dictionary, completed: Array, levels: Array, purch
 		if not daily_ids.has("daily:"+bonus.trim_prefix("rewarded_daily_bonus:")): return false
 		unique_bonuses.append(bonus)
 	earned+=unique_bonuses.size()*50
+	if economy.has("ad_trial"):earned+=preload("res://scripts/core/trial_ads.gd").totals(economy).coins
 	var deliveries=economy.get("deliveries",[])
 	if not deliveries is Array: return false
 	var eligible={}

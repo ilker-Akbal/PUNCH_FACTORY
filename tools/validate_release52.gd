@@ -5,6 +5,7 @@ class AgeStore extends SaveStore:
 	func _replace_primary(temp:String) -> Error:
 		return ERR_CANT_CREATE if fail_write else super._replace_primary(temp)
 
+var credit_screens=[]
 var checks=0
 var errors=0
 func check(ok:bool,what:String):
@@ -68,6 +69,21 @@ func run():
 		app.page.get_node("CircuitHub").select(n-1)
 		await process_frame
 		check(app.profile==recovered,"free")
+	for sample in credit_screens:
+		for language in ["tr","en"]:
+			app.locale.language=language
+			app.profile=sample
+			app.show_factory()
+			await process_frame
+			var hub=app.page.get_node("CircuitHub")
+			var action=hub.shown_button
+			var zero_price="0 Jeton" if language=="tr" else "0 coins"
+			var credit=CircuitBook.quote(sample.economy).credit
+			var explanation=("Eski fabrika yatırımından %d Jeton" if language=="tr" else "%d coins from past upgrades")%credit
+			check(action!=null and zero_price in action.caption and not "Ücretsiz" in action.caption and not "Free" in action.caption,"zero debit displayed")
+			check(action!=null and explanation in action.accessibility_name,"spoken credit")
+			check(hub.find_children("*","Label",true,false).any(func(l):return explanation in l.text),"visible credit")
+	app.profile=recovered
 	var adult_store=SaveStore.new("user://adult"+str(Time.get_ticks_usec())+"/save.json",false,false,false,true)
 	app.store=adult_store
 	app.transactions=load("res://scripts/services/profile_transactions.gd").new(adult_store,lv)
@@ -77,10 +93,16 @@ func run():
 	check(service.adult(),"adult")
 	for lang in ["tr","en"]:
 		app.locale.language=lang
-		for key in service.Routes.PAGES:
-			check(service.route(key)=="https://ilker-akbal.github.io/punch-factory/"+lang+"/"+service.Routes.PAGES[key],"localized "+key)
+		for key in service.Routes.PAGES.keys()+["delete_account"]:
+			if key=="delete_account":check(service.route(key)=="","no external deletion URL")
+			else:check(service.route(key)=="https://ilker-akbal.github.io/punch-factory/"+lang+"/"+service.Routes.PAGES[key],"localized "+key)
 			service.support(key)
-			check(app.current_screen=="support","link preview")
+			check(app.current_screen==("delete" if key=="delete_account" else "support"),"account deletion stays in the game")
+			if key=="delete_account":
+				for label in app.page.find_children("*","Label",true,false):
+					check(not "@" in label.text and not "mailto:" in label.text,"no email on deletion route")
+				for button in app.page.find_children("*","FactoryButton",true,false):
+					check(not button.caption in ["Sayfayı aç","Open page","E-postayı kopyala","Copy email address"],"no external deletion action")
 	check(service.route("../foo")=="" and service.route("privacy?q=")=="","no injection")
 	service.enable_test=true
 	service.policy=true
@@ -239,6 +261,7 @@ func upgrade_build4(lv):
 	p=FactoryEconomy.command(p,{"type":"purchase_room_look","look_id":"copper_workshop"},lv).profile
 	p=FactoryEconomy.command(p,{"type":"purchase","item_id":"press","target_tier":1},lv).profile
 	check(CircuitBook.credit_for(p.economy)==1600,"eligible legacy investments")
+	station_credit(p.duplicate(true),lv)
 	p=FactoryCommerce.receipt(p,{"platform":"ios","id":"77","product":FactoryCommerce.product_id("ios"),"bundle":FactoryPacks.BUNDLE,"proof":"legacy-fixture","revoked":false}).profile
 	for sku in ["coins_500","diamonds_10"]:
 		var proof={"platform":"ios","kind":"consumable","product":FactoryPacks.BUNDLE+"."+sku,"quantity":1,"id":"12345" if sku=="coins_500" else "12346","proof":"fixture","bundle":FactoryPacks.BUNDLE,"revoked":false}
@@ -284,6 +307,42 @@ func upgrade_build4(lv):
 			check(upgrade.save_profile(current) and upgrade.confirm_delivery(current),"commit migration")
 			first=upgrade.load_profile(lv)
 		else:check(current==first,"no second investment or refund")
+
+func station_credit(legacy,lv):
+	var fresh=SaveStore.new("user://no-credit-%d/new.json"%Time.get_ticks_usec(),false,false,false,true).load_profile(lv)
+	for i in range(1,4):fresh=FactoryEconomy.completion(fresh,i,lv).profile
+	var price=CircuitBook.quote(fresh.economy)
+	check(price.credit==0 and price.cost==300 and fresh.economy.wallet==300,"new player pays full track price")
+	var built=CircuitBook.build(fresh,price)
+	check(built.economy.wallet==0 and CircuitBook.quote(built.economy).cost==300,"no repeatable new-player credit")
+	# Reproduce the TestFlight report using only purchases from the old catalogue.
+	for part in ["press","showcase","pedestal","ceiling_light"]:
+		for tier in range(legacy.economy.owned[part]+1,4):
+			legacy=FactoryEconomy.command(legacy,{"type":"purchase","item_id":part,"target_tier":tier},lv).profile
+	for count in [12,16]:
+		if count==16:
+			for n in range(106,151):legacy=FactoryEconomy.completion(legacy,n,lv).profile
+			legacy=FactoryEconomy.command(legacy,{"type":"purchase_room_look","look_id":"modern_gallery"},lv).profile
+			for tier in [1,2]:
+				legacy=FactoryEconomy.command(legacy,{"type":"purchase","item_id":"packing_table","target_tier":tier},lv).profile
+		var file="user://city-credit-%d/old.json"%Time.get_ticks_usec()
+		var old=SaveStore.new(file)
+		old.load_profile(lv)
+		FactoryAssists.sync(legacy,lv)
+		check(old.save_profile(legacy),"save prior investments")
+		var migrated=SaveStore.new(file,false,false,false,true)
+		var p=migrated.load_profile(lv)
+		var credit=5700 if count==12 else 8400
+		check(CircuitBook.credit_for(p.economy)==credit,"investment value %d"%credit)
+		for i in count:
+			var offer=CircuitBook.quote(p.economy)
+			if i==count-1:credit_screens.append(p.duplicate(true))
+			check(offer.cost==0 and offer.credit==CircuitBook.price(i),"past investment covers step %d"%i)
+			p=CircuitBook.build(p,offer)
+			check(CircuitBook.build(p,offer).is_empty(),"spent credit cannot replay")
+		check(p.economy.wallet==legacy.economy.wallet and migrated.save_profile(p),"preserve balance")
+		var next=CircuitBook.quote(migrated.load_profile(lv).economy)
+		check(next.step==count and next.credit==0 and next.cost==(1200 if count==12 else 1500),"credit exhausted once")
 
 func online_costs(levels):
 	var path="user://costs-%d/profile.json"%Time.get_ticks_usec()

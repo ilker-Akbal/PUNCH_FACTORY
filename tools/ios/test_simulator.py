@@ -2,6 +2,7 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -41,13 +42,47 @@ class BootChecks(unittest.TestCase):
             raise sim.SimError('simulated timeout')
         return 'inventory' if args[0] == 'listapps' else ''
 
-    def exercise(self, failure=None):
+    def exercise(self, failure=None, argv=()):
         with patch.object(sim, 'OUT', self.out), patch.object(sim, 'sim', self.invoke), \
                 patch.object(sim, 'execute', side_effect=failure) as execute, \
                 patch.object(sim, 'protected_session') as protected, redirect_stdout(io.StringIO()):
             self.protected = protected
             self.execute = execute
-            sim.run()
+            self.result = self.out / 'result.txt'
+            with patch.dict(os.environ, GITHUB_OUTPUT=str(self.result), GITHUB_SHA='a' * 40):
+                sim.main(argv)
+
+    def test_tr_is_focused_and_cannot_unlock_signing(self):
+        self.exercise(argv=['--iphone-tr'])
+        self.assertEqual(len(self.devices), 1)
+        self.execute.assert_called_once_with(self.devices[0], 'tr', 'iPhone')
+        self.assertEqual([call.args for call in self.protected.call_args_list],
+                         [(self.devices[0], 'tr', 'iPhone', age) for age in ('unknown', 'child', 'teen')])
+        self.assertFalse(self.result.exists())
+
+    def test_two_jobs_cover_the_original_matrix(self):
+        records = []
+        for family in ('iPhone', 'iPad'):
+            self.exercise(argv=['--family', family])
+            self.assertEqual(self.result.read_text().splitlines(), ['coverage=' + family + '-tr-en-' + 'a' * 40])
+            self.result.unlink()
+            device = self.devices[-1]
+            self.assertEqual([c.args for c in self.execute.call_args_list],
+                             [(device, locale, family) for locale in ('tr', 'en')])
+            records += [c.args[1:] for c in self.protected.call_args_list]
+        self.assertEqual(records, [(locale, family, age) for family in ('iPhone', 'iPad')
+                                   for locale in ('tr', 'en') for age in ('unknown', 'child', 'teen')])
+        self.assertEqual(len(self.devices), 2)
+
+    def test_partial_failure_has_no_coverage_output(self):
+        with self.assertRaises(sim.SimError):
+            self.exercise([None, sim.SimError('second locale')], ['--family', 'iPad'])
+        self.assertFalse(self.result.exists())
+
+    def test_missing_protected_profile_cannot_unlock_device(self):
+        with patch.object(sim, 'run', return_value=[('iPhone', 'tr', 'adult')]), \
+                self.assertRaisesRegex(sim.SimError, 'Incomplete simulator coverage'):
+            sim.main(['--family', 'iPhone'])
 
     def record(self, family, attempt):
         return json.loads((self.out / f'{family}-boot-{attempt}.json').read_text())

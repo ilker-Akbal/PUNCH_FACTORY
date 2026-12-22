@@ -5,7 +5,6 @@ const PAGES := {
 	"marketing": "",
 	"support": "support/",
 	"privacy": "privacy/",
-	"delete_account": "delete-account/",
 	"report_ad": "report-ad/"
 }
 

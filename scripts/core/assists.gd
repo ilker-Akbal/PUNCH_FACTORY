@@ -127,7 +127,7 @@ static func validate(profile: Dictionary) -> bool:
 		if op.has("track_at"):
 			if not TrackPilot.validate_free(profile,free,id,op): return false
 		elif circuits and op.cost==0:
-			if not profile.economy.circuits.uses.has(id): return false
+			if not profile.economy.circuits.uses.has(id) and not profile.economy.get("ad_trial",{}).get("uses",{}).has(id): return false
 		elif int(op.cost)==cost: spent+=cost
 		else: return false
 	for kind in free:
@@ -135,7 +135,8 @@ static func validate(profile: Dictionary) -> bool:
 		for i in free[kind].size():
 			if i+1>TrackPilot.awarded(profile,kind,free[kind][i]): return false
 	var paid=FactoryPacks.accounted(profile,"diamonds")
-	if paid<0 or int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()+paid-spent: return false
+	var trial=preload("res://scripts/core/trial_ads.gd").totals(profile.economy).diamond if profile.economy.has("ad_trial") else 0
+	if paid<0 or int(a.wallet)!=8+2*expected.size()+a.daily_ids.size()+paid+trial-spent: return false
 	if not natural(a.get("migration_amount")) or int(a.migration_amount)>88: return false
 	for key in ["notice_seen","factory_intro_seen"]:
 		if not a.get(key) is bool: return false

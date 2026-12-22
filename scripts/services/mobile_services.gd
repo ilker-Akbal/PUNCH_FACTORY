@@ -80,6 +80,7 @@ func select_distribution(channel:String)->bool:
 	elif channel!="production":return false
 	distribution_pending=false
 	privacy.remote.configure(config.api,privacy.reply)
+	privacy.next_recovery=Time.get_ticks_msec()+1000
 	if app.current_screen=="account":privacy.account()
 	if app.current_screen=="home" and review_selected:app.show_home()
 	if app.current_screen=="shop" and review_selected:app.show_shop()
@@ -260,10 +261,13 @@ func _close_purchase(sku: String) -> void:
 		_set_overlay(false)
 
 func _native_event(encoded: String) -> void:
-	var event=JSON.parse_string(encoded)
+	var parser=JSON.new()
+	if parser.parse(encoded)!=OK:return
+	var event=parser.data
 	if not event is Dictionary: return
 	var status=str(event.get("status","unavailable"))
-	if OS.is_debug_build(): print("PF_MOBILE:",JSON.stringify({"kind":event.get("kind",""),"status":status,"can_request_ads":event.get("can_request_ads"),"privacy_required":event.get("privacy_required")}))
+	if OS.is_debug_build() and event.get("kind") in ["consent","ads","banner","interstitial","ad"] and status in ["ready","failed","initialized","unavailable","open","closed","earned","error"]:
+		print("PF_MOBILE ",event.kind," ",status)
 	if privacy and privacy.handle(event):return
 	match str(event.get("kind","")):
 		"store_environment":

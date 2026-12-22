@@ -8,8 +8,10 @@ const parse=s=>JSON.parse(Buffer.from(s,'base64url').toString())
 const now=()=>Math.floor(Date.now()/1000)
 const cache=new Map()
 async function get(url,options={}) {
-  const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000),redirect:'error'})
-  check(response.ok)
+  // workerd rejects redirect:"error" before sending a request. Never follow
+  // redirects with a token, OAuth authorization code or purchase proof.
+  const response=await fetch(url,{...options,signal:AbortSignal.timeout(8000),redirect:'manual'})
+  if(!response.ok || response.redirected)throw Object.assign(Error('provider rejected'),{rejected:response.status>=300 && response.status<500})
   return response
 }
 async function keys(url, kid) {
@@ -38,13 +40,15 @@ async function account(env,op,idToken){
     {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({idToken})})
   return response.json()
 }
-export async function identify(env,header) {
+export async function identify(env,header,stage=()=>{}) {
+  stage('firebase_token')
   check(env.FIREBASE_WEB_API_KEY && header?.startsWith('Bearer '))
   const idToken=header.slice(7)
   const c=await jwt(idToken,'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
     'https://securetoken.google.com/'+project,project)
   check(['apple.com','google.com'].includes(c.firebase.sign_in_provider) &&
     Number.isInteger(c.auth_time) && c.auth_time>0 && c.auth_time<=now())
+  stage('firebase_lookup')
   const users=(await account(env,'lookup',idToken)).users
   check(users?.length===1 && users[0].localId===c.sub && !users[0].disabled &&
     Number(users[0].validSince||0)<=c.auth_time)
@@ -58,7 +62,10 @@ export async function identify(env,header) {
     // Standard sessions carry no privileged role or ad-consent assertion.
     standard:!Object.hasOwn(c,'eligible_adult') && !Object.hasOwn(c,'ads_allowed'),
     eligible:c.eligible_adult===true,ads:c.ads_allowed===true,apple:providers.find(v=>v.providerId==='apple.com')?.rawId,
-    erase:()=>account(env,'delete',idToken)}
+    erase:async()=>{
+      try{const result=await account(env,'delete',idToken);check(result && !result.error)}
+      catch(error){throw Object.assign(Error('identity deletion'),{uncertain:!error.rejected})}
+    }}
 }
 function assertion(key,kid,claims){
   const encode=obj=>Buffer.from(JSON.stringify(obj)).toString('base64url')

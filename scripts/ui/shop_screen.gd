@@ -41,10 +41,14 @@ func refresh() -> void:
 	if service.needs_environment() and service.store_environment!="verified":
 		status="environment_failed" if environment_failed else "environment_check"
 	if not service.receipt_retries.is_empty(): status="save_failed"
-	label(app.t("shop_"+status),Rect2(32,950,656,72),24)
-	if service.privacy and service.privacy.offers_visible():
+	var offers=service.privacy and service.privacy.offers_visible()
+	var sandbox=service.privacy and service.privacy.trial_channel()
+	if offers and sandbox and status=="ready":
+		label(app.t("pack_sandbox"),Rect2(30,950,660,72),23)
+	else:label(app.t("shop_"+status),Rect2(32,950,656,72),24)
+	if offers:
 		button("Earn with ads" if app.locale.language=="en" else "Reklamla kazan",Rect2(32,1024,656,101),service.privacy.earn)
-	else:label(app.t("pack_sandbox" if service.store_channel=="sandbox" else "pack_device"),Rect2(30,1052,660,72),24)
+	else:label(app.t("pack_sandbox" if sandbox else "pack_device"),Rect2(30,1052,660,72),24)
 	var refresh_needed=service.native!=null and (service.prices.size()!=6 or environment_failed or status in ["verification_unavailable","unavailable","unverified"])
 	var needs_retry=not service.receipt_retries.is_empty() or refresh_needed
 	button(app.t("back"),Rect2(32,1140,270 if needs_retry else 656,110),app.show_home)

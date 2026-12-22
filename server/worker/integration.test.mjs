@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {generateKeyPairSync,sign} from 'node:crypto'
 import assert from 'node:assert/strict'
-import worker,{distribution,award,balances,cleanup,command,entry,eraseLocal,quota,reserve,settle,spend,strictJSON} from './index.mjs'
+import worker,{distribution,award,balances,cleanup,command,deletionStatus,entry,eraseLocal,quota,reserve,settle,spend,strictJSON} from './index.mjs'
 import {cut,start,ordersFor,offers,validate,bundle} from './game.mjs'
 import {digest,signedReward,verifyFact} from './providers.mjs'
 import levels from '../../data/levels.json' with {type:'json'}
@@ -118,6 +118,34 @@ test('fresh ID, strict fields, revision race, deletion and retention',async()=>{
   assert.equal(DB.conn.prepare('select count(*) n from fences').get().n,1)
   await cleanup(DB,t+181*86400)
   assert.equal(DB.conn.prepare('select count(*) n from fences').get().n,0)
+})
+test('deletion retries after identity service failure without touching a second account',async()=>{
+  const DB=storage()
+  const player={owner:'target',provider:'google',standard:true,authTime:t}
+  const other={...player,owner:'other'}
+  const session=await command({DB},player,'session',{},t)
+  const otherSession=await command({DB},other,'session',{},t)
+  await settle(DB,player.owner,coins,t)
+  await settle(DB,other.owner,diamonds,t)
+  await command({DB},player,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
+  const attempt={...player,erase:async()=>{throw Error('offline')}}
+  await assert.rejects(command({DB},attempt,'delete',{code:''},t),/offline/)
+  const retry=await command({DB},player,'session',{},t+1)
+  assert.equal(retry.account,session.account)
+  assert.equal(retry.delete_only,true)
+  await assert.rejects(command({DB},player,'sync',{},t+1))
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM players').get().n,2)
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM fences').get().n,0)
+  let calls=0
+  const fresh={...player,authTime:t+5,erase:async()=>{calls++}}
+  assert.deepEqual(await command({DB},fresh,'delete',{code:''},t+5),{deleted:true})
+  await assert.rejects(command({DB},fresh,'delete',{code:''},t+6))
+  assert.equal(calls,1)
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM players WHERE owner=?').get(player.owner).n,0)
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM ledger WHERE owner=?').get(player.owner).n,0)
+  const kept=await command({DB},other,'session',{},t+6)
+  assert.equal(kept.account,otherSession.account)
+  assert.equal(kept.wallet.diamonds,10)
 })
 test('loss of adult and ad claims permits erasure only, with fresh credentials',async()=>{
   for(const eligible of [true,false]){
@@ -251,6 +279,7 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
   const apple='https://appleid.apple.com'
   let subject, auth, events, record, denyApple
   ctx.mock.method(globalThis,'fetch',async(url,options)=>{
+    assert.equal(options.redirect,'manual','workerd supports only follow/manual, no forwarding credentials')
     if(url==='https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com' ||
        url===apple+'/auth/keys')return Response.json({keys:[key]})
     if(url===apple+'/auth/token'){
@@ -279,6 +308,13 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
     record={localId:'fixture-'+provider,validSince:now-300,providerUserInfo:[{providerId:provider,rawId:'fixture-subject'}]}
     const identity={aud:'punch-factory',iss:issuer,sub:record.localId,auth_time:now,firebase:{sign_in_provider:provider}}
     auth=signed(identity)
+    const valid=auth
+    auth='malformed'
+    assert.deepEqual(await (await post('session')).json(),{error:'operation_denied',stage:'firebase_token'})
+    auth=valid
+    record.disabled=true
+    assert.deepEqual(await (await post('session')).json(),{error:'operation_denied',stage:'firebase_lookup'})
+    record.disabled=false
     const initial=await (await post('session')).json()
     assert.ok(initial.progress && initial.wallet && !initial.delete_only)
     assert.equal(initial.advertising.enabled,false)
@@ -395,4 +431,66 @@ test('edge lookup ignores locale, spoofed geolocation and client flags, applies 
   }
   env.REVIEWED_MARKETS='{}'
   assert.equal(await get('US','CA'),false)
+})
+
+test('interrupted D1 erase recovers from scheduled cleanup or a receipt, never a second Firebase call',async()=>{
+  for(const mode of ['scheduled','status','lost_confirmation']){
+    const DB=await setup(), receipt='b'.repeat(64)
+    await settle(DB,uid,coins,t)
+    await command({DB},id,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
+    let calls=0
+    const player={...id,erase:async()=>{
+      calls++
+      DB.conn.exec(mode==='lost_confirmation'?
+        "CREATE TRIGGER fault BEFORE UPDATE ON deletion_jobs WHEN NEW.phase='confirmed' BEGIN SELECT RAISE(ABORT,'outage'); END":
+        "CREATE TRIGGER fault BEFORE DELETE ON players BEGIN SELECT RAISE(ABORT,'outage'); END")
+    }}
+    await assert.rejects(command({DB},player,'delete',{code:'',receipt},t),/outage/)
+    assert.equal(DB.conn.prepare('SELECT deleting FROM players').get().deleting,1)
+    assert.equal(DB.conn.prepare('SELECT count(*) n FROM fences').get().n,0)
+    assert.equal(DB.conn.prepare('SELECT receipt FROM deletion_jobs').get().receipt,digest(receipt))
+    await assert.rejects(command({DB},player,'delete',{code:'',receipt},t+1))
+    assert.equal(calls,1)
+    DB.conn.exec('DROP TRIGGER fault')
+    if(mode!=='status')await cleanup(DB,t+601)
+    assert.deepEqual(await deletionStatus(DB,{receipt:'c'.repeat(64)},t+602),{deleted:false})
+    assert.deepEqual(await deletionStatus(DB,{receipt},t+602),mode==='lost_confirmation'?{deleted:false,cloud_purged:true}:{deleted:true})
+    for(const table of ['players','access_overrides','ledger','daily','tickets'])
+      assert.equal(DB.conn.prepare('SELECT count(*) n FROM '+table).get().n,0)
+    assert.equal(DB.conn.prepare("SELECT expires FROM fences WHERE reference='uid:one'").get().expires,t+86400)
+    assert.equal(DB.conn.prepare("SELECT expires FROM fences WHERE reference LIKE 'ios:%'").get().expires,t+180*86400)
+    assert.equal(DB.conn.prepare('SELECT count(*) n FROM deletion_jobs WHERE owner IS NOT NULL').get().n,0)
+    await cleanup(DB,t+86400)
+    assert.deepEqual(await deletionStatus(DB,{receipt},t+86400),{deleted:false})
+    assert.equal(DB.conn.prepare('SELECT count(*) n FROM deletion_jobs').get().n,0)
+  }
+})
+test('single deletion claim, wrong or stale receipt and missing Apple authorization fail closed',async()=>{
+  const DB=await setup()
+  let calls=0
+  const provider={...id,erase:async()=>{calls++}}
+  for(const code of ['','   '])await assert.rejects(command({DB},{...provider,apple:'linked'},'delete',{code},t))
+  await assert.rejects(command({DB},provider,'delete',{code:'',receipt:'weak'},t))
+  assert.equal(calls,0)
+  const attempts=await Promise.allSettled(['a','b'].map(x=>command({DB},provider,'delete',{code:'',receipt:x.repeat(64)},t)))
+  assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1)
+  assert.equal(calls,1)
+  const body=JSON.stringify({receipt:'a'.repeat(64)})
+  const status=async extra=>worker.fetch(new Request('https://localhost/v1/delete-status',{method:'POST',body,
+    headers:{'content-type':'application/json','content-length':String(body.length),...extra}}),{SCOPE:'Sandbox',DB})
+  assert.equal((await status({authorization:'Bearer forbidden'})).status,403)
+  assert.deepEqual(await (await status({})).json(),{deleted:false})
+})
+test('a redirect from a provider never receives an identity or follows a Location',async ctx=>{
+  let calls=0
+  ctx.mock.method(globalThis,'fetch',async(url,options)=>{
+    calls++
+    assert.equal(options.redirect,'manual')
+    return new Response(null,{status:302,headers:{Location:'https://invalid.example/'}})
+  })
+  const header=Buffer.from(JSON.stringify({alg:'RS256',kid:'redirect'})).toString('base64url')
+  // Test a fresh verifier cache rather than reusing a previous issuer fixture.
+  const verifier=await import('./providers.mjs?redirect')
+  await assert.rejects(verifier.identify({FIREBASE_WEB_API_KEY:'fixture'},'Bearer '+header+'.x.y'),/provider rejected/)
+  assert.equal(calls,1)
 })

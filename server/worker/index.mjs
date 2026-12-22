@@ -111,17 +111,66 @@ export async function merge(db,uid,row,data){
   check(result.meta.changes===1)
   return {rev:row.revision+1,state}
 }
-export async function eraseLocal(db,uid,t){
+export async function eraseLocal(db,uid,t,receipt=null){
   await db.batch([
-    statement(db,`INSERT OR REPLACE INTO fences SELECT reference,? FROM ledger WHERE owner=? AND kind IN ('purchase','reward','refund')`,t+180*86400,uid),
-    statement(db,'INSERT OR REPLACE INTO fences VALUES(?,?)','uid:'+uid,t+86400),
-    statement(db,'DELETE FROM players WHERE owner=? AND deleting=1',uid)
+    statement(db,`INSERT OR IGNORE INTO fences SELECT reference,? FROM ledger WHERE owner=? AND kind IN ('purchase','reward','refund')`,t+180*86400,uid),
+    statement(db,'INSERT OR IGNORE INTO fences VALUES(?,?)','uid:'+uid,t+86400),
+    statement(db,'DELETE FROM players WHERE owner=? AND deleting=1',uid),
+    statement(db,`UPDATE deletion_jobs SET phase=CASE WHEN phase='confirmed' THEN 'done' ELSE 'purged' END,owner=NULL
+      WHERE receipt=? AND owner=? AND phase IN ('confirmed','erasing')
+      AND NOT EXISTS(SELECT 1 FROM players WHERE owner=?)`,receipt,uid,uid)
   ])
 }
+async function deleteAccount(env,id,data,t){
+  fields(data,Object.hasOwn(data,'receipt')?['code','receipt']:['code'])
+  const db=env.DB, uid=id.owner
+  check(Number.isInteger(id.authTime) && t-id.authTime>=0 && t-id.authTime<=300 &&
+    typeof data.code==='string' && data.code.length<=8192 && (!id.apple || data.code.trim()))
+  const secret=Object.hasOwn(data,'receipt')?data.receipt:randomBytes(32).toString('hex')
+  check(match(secret,/^[0-9a-f]{64}$/))
+  const receipt=digest(secret)
+  // Claim before revocation. Only a fresh, verified provider may start a job.
+  const claim=await execute(db,`INSERT INTO deletion_jobs SELECT ?,?,?,'revoking'
+    WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)`,receipt,uid,t,'uid:'+uid,t)
+  check(claim.meta.changes===1)
+  try{
+    if(id.apple)await revokeApple(env,id.apple,data.code)
+    const result=await db.batch([
+      statement(db,'UPDATE players SET deleting=1 WHERE owner=?',uid),
+      statement(db,"UPDATE deletion_jobs SET phase='erasing' WHERE receipt=? AND owner=? AND phase='revoking'",receipt,uid)
+    ])
+    check(result[1].meta.changes===1)
+    await id.erase()
+  }catch(error){
+    // An explicit rejection allows a fresh authorization. An interrupted
+    // provider request must never be mistaken for a confirmed deletion.
+    if(!error?.uncertain)await execute(db,'DELETE FROM deletion_jobs WHERE receipt=? AND owner=?',receipt,uid)
+    throw error
+  }
+  await execute(db,"UPDATE deletion_jobs SET phase='confirmed' WHERE receipt=? AND owner=?",receipt,uid)
+  await eraseLocal(db,uid,t,receipt)
+  check(await first(db,"SELECT 1 FROM deletion_jobs WHERE receipt=? AND phase='done'",receipt))
+  return {deleted:true}
+}
+export async function deletionStatus(db,data,t){
+  fields(data,['receipt'])
+  check(match(data.receipt,/^[0-9a-f]{64}$/))
+  const receipt=digest(data.receipt)
+  const job=await first(db,'SELECT * FROM deletion_jobs WHERE receipt=? AND started>?',receipt,t-86400)
+  if(job?.phase==='confirmed' || (job?.phase==='erasing' && t-job.started>=600))await eraseLocal(db,job.owner,job.started,receipt)
+  const status=await first(db,"SELECT phase FROM deletion_jobs WHERE receipt=? AND started>?",receipt,t-86400)
+  if(status?.phase==='purged')return {deleted:false,cloud_purged:true}
+  return {deleted:status?.phase==='done'}
+}
 export async function cleanup(db,t){
-  // Do not release yesterday's quota or recycle spent tickets. The payment
-  // ledger is retained until deletion. Never purge an unresolved deletion.
+  // Once revocation and the user's irreversible instruction are durable, an
+  // isolate loss between Firebase and D1 must not strand personal data. A
+  // missing Firebase acknowledgement never produces a success receipt.
+  const {results}=await statement(db,`SELECT * FROM deletion_jobs WHERE phase='confirmed'
+    OR (phase='erasing' AND started<=?) ORDER BY started LIMIT 10`,t-600).all()
+  for(const job of results)await eraseLocal(db,job.owner,job.started,job.receipt)
   await db.batch([
+    statement(db,"DELETE FROM deletion_jobs WHERE (phase IN ('done','purged') AND started<=?) OR (phase='revoking' AND started<=?)",t-86400,t-600),
     statement(db,'DELETE FROM fences WHERE expires<=?',t),
     statement(db,'DELETE FROM daily WHERE day<?',new Date((t-31*86400)*1000).toISOString().slice(0,10)),
     statement(db,'DELETE FROM tickets WHERE created<?',t-32*86400)
@@ -225,15 +274,7 @@ export async function command(env,id,path,data,t,context){
     case 'spend':
       fields(data,['command','action'])
       return spend(db,uid,data.command,data.action,t)
-    case 'delete':
-      fields(data,['code'])
-      check(t-id.authTime>=0 && t-id.authTime<=300 && typeof data.code==='string' && data.code.length<=8192)
-      check(!await first(db,"SELECT 1 FROM fences WHERE reference=? AND expires>?",'uid:'+uid,t))
-      if(id.apple) await revokeApple(env,id.apple,data.code)
-      await execute(db,'UPDATE players SET deleting=1 WHERE owner=?',uid)
-      await id.erase()
-      await eraseLocal(db,uid,t)
-      return {deleted:true}
+    case 'delete':return deleteAccount(env,id,data,t)
     default:throw Error('operation')
   }
 }
@@ -258,6 +299,7 @@ export default {
   async fetch(request,env){
     const url=new URL(request.url), t=unix()
     const callback=url.pathname==='/v1/ssv'
+    let stage='request'
     try{
       check(request.url.startsWith('https://') || ['localhost','127.0.0.1'].includes(url.hostname))
       check(['Production','Sandbox'].includes(env.SCOPE))
@@ -279,12 +321,16 @@ export default {
           identity:!!env.FIREBASE_WEB_API_KEY,appleRevocation:!!env.APPLE_SIGN_IN_P8,
           store:!!(env.IAP_PRIVATE_KEY && env.IAP_ISSUER_ID && env.IAP_KEY_ID)})
       }
-      check(request.method==='POST' && /^\/v1\/(?:[a-z]+|ad-policy)$/.test(url.pathname) && !url.search)
+      check(request.method==='POST' && /^\/v1\/(?:[a-z]+|ad-policy|delete-status)$/.test(url.pathname) && !url.search)
       const n=Number(request.headers.get('content-length'))
       check(n>0 && n<=131071 && /^application\/json(?:;|$)/i.test(request.headers.get('content-type')||''))
       const text=await request.text()
       check(Buffer.byteLength(text)===n)
       const body=strictJSON(text)
+      if(url.pathname==='/v1/delete-status'){
+        check(!request.headers.has('Authorization') && (await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
+        return json(await deletionStatus(db,body,t))
+      }
       if(url.pathname==='/v1/apple'){
         fields(body,['signedPayload'])
         const {handle,fact}=await refundNotification(env,body.signedPayload)
@@ -294,11 +340,13 @@ export default {
         await settle(db,player.owner,fact,t)
         return json({accepted:true})
       }
-      const id=await identify(env,request.headers.get('Authorization'))
+      const id=await identify(env,request.headers.get('Authorization'),s=>{stage=s})
+      stage='d1_realm'
       check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
       const path=url.pathname.slice(4)
+      stage=path==='session'?'d1_session':'command'
       return json(await command(env,id,path,body,t,edge(request)))
-    }catch{return json({error:'operation_denied'},callback?400:403)}
+    }catch{return json(url.pathname==='/v1/session'?{error:'operation_denied',stage}:{error:'operation_denied'},callback?400:403)}
   },
   async scheduled(_,env){
     check((await first(env.DB,'SELECT name FROM realm'))?.name===env.SCOPE)

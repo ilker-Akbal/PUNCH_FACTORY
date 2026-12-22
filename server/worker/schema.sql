@@ -1,6 +1,12 @@
 PRAGMA foreign_keys=ON;
 CREATE TABLE IF NOT EXISTS realm (name TEXT PRIMARY KEY CHECK(name IN ('Sandbox','Production')));
 CREATE UNIQUE INDEX IF NOT EXISTS one_realm ON realm((1));
+-- No provider credentials, codes, wallet data or raw receipt. Once complete,
+-- only an unlinkable status lookup survives for the 24-hour retry window.
+CREATE TABLE IF NOT EXISTS deletion_jobs(
+  receipt TEXT PRIMARY KEY, owner TEXT UNIQUE, started INTEGER NOT NULL,
+  phase TEXT NOT NULL CHECK(phase IN ('revoking','erasing','confirmed','done','purged'))
+);
 CREATE TABLE IF NOT EXISTS players(
   owner TEXT PRIMARY KEY, handle TEXT UNIQUE NOT NULL, deleting INTEGER NOT NULL DEFAULT 0,
   revision INTEGER NOT NULL DEFAULT 0, progress TEXT, previous TEXT, cooldown INTEGER NOT NULL DEFAULT 0,

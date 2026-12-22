@@ -310,9 +310,16 @@ func _is_schema6(raw: Dictionary) -> bool:
 func _is_schema5(raw: Dictionary) -> bool:
 	return int(raw.get("schema_version",0))==5 and str(raw.get("content_version",""))=="0.6.0"
 
+const TrialAds=preload("res://scripts/core/trial_ads.gd")
+
+func _trial_valid(raw):
+	if not raw.economy.has("ad_trial"):return true
+	return release_city and sandbox_source!=null and sandbox_source.path!=path and account_owner=="" and OS.has_feature("internal_ads") and OS.has_feature("ios_sandbox_iap") and not OS.has_feature("ios_production_iap") and raw.get("schema_version")==SCHEMA_VERSION and TrialAds.valid(raw.economy)
+
 func _current_assists_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false
-	var key=JSON.stringify([raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),raw.economy.get("track"),raw.economy.get("circuits"),FactoryPacks.accounted(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
+	if not _trial_valid(raw):return false
+	var key=JSON.stringify([raw.economy.get("ad_trial"),raw.get("schema_version"),raw.get("active"),raw.economy.get("production"),raw.economy.get("track"),raw.economy.get("circuits"),FactoryPacks.accounted(raw,"diamonds"),raw.get("assists"),raw.get("completed"),raw.get("economy",{}).get("daily_rewarded_ids")],"",true).sha256_text()
 	if _validated_assists.has(key): return true
 	var valid=FactoryAssists.validate(raw)
 	if valid: _remember_valid(_validated_assists,key)
@@ -365,6 +372,7 @@ func _current_economy_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return false
 	if TrackPilot.active(raw)!=(pilot and not circuits):return false
 	if not release_city and CircuitBook.present(raw)!=circuits:return false
+	if not _trial_valid(raw):return false
 	var purchased=FactoryPacks.accounted(raw,"coins")
 	var key=JSON.stringify([raw.schema_version,raw.content_version,raw.completed,raw.economy,purchased],"",true).sha256_text()
 	if _validated_economy.has(key): return true
@@ -382,6 +390,7 @@ func _read_usable_document(source: String) -> Dictionary:
 		if CircuitBook.present(raw) or raw.has("audience") or raw.has("ad_progress"):
 			if not CircuitBook.present(raw) or not _privacy_valid(_normalize_numbers(raw)):return {}
 	if pilot and (raw.get("schema_version")!=SCHEMA_VERSION or not raw.get("economy") is Dictionary or not TrackPilot.isolated(raw)): return {}
+	if raw.get("economy") is Dictionary and not _trial_valid(raw):return {}
 	if _is_phase1(raw) or _is_phase2(raw): return raw
 	if not raw.get("economy") is Dictionary or not raw.get("completed") is Array: return {}
 	if _is_schema6(raw) or raw.schema_version==SCHEMA_VERSION:

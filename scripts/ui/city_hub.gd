@@ -297,7 +297,7 @@ func refresh(built=false,notice=""):
 				call=select.bind(a)
 		else:
 			var offer=m.offer
-			var cost=(str(offer.cost)+unit) if offer.cost>0 else tr2("Ücretsiz","Free")
+			var cost=str(offer.cost)+unit
 			title=m.action+" · "+cost
 			if m.made:
 				if n==0:line=app.t("product_"+m.toy)+tr2(" hazır"," ready")
@@ -307,12 +307,17 @@ func refresh(built=false,notice=""):
 				line=app.t("product_"+m.toy)+tr2(" · Bölüm %d"," · Level %d")%D.toy_order(app.levels,index)
 			if m.missing>0:
 				line=(line+" · " if not m.made else "")+tr2("%d Jeton eksik","%d more coins needed")%m.missing
-			elif offer.credit>0:line=tr2("%d Jeton mahsup edildi","%d coins in credit")%offer.credit
 			if m.available:call=purchase.bind(index,offer.duplicate(true),sequence)
 			elif app.mobile and app.mobile.privacy and app.mobile.privacy.online_city(offer):
 				line=tr2("Çevrimiçi cüzdan","Online wallet")
 				call=_buy_online.bind(offer.duplicate(true),sequence)
 				m.available=true
+			if offer.credit>0:
+				var credit=tr2("Eski fabrika yatırımından %d Jeton","%d coins from past upgrades")%offer.credit
+				if m.missing>0:
+					line=credit+"\n"+(tr2("Çevrimiçi cüzdan","Online wallet") if m.available else tr2("%d Jeton eksik","%d more coins needed")%m.missing)
+				elif not m.made:line=credit+"\n"+line
+				else:line=credit
 		_txt(card,line,177,82,23,P.MUTED)
 		if not m.offer.is_empty():
 			shown_wallet=int(e.wallet)
@@ -320,7 +325,7 @@ func refresh(built=false,notice=""):
 			shown_button=Pay.new()
 			shown_button.name="WorldAction"
 			shown_button.caption=title
-			shown_button.accessibility_name=title
+			shown_button.accessibility_name=title+(". "+line if m.offer.get("credit",0)>0 else "")
 			shown_button.primary=m.available
 			shown_button.tab=true
 			shown_button.position=Vector2(22,263)

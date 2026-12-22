@@ -1,7 +1,13 @@
 name: PUNCH FACTORY iOS
+run-name: PUNCH FACTORY iOS · ${{ github.event_name == 'push' && 'fast' || inputs.testflight && 'TestFlight (full)' || inputs.validation || 'iphone-tr' }}
 on:
   workflow_dispatch:
     inputs:
+      validation:
+        description: Unsigned simulator checks (TestFlight always runs full)
+        type: choice
+        options: [iphone-tr, full]
+        default: iphone-tr
       testflight:
         description: Sign for the existing Apple app and upload to TestFlight
         type: boolean
@@ -21,6 +27,7 @@ on:
       - 'tools/validate_packs.gd'
       - 'tools/validate_sandbox.gd'
       - 'tools/*ios*.py'
+      - 'tools/service_config.py'
       - 'tools/build_ios_rc.sh'
       - 'scripts/**'
       - 'scenes/**'
@@ -31,43 +38,52 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: punch-factory-ios
-  cancel-in-progress: false
+  # A newer main push supersedes only another fast check. Keep the release lock.
+  group: ${{ github.event_name == 'push' && 'punch-factory-ios-fast' || inputs.testflight && 'punch-factory-ios' || 'punch-factory-ios-unsigned' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
+env:
+  DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
+  PF_SANDBOX_API: https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/
+  PF_SCOPE: ${{ github.event_name == 'push' && 'fast' || inputs.testflight && 'full' || inputs.validation || 'iphone-tr' }}
 jobs:
   ios:
     if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     # Godot 4.7.2 ships an x86_64-only simulator archive.
     runs-on: macos-15-intel
     env:
-      # This image also includes Xcode 16. Select the iOS 26 SDK for the whole job.
-      DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
-      PF_SANDBOX_API: https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/
-    # Leave room for one cold-boot recovery and Apple's processing window.
+      PF_FAMILY: iPhone
+    outputs: &sim_outputs
+      coverage: ${{ steps.gameplay.outputs.coverage }}
     timeout-minutes: 210
-    steps:
-      - uses: actions/checkout@v5
+    steps: &sim_steps
+      - &checkout
+        uses: actions/checkout@v5
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v6
+      - &python
+        uses: actions/setup-python@v6
         with:
           python-version: '3.12'
+      - name: Reject an invalid or repeated delivery before starting Xcode
+        if: github.event_name == 'workflow_dispatch' && inputs.testflight
+        shell: bash
+        env:
+          PF_EXPECTED_BUILD: ${{ inputs.expected_build }}
+        run: |
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PF_SCOPE" == full && "$PF_EXPECTED_BUILD" =~ ^[1-9][0-9]{0,17}$ ]]
       - name: Test simulator recovery and failure boundaries offline
+        if: env.PF_FAMILY == 'iPhone'
         run: |
           python3 tools/ios/test_simulator.py
           python3 tools/ios/test_client.py
-      - name: Build cryptography from source and test delivery without secrets
-        run: bash tools/ios/prepare_delivery.sh
-      - name: Verify temporary Keychain import and cleanup without Apple credentials
-        id: keychain
-        shell: bash
-        run: |
-          set -euo pipefail
-          "$PF_DELIVERY_PYTHON" tools/ios/test_keychain_macos.py 2>&1 | tee build/ios/evidence/keychain-synthetic.log
-          grep -Fx 'Synthetic Keychain integration passed' build/ios/evidence/keychain-synthetic.log
-      - name: Verify Godot, export templates, Xcode and SDKs
+          python3 tools/ios/test_delivery_xcode.py
+          python3 tools/ios/test_ci.py
+      - &setup
+        name: Verify Godot, export templates, Xcode and SDKs
         id: setup
         run: bash tools/ios/setup.sh
       - name: Check cut audio across skipped frames and cancellation
+        if: env.PF_FAMILY == 'iPhone'
         shell: bash
         run: |
           game="$RUNNER_TEMP/pf-cut-audio"
@@ -84,7 +100,8 @@ jobs:
             grep -E "^$label ([1-9][0-9]* checks, 0 failures|[1-9][0-9]* failures 0)$" "$log"
             if grep -Eq 'SCRIPT ERROR|^ERROR:|^FAIL[: ]' "$log"; then exit 1; fi
           done
-      - name: Verify pinned Firebase client for trusted main
+      - &firebase
+        name: Verify pinned Firebase client for trusted main
         env:
           IOS_FIREBASE_PLIST_BASE64: ${{ secrets.IOS_FIREBASE_PLIST_BASE64 }}
         shell: bash
@@ -98,9 +115,59 @@ jobs:
         env:
           PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
         run: bash tools/build_ios_rc.sh simulator "$GITHUB_RUN_NUMBER"
-      - name: Check iPhone and iPad in Turkish and English
+      - name: Check one Turkish iPhone including protected profiles
+        if: github.event_name == 'workflow_dispatch' && !inputs.testflight && env.PF_SCOPE == 'iphone-tr' && env.PF_FAMILY == 'iPhone'
+        run: python3 tools/ios/simulator.py --iphone-tr
+      - name: Check both languages and all age profiles for this device
         id: gameplay
-        run: python3 tools/ios/simulator.py
+        if: github.event_name == 'workflow_dispatch' && env.PF_SCOPE == 'full' && steps.simulator.outcome == 'success'
+        run: python3 tools/ios/simulator.py --family "$PF_FAMILY"
+      - name: Keep simulator evidence only
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ github.run_number }}-${{ github.run_attempt }}-${{ env.PF_SCOPE }}-${{ env.PF_FAMILY }}
+          path: |
+            build/ios/evidence/*.json
+            build/ios/evidence/simulator/**/*.json
+            build/ios/evidence/simulator/**/*.png
+          retention-days: 14
+          if-no-files-found: warn
+  ipad:
+    if: &full_run github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && (inputs.testflight || inputs.validation == 'full')
+    runs-on: macos-15-intel
+    env:
+      PF_FAMILY: iPad
+    timeout-minutes: 210
+    outputs: *sim_outputs
+    steps: *sim_steps
+  device:
+    needs: [ios, ipad]
+    if: *full_run
+    runs-on: macos-15-intel
+    timeout-minutes: 210
+    steps:
+      - name: Require two complete simulator runs on this revision
+        id: coverage
+        shell: bash
+        env:
+          PHONE: ${{ needs.ios.outputs.coverage }}
+          TABLET: ${{ needs.ipad.outputs.coverage }}
+        run: |
+          [[ "$PF_SCOPE" == full && "$PHONE" == "iPhone-tr-en-$GITHUB_SHA" && "$TABLET" == "iPad-tr-en-$GITHUB_SHA" ]]
+      - *checkout
+      - *python
+      - name: Build cryptography from source and test delivery without secrets
+        run: bash tools/ios/prepare_delivery.sh
+      - name: Verify temporary Keychain import and cleanup without Apple credentials
+        id: keychain
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$PF_DELIVERY_PYTHON" tools/ios/test_keychain_macos.py 2>&1 | tee build/ios/evidence/keychain-synthetic.log
+          grep -Fx 'Synthetic Keychain integration passed' build/ios/evidence/keychain-synthetic.log
+      - *setup
+      - *firebase
       - name: Compile clean arm64 device app without credentials
         id: device
         env:
@@ -118,7 +185,7 @@ jobs:
         run: python3 tools/ios/check_inputs.py
       - name: Read Apple build inventory and existing internal access without submitting
         id: preflight
-        if: ${{ success() && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.testflight && github.run_attempt == '1')) && github.ref == 'refs/heads/main' && github.repository == 'ilker-Akbal/PUNCH_FACTORY' }}
+        if: ${{ success() && github.event_name == 'workflow_dispatch' && inputs.testflight && github.run_attempt == '1' && github.ref == 'refs/heads/main' && github.repository == 'ilker-Akbal/PUNCH_FACTORY' }}
         env:
           PF_EXPECTED_BUILD: ${{ inputs.expected_build }}
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -126,7 +193,7 @@ jobs:
           ASC_PRIVATE_KEY_BASE64: ${{ secrets.ASC_PRIVATE_KEY_BASE64 }}
         run: '"$PF_DELIVERY_PYTHON" tools/ios/preflight.py'
       - name: Verify, sign, upload and check Apple processing
-        if: ${{ success() && steps.preflight.outcome == 'success' && steps.gameplay.outcome == 'success' && steps.device.outcome == 'success' && github.run_attempt == '1' && steps.keychain.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
+        if: ${{ success() && steps.preflight.outcome == 'success' && steps.coverage.outcome == 'success' && steps.device.outcome == 'success' && github.run_attempt == '1' && steps.keychain.outcome == 'success' && github.event_name == 'workflow_dispatch' && inputs.testflight && github.ref == 'refs/heads/main' }}
         env:
           IOS_DISTRIBUTION_P12_BASE64: ${{ secrets.IOS_DISTRIBUTION_P12_BASE64 }}
           IOS_DISTRIBUTION_PASSWORD: ${{ secrets.IOS_DISTRIBUTION_PASSWORD }}
@@ -141,9 +208,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: ios-${{ github.run_number }}-${{ github.run_attempt }}
-          path: |
-            build/ios/evidence/*.json
-            build/ios/evidence/simulator/**/*.json
-            build/ios/evidence/simulator/**/*.png
+          path: build/ios/evidence/*.json
           retention-days: 14
           if-no-files-found: warn

@@ -19,9 +19,17 @@ class FaultStore extends SaveStore:
 
 class TestCloud extends "res://scripts/services/cloud_client.gd":
 	var calls=[]
+	var offline=false
+	var status_result={}
+	func deletion_status(receipt:String,callback:Callable):
+		calls.append(["delete-status",token.is_empty() and receipt.length()==64])
+		callback.call("delete-status",not offline,status_result)
+		return not offline
 	func send(path:String,data:Dictionary):
+		if offline:return false
 		calls.append([path,data.get("code","")!=""])
 		return true
+	func check_policy(_callback:Callable):return false
 
 class Provider extends RefCounted:
 	var app
@@ -33,10 +41,12 @@ class Provider extends RefCounted:
 	var deletion_provider=""
 	var early=false
 	var starts=[]
+	var placements=[]
 	func start(raw):starts.append(JSON.parse_string(raw).get("adult_allowed"))
 	func reconcile():refreshes+=1
 	func action(raw):
 		var cmd=JSON.parse_string(raw)
+		if cmd.action in ["show","banner"]:placements.append(cmd.data)
 		if cmd.action=="authorize_purchase":
 			approvals.append([cmd.data.product,cmd.data.audience,cmd.data.guest])
 		elif cmd.action=="auth" and cmd.data.operation=="delete":
@@ -119,9 +129,9 @@ func prepare():
 	for skus in PRODUCTS.values():
 		for sku in skus:prices[sku]="fixture price"
 
-func launch():
+func launch(filename="test.json"):
 	app=load("res://scenes/main.tscn").instantiate()
-	var slot=FaultStore.new(folder+"test.json",false,false,false,true)
+	var slot=FaultStore.new(folder+filename,false,false,false,true)
 	slot.sandbox_source=source
 	app.store=slot
 	root.add_child(app)
@@ -195,6 +205,9 @@ func ages():
 		check(fake.starts.is_empty() and not mobile.sdk_started,"no protected store initialization")
 		privacy.auth("apple","login")
 		privacy.auth("google","login")
+		privacy.delete_screen()
+		privacy.support("delete_account")
+		check(app.current_screen=="choices","protected age cannot start deletion")
 		mobile.privacy_options()
 		privacy.place(privacy.generation)
 		check(not privacy.started and not privacy.consent and not privacy.can_offer(),"protected age guard")
@@ -432,6 +445,100 @@ func hit_caption(labels):
 			return true
 	return false
 
+func deletion_layout():
+	var boxes=[]
+	FactoryLayout.collect(app.page,boxes)
+	for box in boxes:
+		check(box.get("text_fits",true) and box.get("caption_fits",true),"deletion layout "+app.locale.language)
+	var bottom=0.0
+	for item in app.page.get_children():
+		check(item.position.y>=bottom and item.position.y+item.size.y<=1280,"no deletion overlap "+app.locale.language)
+		bottom=item.position.y+item.size.y
+	for label in app.page.find_children("*","Label",true,false):
+		check(not "@" in label.text and not "http" in label.text and not "mailto:" in label.text,"in-app deletion")
+
+func normal_delete(provider):
+	var cloud=TestCloud.new()
+	privacy.add_child(cloud)
+	privacy.remote=cloud
+	cloud.configure(mobile.config.api,privacy.reply)
+	var original=app.profile.duplicate(true)
+	var owner="12345678-1234-1234-1234-123456789012"
+	var entry=["Hesabı sil","Delete account"]
+	var verify=["Yeniden doğrula","Verify again"]
+	var confirm=["Silinmesini onayla","Confirm deletion"]
+	var auth_button=["Apple ile giriş","Sign in with Apple"] if provider=="apple" else ["Google ile giriş","Sign in with Google"]
+	var proof={"token":"fixture","code":"fixture" if provider=="apple" else ""}
+	app.locale.language="tr" if provider=="apple" else "en"
+	FactoryPalette.text_scale=1.25
+	privacy.account()
+	var before=fake.forbidden
+	check(hit_caption(["Hesap silme","Account deletion"]) and app.current_screen=="delete","guest sees in-game explanation")
+	deletion_layout()
+	check(not hit_caption(confirm) and not hit_caption(verify) and cloud.calls.is_empty() and fake.forbidden==before,"no automatic guest registration or deletion")
+	check(hit_caption(["Giriş seçenekleri","Sign-in options"]) and app.current_screen=="account","guest can return to sign in")
+	check(hit_caption(auth_button),"start provider")
+	event("auth","failed",{"epoch":privacy.epoch})
+	check(privacy.local_guest() and not mobile.overlay and cloud.calls.is_empty(),"provider cancellation keeps guest")
+	check(hit_caption(auth_button),"retry provider")
+	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
+	check(cloud.calls==[["session",false]] and mobile.overlay,"exchange token before continuing")
+	privacy.reply("session",false,{})
+	check(not mobile.overlay and privacy.local_guest() and original==app.profile,"server rejection cannot expose account")
+	check(hit_caption(auth_button),"fresh login")
+	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
+	privacy.reply("session",true,{"account":owner,"provider":provider,"apple_linked":provider=="apple","wallet":{"coins":4,"diamonds":1},"progress":{"rev":0,"state":{}}})
+	cloud.calls.clear()
+	check(not privacy.delete_only and privacy.user==owner and not mobile.overlay,"normal signed-in session")
+	check(not hit_caption(["Hesabımı sil · Bilgi","Account deletion · Help"]),"no competing support route")
+	check(hit_caption(entry) and app.current_screen=="delete","open erasure without email")
+	deletion_layout()
+	privacy.confirm_delete(proof.code,owner,privacy.epoch,privacy.generation)
+	check(cloud.calls.is_empty() and privacy.busy=="","no confirmation from introduction screen")
+	check(hit_caption(verify),"verify before deletion")
+	event("auth","failed",{"epoch":privacy.epoch})
+	check(cloud.calls.is_empty() and not hit_caption(confirm) and privacy.user==owner,"failed verification leaves account intact")
+	for failure in ["missing","back","offline","timeout","malformed","ok"]:
+		privacy.delete_screen()
+		check(hit_caption(verify) and privacy.busy=="delete","verify "+failure)
+		privacy.reply("sync",false,{})
+		check(privacy.busy=="delete","late sync cannot cancel verification")
+		var auth_data=proof.duplicate()
+		auth_data.epoch=privacy.epoch
+		if failure=="missing":auth_data["code" if provider=="apple" else "token"]=""
+		event("auth","ok",auth_data)
+		if failure=="missing":
+			check(not hit_caption(confirm) and cloud.calls.is_empty(),"require Apple code and Firebase token")
+			continue
+		deletion_layout()
+		var page=privacy.generation
+		var stamp=privacy.epoch
+		if failure=="back":
+			app.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			check(app.current_screen=="account" and hit_caption(entry),"back cancels prompt")
+			privacy.confirm_delete(proof.code,owner,stamp,page)
+			check(cloud.calls.is_empty(),"reopening cannot replay old confirmation")
+			continue
+		cloud.offline=failure=="offline"
+		check(hit_caption(confirm),"explicit confirmation "+failure)
+		privacy.confirm_delete(proof.code,owner,stamp,page)
+		if not cloud.offline:
+			check(cloud.calls==[["delete",provider=="apple"]],"single deletion request even on double tap")
+			app.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
+			privacy.reply("sync",false,{})
+			check(privacy.busy=="deleting" and app.current_screen=="delete","keep waiting for server")
+			privacy.reply("delete",failure!="timeout",{"deleted":"true"} if failure=="malformed" else {"deleted":true})
+		else:check(cloud.calls.is_empty(),"offline cannot send")
+		if failure!="ok":
+			check(privacy.busy=="" and privacy.user==owner and app.current_screen=="delete","no false success "+failure)
+			deletion_layout()
+			check(hit_caption(["Tekrar dene","Try again"]) and not hit_caption(confirm),"retry requires new verification")
+		cloud.calls.clear()
+	check(privacy.local_guest() and app.current_screen=="delete_done" and original==app.profile,"success restores same guest")
+	deletion_layout()
+	check(hit_caption([app.t("home")]) and app.current_screen=="home","continue after deletion")
+	FactoryPalette.configure(original.settings)
+
 func restricted_delete(provider):
 	# The verified session lost both server claims. The local adult choice
 	# still protects younger players. No native provider or network is called.
@@ -451,7 +558,8 @@ func restricted_delete(provider):
 	check(cloud.calls.is_empty(),"reauthentication is not consent to delete")
 	check(hit_caption(["Silinmesini onayla","Confirm deletion"]) and cloud.calls==[["delete",provider=="apple"]],"one authenticated erasure")
 	privacy.reply("delete",true,{"deleted":true})
-	check(privacy.local_guest() and app.current_screen=="home" and cloud.token.is_empty(),"erasure drops session but keeps guest")
+	check(privacy.local_guest() and app.current_screen=="delete_done" and cloud.token.is_empty(),"erasure drops session but keeps guest")
+	check(hit_caption([app.t("home")]) and app.current_screen=="home","acknowledge deletion")
 
 func distribution_routing():
 	for channel in ["production","sandbox"]:
@@ -478,11 +586,266 @@ func distribution_routing():
 		else:
 			check(app.store!=source and app.store.sandbox_source==source and privacy.remote.url==mobile.REVIEW_API,"review profile and service isolation")
 			check(privacy.sandbox_owner("") and app.profile.completed==seed.completed,"review guest purchase isolation")
-		restricted_delete("apple" if channel=="sandbox" else "google")
+		shop_copy(false)
+		var provider="apple" if channel=="sandbox" else "google"
+		normal_delete(provider)
+		restricted_delete(provider)
 		environment("verified","production" if channel=="sandbox" else "sandbox")
 		check(mobile.store_channel==channel and mobile.store_environment=="failed","no environment changes during replay")
 		await close_app()
 	check(hashes==files(source),"distribution kept guest files intact")
+
+func shop_copy(trial):
+	for lang in ["tr","en"]:
+		app.locale.language=lang
+		open_shop()
+		for currency in ["coins","diamonds"]:
+			shop.select(currency)
+			var labels=[]
+			for node in shop.find_children("*","Label",true,false):labels.append(node.text)
+			check((app.t("pack_sandbox") in labels)==trial,"correct balance explanation "+lang)
+			if not trial:
+				var copy=" ".join(labels).to_lower()
+				for word in ["demo","test ","pilot","yakında","ileride eklenecek","yapılandırılmadı","not configured","coming soon"]:
+					check(not word in copy,"no development copy "+lang)
+
+func recover_after_restart():
+	var owner="12345678-1234-1234-1234-123456789012"
+	launch("recovery.json")
+	var guest=app.profile.duplicate(true)
+	check(app._commit_profile(guest),"save guest before interrupted response")
+	privacy.user=owner
+	privacy.available={"progress":{"rev":0,"state":{}}}
+	# Simulate the scoped files left by the last connected session.
+	var cache=app.store.path+"."+owner.sha256_text()+".account"
+	var other=app.store.path+"."+"other".sha256_text()+".account"
+	for file in [cache,cache+".bak",cache+".tmp",cache+".bak.tmp",other]:
+		FileAccess.open(file,FileAccess.WRITE).store_string("fixture")
+	check(privacy.remember_deletion("a".repeat(64)),"durable status-only capability")
+	await close_app()
+	launch("recovery.json")
+	mobile.config.accounts=true
+	var cloud=TestCloud.new()
+	privacy.add_child(cloud)
+	privacy.remote=cloud
+	cloud.configure(mobile.REVIEW_API,privacy.reply)
+	for failed in [{},{"deleted":false},{"deleted":"true"}]:
+		cloud.status_result=failed
+		privacy.recover_deletions()
+		check(FileAccess.file_exists(cache) and app.profile==guest,"pending or invalid status retains guest and cache")
+	cloud.status_result={"deleted":true}
+	cloud.offline=true
+	privacy.recover_deletions()
+	check(FileAccess.file_exists(cache),"no removal without online confirmation")
+	cloud.offline=false
+	privacy.recovered("delete-status",true,cloud.status_result,app.store.path,owner.sha256_text(),"b".repeat(64))
+	check(FileAccess.file_exists(cache),"stale status receipt ignored")
+	privacy.recover_deletions()
+	for file in [cache,cache+".bak",cache+".tmp",cache+".bak.tmp"]:check(not FileAccess.file_exists(file),"matching cache removed")
+	check(FileAccess.file_exists(other) and app.store.load_profile(levels)==guest and files(source)==hashes,"guest, purchases and other account protected")
+	check(cloud.calls.size()==5 and cloud.calls.all(func(v):return v==["delete-status",true]),"status only, no replay of deletion or credentials")
+	privacy.user=owner
+	check(privacy.remember_deletion("c".repeat(64)),"uncertain case")
+	cloud.status_result={"deleted":false,"cloud_purged":true}
+	privacy.recover_deletions()
+	check(privacy.local_guest() and app.current_screen!="delete_done" and app.profile==guest,"unacknowledged Firebase never reported as success")
+	for stage in privacy.LOGIN_STAGES:
+		privacy.diagnostic(stage,"rejected",403)
+		check(privacy.diagnosis==stage+" / rejected / 403","safe "+stage)
+	privacy.diagnostic("untrusted-message","private-payload",9123)
+	check(privacy.diagnosis=="auth_config / rejected","no reflection of untrusted diagnostics")
+	await close_app()
+
+func request_fixture(slot,day=""):
+	var count=fake.placements.size()
+	privacy.request(slot,day)
+	privacy.request(slot,day)
+	var id=privacy.request_id
+	check(id.length()==32 and fake.placements.size()==count+1 and fake.placements.back().get("trial")==true,"one trial request "+slot)
+	return id
+
+func earned_fixture(slot,day=""):
+	var id=request_fixture(slot,day)
+	var old=app.profile.duplicate(true)
+	event("ad","earned",{"id":"stale"})
+	check(app.profile==old,"unrelated event ignored")
+	event("ad","open",{"id":id})
+	event("ad","earned",{"id":id})
+	var result=app.profile.duplicate(true)
+	event("ad","earned",{"id":id})
+	event("ad","closed",{"id":id})
+	event("ad","earned",{"id":id})
+	check(result==app.profile and result!=old and app.store.load_profile(levels)==result,"durable single trial reward "+slot)
+	check(not privacy.offer("undo").show and privacy.quota.remaining>=0,"fullscreen gap "+slot)
+	privacy.trial_time+=121
+	privacy.next_ms=0
+
+func trial_day():
+	var day="2026-12-10"
+	var base=app.profile.duplicate(true)
+	for n in range(4,31):base=FactoryEconomy.completion(base,n,levels).profile
+	base.ad_progress=AdPolicy.initial(base.completed)
+	check(FactoryModes.unlocked(base),"campaign unlocks daily at 30")
+	var p=FactoryModes.command(base,{"type":"start","mode":"daily","run_id":"daily-"+day,"seed":"fixture","day":day,"replace":true},levels).profile
+	for n in 3:
+		for action in p.modes.daily.level.solution:
+			var data=action.merged({"type":"cut","mode":"daily","run_id":p.modes.daily.run_id,"order_index":p.modes.daily.order_index},true)
+			p=FactoryModes.command(p,data,levels).profile
+	FactoryAssists.sync(p,levels)
+	check(app._commit_profile(p) and p.modes.daily.status=="COMPLETE","daily campaign fixture")
+	app._new_page("mode_result")
+	var old=app.profile.economy.wallet
+	earned_fixture("daily_bonus",day)
+	check(app.profile.economy.wallet==old+50 and privacy.quota.remaining==0 and not privacy.offer("daily_bonus",day).show,"six total incl daily")
+	privacy.trial_time+=86400
+	check(privacy.offer("coins").show and privacy.quota.remaining==6 and not privacy.offer("daily_bonus",day).show,"new UTC date without daily replay")
+
+func test_grants():
+	var p=app.profile.duplicate(true)
+	var level=levels[1]
+	var move=level.solution[0]
+	p.active=FactoryRules.cut(FactoryRules.new_state(level),level,move.recipe,Vector2i(move.x,move.y),move.rotation)
+	FactoryAssists.sync(p,levels,"campaign")
+	check(app._commit_profile(p),"save board for trial helper")
+	var context=p.assists.attempts.campaign
+	var key=FactorySolver.state_key(p.active,level)
+	var command={"mode":"campaign","type":"undo","attempt":context.id,"serial":context.serial,"state_key":key,"operation":context.id+":undo:"+str(context.serial)}
+	var result=app.transactions.assist(app.profile,command)
+	check(result.ok and result.profile.assists.wallet==p.assists.wallet and TrackPilot.remaining(result.profile,"undo")==1,"one ad undo actually used")
+	app.profile=result.profile
+	context=app.profile.assists.attempts.campaign
+	key=FactorySolver.state_key(app.profile.active,level)
+	result=app.transactions.assist(app.profile,{"mode":"campaign","type":"hint","attempt":context.id,"serial":context.serial,"state_key":key,"operation":context.id+":hint:"+key,"status":"SOLVED","path":level.solution})
+	check(result.ok and result.profile.assists.wallet==p.assists.wallet and TrackPilot.remaining(result.profile,"hint")==1,"earned factory hint used first")
+	p=result.profile
+	level=levels[0]
+	p.active=FactoryRules.new_state(level)
+	FactoryAssists.sync(p,levels,"campaign")
+	check(app._commit_profile(p),"second puzzle")
+	context=app.profile.assists.attempts.campaign
+	key=FactorySolver.state_key(app.profile.active,level)
+	result=app.transactions.assist(app.profile,{"mode":"campaign","type":"hint","attempt":context.id,"serial":context.serial,"state_key":key,"operation":context.id+":hint:"+key,"status":"SOLVED","path":level.solution})
+	check(result.ok and result.profile.assists.wallet==p.assists.wallet and TrackPilot.remaining(result.profile,"hint")==0,"ad hint actually used")
+	app.profile=result.profile
+
+func trial_ads():
+	launch("ads.json")
+	app.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	app.size=Vector2(720,1500)
+	privacy.begin()
+	privacy.policy=true
+	privacy.trial_time=1735690800
+	privacy.trial_ticks=Time.get_ticks_msec()
+	catalog(prices)
+	environment()
+	shop_copy(true)
+	check(not privacy.offers_visible(),"consent cannot be assumed")
+	event("consent","ready",{"can_request_ads":true})
+	check(not privacy.offers_visible(),"SDK must finish starting")
+	event("ads","initialized")
+	check(privacy.offers_visible(),"adult trial with UMP and verified AppTransaction")
+	for group in ["unset","child","teen","unknown"]:
+		app.profile.audience.group=group
+		check(not privacy.offers_visible(),"no offers for "+group)
+	app.profile.audience.group="adult"
+	environment("failed")
+	check(not privacy.offers_visible(),"unverified sandbox")
+	environment()
+	var slots=mobile.config.ad_slots.ios.duplicate(true)
+	mobile.config.ad_slots.ios.banner="other"
+	check(not privacy.offers_visible(),"unit substitution denied")
+	mobile.config.ad_slots.ios=slots
+	mobile.config.api=mobile.PRODUCTION_API
+	check(not privacy.offers_visible(),"no production route in trial mode")
+	mobile.config.api=""
+	for screen in ["home","levels","collection"]:
+		app._new_page(screen)
+		var gen=privacy.generation
+		privacy.place(gen,Vector2i(1170,2532))
+		check(privacy.banner_reserved and privacy.banner_height==178 and privacy.banner_px==259,"reserved safe strip "+screen)
+		event("banner","ready",{"generation":gen-1,"height_px":140})
+		check(privacy.banner_deadline>0,"stale banner ignored")
+		event("banner","ready",{"generation":gen,"height_px":180})
+		check(privacy.banner_deadline==0 and privacy.banner_state=="ready","SDK measured height "+screen)
+		event("banner","ready",{"generation":gen,"height_px":350})
+		check(not privacy.banner_reserved and privacy.banner_height==0,"oversize banner dismissed")
+		privacy.place(gen,Vector2i(1170,2532))
+		privacy.banner_deadline=1
+		privacy._process(0)
+		check(not privacy.banner_reserved and privacy.banner_height==0 and privacy.banner_state=="timeout","timeout frees space")
+		privacy.place(gen,Vector2i(1170,2532))
+		check(privacy.banner_reserved,"late initialization recovery")
+	open_shop()
+	check(not privacy.banner_reserved and privacy.banner_height==0,"shop has no banner")
+	check(hit_caption(["Reklamla kazan","Earn with ads"]) and app.current_screen=="earn","actual trial button")
+	check(privacy.offer_buttons.size()==4 and privacy.summary_caption().contains("6/6"),"four offers and UTC countdown")
+	var id=request_fixture("coins")
+	event("ad","unavailable",{"id":id})
+	event("ad","earned",{"id":id})
+	check(app.profile==seed,"failed request and late earn ignored")
+	id=request_fixture("coins")
+	event("ad","open",{"id":id})
+	event("ad","closed",{"id":id})
+	event("ad","earned",{"id":id})
+	check(app.profile.economy.wallet==0 and privacy.quota.remaining==6 and privacy.offer("coins").wait_s>0,"closed before earned, no reward")
+	privacy.trial_time+=121
+	privacy.next_ms=0
+	id=request_fixture("coins")
+	event("ad","open",{"id":id})
+	app.store.reject_write=true
+	event("ad","earned",{"id":id})
+	app.store.reject_write=false
+	event("ad","closed",{"id":id})
+	check(app.profile.economy.wallet==0 and privacy.quota.remaining==6,"failed durable write does not credit")
+	privacy.trial_time+=121
+	privacy.next_ms=0
+	earned_fixture("coins")
+	check(app.profile.economy.wallet==300 and not privacy.offer("coins").show,"coins granted once")
+	earned_fixture("diamond")
+	check(app.profile.assists.wallet==seed.assists.wallet+1,"diamond")
+	earned_fixture("hint")
+	earned_fixture("undo")
+	earned_fixture("undo")
+	check(TrackPilot.remaining(seed,"hint")==1 and TrackPilot.remaining(app.profile,"hint")==2 and TrackPilot.remaining(app.profile,"undo")==2 and privacy.quota.remaining==1,"helper counts")
+	test_grants()
+	trial_day()
+	check(app.profile.commerce==seed.commerce and files(source)==hashes,"independent trial wallet")
+	privacy.earn()
+	var before=app.profile.duplicate(true)
+	id=request_fixture("coins")
+	privacy.background()
+	event("ad","open",{"id":id})
+	event("ad","earned",{"id":id})
+	event("ad","closed",{"id":id})
+	privacy.foreground()
+	check(app.profile==before,"late reward after background cancellation ignored")
+	privacy.next_ms=0
+	app._new_page("result")
+	app.completion_event.interstitial=true
+	event("interstitial","ready")
+	privacy.advance(4,app.page)
+	id=privacy.request_id
+	check(privacy.placement=="interstitial" and id!="" and privacy.pending_level==5,"campaign advance opens full-screen test ad")
+	event("ad","open",{"id":id})
+	event("ad","closed",{"id":id})
+	check(privacy.pending_level==0 and app.current_screen=="game" and app.profile.active.level_id==5,"continue exactly once after ad")
+	privacy.next_ms=0
+	privacy.quota.clear()
+	check(privacy.ctx().next_fullscreen_s>=privacy.trial_now()+119,"saved interstitial gap applies before shop opens")
+	app.show_home()
+	var other=SaveStore.new(folder+"nontrial.json",false,false,false,true)
+	other.load_profile(levels)
+	check(not other.save_profile(app.profile),"cannot import trial rewards into production")
+	var forged=app.profile.duplicate(true)
+	forged.economy.wallet+=300
+	check(not app.store.save_profile(forged),"currency must reconcile")
+	event("consent","denied",{"can_request_ads":false})
+	check(not privacy.offers_visible() and not privacy.sdk_ready,"revoked")
+	var saved=app.profile.duplicate(true)
+	await close_app()
+	launch("ads.json")
+	check(app.profile==saved and files(source)==hashes,"trial rewards survive restart, independent guest intact")
+	await close_app()
 
 func run():
 	# This standalone headless process must see the same OS.has_feature values
@@ -499,5 +862,7 @@ func run():
 	buy_and_spend()
 	await durability()
 	await distribution_routing()
+	await trial_ads()
+	await recover_after_restart()
 	print("SANDBOX ",checks," checks, ",failures," failures")
 	quit(0 if failures==0 else 1)

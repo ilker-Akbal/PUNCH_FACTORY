@@ -26,6 +26,8 @@ import GoogleSignIn
     private var epoch = 0
     private var authMode = ""
     private var authAttempt = UUID()
+    private var authStage = "auth_config"
+    private var googleRedirectRejected = false
     #if targetEnvironment(simulator)
     private var probe = ["consent":0, "adRequest":0, "adsStart":0, "authStart":0]
     #endif
@@ -57,7 +59,16 @@ import GoogleSignIn
     private var pendingSKU: String?
     private var adUnit = ""
     private var rewarded: RewardedAd?
+    private var adsStarting = false
     private var adsInitialized = false
+    private var testUnits = false
+    private var bannerLimit = 0
+    private let officialUnits = [
+        "app_id":"ca-app-pub-3940256099942544~1458002511",
+        "banner":"ca-app-pub-3940256099942544/2435281174",
+        "interstitial":"ca-app-pub-3940256099942544/4411468910",
+        "rewarded":"ca-app-pub-3940256099942544/1712485313"
+    ]
     private var loading = false
     private var showing = false
     private var operation = ""
@@ -84,6 +95,11 @@ import GoogleSignIn
         packIDs = Set(config["pack_ids"] as? [String] ?? [])
         expectedBundle = config["ios_bundle"] as? String ?? ""
         adUnit = config["ios_rewarded_unit"] as? String ?? ""
+        #if (PF_IOS_SANDBOX || targetEnvironment(simulator)) && !PF_IOS_PRODUCTION
+        testUnits = config["environment"] as? String == "official_test_ads"
+            && config["live_traffic"] as? Bool == false && config["tracking"] as? Bool == false
+            && adUnit == officialUnits["rewarded"]
+        #endif
         let endpoint = config["api"] as? String ?? ""
         accountsEnabled = config["accounts"] as? Bool == true && config["apple_oauth"] as? Bool == true
             && config["tracking"] as? Bool == false && endpoint.hasPrefix("https://")
@@ -153,13 +169,18 @@ import GoogleSignIn
             "privacy_required": ConsentInformation.shared.privacyOptionsRequirementStatus == .required])
         if !allowed { hideBanner(); interstitial = nil; rewarded = nil; return }
         if adsInitialized { event("ads","initialized"); return }
-        if allowed && !adsInitialized {
-            adsInitialized = true
+        if allowed && !adsInitialized && !adsStarting {
+            adsStarting = true
             #if targetEnvironment(simulator)
             probe["adsStart", default:0] += 1
             #endif
             MobileAds.shared.start { [weak self] _ in
-                Task { @MainActor [weak self] in self?.event("ads", "initialized") }
+                Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    self.adsStarting = false
+                    self.adsInitialized = true
+                    if self.allowed && self.permitsRequest { self.event("ads","initialized") }
+                }
             }
         }
     }
@@ -168,9 +189,11 @@ import GoogleSignIn
         let attempt = revision
         Task {
             event("overlay", "open")
-            do { try await ConsentForm.presentPrivacyOptionsForm(from: presenter); if revision == attempt { consentResult(false) } }
-            catch { if revision == attempt { consentResult(true) } }
+            let failed: Bool
+            do { try await ConsentForm.presentPrivacyOptionsForm(from: presenter); failed = false }
+            catch { failed = true }
             event("overlay", "closed")
+            if revision == attempt { consentResult(failed) }
         }
     }
     // No catalog build (including a simulator with a StoreKit file) may order.
@@ -349,11 +372,16 @@ import GoogleSignIn
         }
     }
     @objc func showRewarded(_ id: String) {
-        guard allowed, !showing, let ad = rewarded, permitsRequest else { event("ad", "unavailable"); return }
+        guard allowed, !showing, let ad = rewarded, permitsRequest else {
+            event("ad","unavailable",["id":id])
+            return
+        }
         operation = id; showing = true; rewarded = nil
-        let options = ServerSideVerificationOptions()
-        options.customRewardText = id
-        ad.serverSideVerificationOptions = options
+        if !testUnits {
+            let options = ServerSideVerificationOptions()
+            options.customRewardText = id
+            ad.serverSideVerificationOptions = options
+        }
         ad.present(from: presenter) { [weak self] in
             Task { @MainActor [weak self] in self?.event("ad", "earned", ["id": id]) }
         }
@@ -374,8 +402,15 @@ import GoogleSignIn
     }
     func bannerViewDidReceiveAd(_ bannerView: BannerView) {
         if bannerView === banner {
-            guard allowed, permitsRequest else { hideBanner(); return }
-            event("banner","ready",["generation":bannerGeneration])
+            let scale = bannerView.window?.screen.scale ?? bannerView.contentScaleFactor
+            let pixels = Int(ceil(bannerView.adSize.size.height * scale))
+            guard allowed, permitsRequest, pixels > 0, pixels <= bannerLimit else {
+                hideBanner()
+                event("banner","failed",["generation":bannerGeneration])
+                return
+            }
+            bannerView.isHidden = false
+            event("banner","ready",["generation":bannerGeneration,"height_px":pixels])
         }
     }
     @objc func action(_ input: String) {
@@ -398,12 +433,25 @@ import GoogleSignIn
                   let sku = d["product"] as? String, packIDs.contains(sku) else { return }
             authorizedSKU = sku
         case "auth":
-            guard accountsEnabled, d["audience"] as? String == "adult", storeChannel != "sandbox" || cloudSandbox else { return }
+            guard accountsEnabled, d["audience"] as? String == "adult", storeChannel != "sandbox" || cloudSandbox else {
+                event("auth","failed",["epoch":cmd["epoch"] as? Int ?? -1,"stage":"auth_config"])
+                return
+            }
             #if targetEnvironment(simulator)
             probe["authStart", default:0] += 1
             #endif
             authAttempt = UUID()
             epoch = cmd["epoch"] as? Int ?? -1
+            authStage = "auth_config"
+            googleRedirectRejected = false
+            let attempt = authAttempt
+            DispatchQueue.main.asyncAfter(deadline: .now() + 150) { [weak self] in
+                guard let self, self.authAttempt == attempt else { return }
+                let previous = self.authController
+                self.authController = nil
+                self.failAuth("timeout")
+                previous?.cancel()
+            }
             beginAuth(d)
         case "logout":
             authorizedSKU = nil
@@ -424,6 +472,14 @@ import GoogleSignIn
         case "consent":
             guard let items = d as? [String:String], let app = items["app_id"], app == Bundle.main.object(forInfoDictionaryKey:"GADApplicationIdentifier") as? String,
                   Bundle.main.bundleIdentifier == expectedBundle, items["rewarded"] == adUnit else {return}
+            #if PF_IOS_SANDBOX || targetEnvironment(simulator)
+            guard testUnits && items == officialUnits else {
+                event("consent","error",["can_request_ads":false])
+                return
+            }
+            #else
+            guard storeChannel == "production", !testUnits, !items.values.contains(where: { $0.hasPrefix("ca-app-pub-3940256099942544") }) else { return }
+            #endif
             units = items
             updateConsent()
         case "pause_ads":
@@ -434,13 +490,26 @@ import GoogleSignIn
         case "cancel": revision += 1
         case "banner":
             hideBanner()
-            guard allowed, permitsRequest, adsInitialized, let root = presenter, let view = root.view, let unit = units["banner"] else {return}
             bannerGeneration = d["generation"] as? Int ?? 0
-            let size = currentOrientationAnchoredAdaptiveBanner(width: view.safeAreaLayoutGuide.layoutFrame.width)
-            guard size.size.height * view.contentScaleFactor <= CGFloat(d["max_px"] as? Int ?? 0) else {
+            bannerLimit = d["max_px"] as? Int ?? 0
+            guard allowed, permitsRequest, adsInitialized, let root = presenter, let view = root.view,
+                  let window = view.window, let unit = units["banner"] else {
+                event("banner","failed",["generation":bannerGeneration])
+                return
+            }
+            view.layoutIfNeeded()
+            let frame = view.safeAreaLayoutGuide.layoutFrame
+            guard frame.width > 0, frame.height > 0 else {
+                event("banner","failed",["generation":bannerGeneration])
+                return
+            }
+            let size = currentOrientationAnchoredAdaptiveBanner(width: floor(frame.width))
+            guard size.size.height > 0, size.size.width <= frame.width, size.size.height < frame.height,
+                  ceil(size.size.height * window.screen.scale) <= CGFloat(bannerLimit) else {
                 event("banner","failed",["generation":bannerGeneration]);return
             }
             let banner = BannerView(adSize:size)
+            banner.isHidden = true
             banner.translatesAutoresizingMaskIntoConstraints = false
             banner.adUnitID = unit; banner.rootViewController = root; banner.delegate = self
             view.addSubview(banner)
@@ -460,7 +529,11 @@ import GoogleSignIn
             }
         case "show":
             guard let id = d["id"] as? String, let slot = d["slot"] as? String else {return}
-            guard allowed, !showing, permitsRequest else { event("ad","unavailable",["id":id]);return }
+            guard allowed, !showing, permitsRequest, adsInitialized, (d["trial"] as? Bool) == testUnits,
+                  !testUnits || (units == officialUnits && (slot == "interstitial" || storeChannel == "sandbox" && readyToBuy)) else {
+                event("ad","unavailable",["id":id])
+                return
+            }
             operation = id
             if slot=="interstitial" {
                 guard let ad=interstitial else { event("ad","unavailable",["id":id]);return }
@@ -471,7 +544,7 @@ import GoogleSignIn
                 Task {
                     do {
                         let ad = try await RewardedAd.load(with:units[slot] ?? adUnit,request:adRequest())
-                        guard current==revision, allowed, UIApplication.shared.applicationState == .active else { event("ad","unavailable",["id":id]);return }
+                        guard current==revision, allowed, permitsRequest, UIApplication.shared.applicationState == .active else { event("ad","unavailable",["id":id]);return }
                         rewarded=ad;ad.fullScreenContentDelegate=self
                         showRewarded(id)
                     } catch { event("ad","unavailable",["id":id]) }
@@ -490,6 +563,7 @@ import GoogleSignIn
         if FirebaseApp.app()==nil { FirebaseApp.configure(options:options) }
         authMode=mode
         if provider=="apple" {
+            authStage="apple_provider"
             var bytes=[UInt8](repeating:0,count:32)
             guard SecRandomCopyBytes(kSecRandomDefault,32,&bytes)==errSecSuccess else { failAuth();return }
             let random=Data(bytes).base64EncodedString()
@@ -501,11 +575,21 @@ import GoogleSignIn
             authController=controller
             controller.performRequests()
         } else if let id=options.clientID {
+            authStage="google_return"
+            let scheme = id.split(separator: ".").reversed().joined(separator: ".")
+            guard Bundle.main.object(forInfoDictionaryKey:"PFGoogleRedirectScheme") as? String == scheme,
+                  let types = Bundle.main.object(forInfoDictionaryKey:"CFBundleURLTypes") as? [[String:Any]],
+                  types.contains(where: { ($0["CFBundleURLSchemes"] as? [String])?.contains(scheme) == true })
+            else { failAuth(); return }
+            authStage="google_provider"
             GIDSignIn.sharedInstance.configuration=GIDConfiguration(clientID:id)
             if observer==nil {
-                observer=NotificationCenter.default.addObserver(forName:Notification.Name("PFGoogleCallback"),object:nil,queue:.main) { note in
+                observer=NotificationCenter.default.addObserver(forName:Notification.Name("PFGoogleCallback"),object:nil,queue:.main) { [weak self] note in
                     guard let url=note.object as? URL else {return}
-                    Task { @MainActor in _ = GIDSignIn.sharedInstance.handle(url) }
+                    Task { @MainActor [weak self] in
+                        guard let self, self.authStage == "google_provider" else { return }
+                        self.googleRedirectRejected = !GIDSignIn.sharedInstance.handle(url)
+                    }
                 }
             }
             let attempt = authAttempt
@@ -513,9 +597,15 @@ import GoogleSignIn
                 do {
                     let res=try await GIDSignIn.sharedInstance.signIn(withPresenting:root)
                     guard attempt == authAttempt else { return }
+                    authStage="google_return"
                     guard let token=res.user.idToken?.tokenString else {failAuth();return}
                     await finishAuth(GoogleAuthProvider.credential(withIDToken:token,accessToken:res.user.accessToken.tokenString),code:"",attempt:attempt)
-                } catch { if attempt == authAttempt { failAuth() } }
+                } catch {
+                    if attempt == authAttempt {
+                        if googleRedirectRejected { authStage="google_return" }
+                        failAuth((error as NSError).code == -5 ? "cancelled" : "rejected")
+                    }
+                }
             }
         } else {failAuth()}
     }
@@ -525,12 +615,13 @@ import GoogleSignIn
     func authorizationController(controller:ASAuthorizationController,didCompleteWithError error:Error){
         guard controller === authController else { return }
         authController=nil
-        failAuth()
+        failAuth((error as? ASAuthorizationError)?.code == .canceled ? "cancelled" : "rejected")
     }
     func authorizationController(controller:ASAuthorizationController,didCompleteWithAuthorization auth:ASAuthorization){
         guard controller === authController else { return }
         authController=nil
         let attempt=authAttempt
+        authStage="apple_credential"
         guard let cred=auth.credential as? ASAuthorizationAppleIDCredential,let bytes=cred.identityToken,
               let idToken=String(data:bytes,encoding:.utf8),let secret=nonce else {failAuth();return}
         nonce=nil
@@ -539,9 +630,15 @@ import GoogleSignIn
         Task {await finishAuth(OAuthProvider.appleCredential(withIDToken:idToken,rawNonce:secret,fullName:nil),
                                code:authMode == "delete" ? code : "",attempt:attempt)}
     }
-    private func failAuth(){nonce=nil;event("auth","failed",["epoch":epoch])}
+    private func failAuth(_ reason:String = "rejected"){
+        nonce=nil
+        authAttempt=UUID()
+        event("auth","failed",["epoch":epoch,"stage":authStage,"reason":reason])
+        authStage=""
+    }
     private func finishAuth(_ credential:AuthCredential,code:String,attempt:UUID) async {
         guard authAttempt == attempt else { return }
+        authStage="firebase_auth"
         let oldUID = Auth.auth().currentUser?.uid
         let currentMode = authMode
         do {
@@ -552,9 +649,14 @@ import GoogleSignIn
                 else {result=try await user.reauthenticate(with:credential)}
             } else { failAuth();return }
             guard authAttempt == attempt else { return }
+            authStage="owner"
             guard currentMode == "login" || result.user.uid == oldUID else {failAuth();return}
+            authStage="firebase_refresh"
             let token=try await result.user.getIDToken(forcingRefresh:true)
             guard authAttempt == attempt else { return }
+            guard Auth.auth().currentUser?.uid == result.user.uid, !token.isEmpty else {failAuth();return}
+            authAttempt=UUID()
+            authStage=""
             event("auth","ok",["token":token,"code":code,"epoch":epoch])
         } catch { if authAttempt == attempt {failAuth()} }
     }

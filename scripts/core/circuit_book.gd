@@ -150,10 +150,17 @@ static func rewards(e: Dictionary) -> Dictionary:
 	return r
 
 static func stock(e: Dictionary,kind: String) -> int:
-	return rewards(e)[kind]
+	var amount=rewards(e)[kind]
+	if e.has("ad_trial"):amount+=preload("res://scripts/core/trial_ads.gd").totals(e)[kind]
+	return amount
 
 static func mark_free(e: Dictionary,kind: String,id: String) -> bool:
 	if not e.has("circuits") or kind not in ["hint","undo"] or e.circuits.uses.has(id) or stock(e,kind)<=0: return false
+	if e.has("ad_trial"):
+		if e.ad_trial.uses.has(id):return false
+		if rewards(e)[kind]==0:
+			e.ad_trial.uses[id]={"kind":kind}
+			return true
 	e.circuits.uses[id]={"kind":kind,"at":e.rewarded_ids.size(),"step":count(e)}
 	return true
 
@@ -221,6 +228,11 @@ static func free_receipts_match(p: Dictionary) -> bool:
 	if not p.economy.get("circuits",{}) is Dictionary: return false
 	var uses=p.economy.get("circuits",{}).get("uses",{})
 	if not uses is Dictionary: return false
+	if p.economy.has("ad_trial"):
+		uses=uses.duplicate()
+		for id in p.economy.ad_trial.uses:
+			if uses.has(id):return false
+			uses[id]=p.economy.ad_trial.uses[id]
 	for id in p.assists.operations:
 		var entry=p.assists.operations[id]
 		if not entry is Dictionary or entry.has("track_at") or (entry.get("cost")==0)!=uses.has(id): return false
