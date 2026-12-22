@@ -10,10 +10,10 @@ import levels from '../../data/levels.json' with {type:'json'}
 import layout from './placements.json' with {type:'json'}
 
 // Exercise the same prepared statements and trigger constraints as D1.
-function storage(){
+function storage(scope='Sandbox'){
   const conn=new DatabaseSync(':memory:')
   conn.exec(readFileSync(new URL('schema.sql',import.meta.url),'utf8'))
-  conn.exec("INSERT INTO realm VALUES('Sandbox')")
+  conn.prepare('INSERT INTO realm VALUES(?)').run(scope)
   return {conn,prepare(query){
     const stmt=conn.prepare(query)
     let args=[]
@@ -33,8 +33,8 @@ const diamonds={product:bundle+'.diamonds_10',transaction:digest('201'),revoked:
 const key=n=>String(n).padStart(32,'0')
 const settings={sound:true,haptics:true,high_contrast:false,reduced_motion:false,effects:'standard',
   language:'tr',text_size:'normal',music_volume:0.35,sfx_volume:0.7}
-async function setup(){
-  const db=storage()
+async function setup(scope){
+  const db=storage(scope)
   await command({DB:db},id,'session',{},t)
   return db
 }
@@ -103,15 +103,15 @@ test('server-priced hint, undo, free use and cross-account replay',async()=>{
   await assert.rejects(settle(db,'two',diamonds,t))
 })
 test('fresh ID, strict fields, revision race, deletion and retention',async()=>{
-  const DB=await setup()
+  const DB=await setup('Production')
   const req={choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}}
-  const results=await Promise.allSettled([1,2].map(()=>command({DB},id,'merge',req,t)))
+  const results=await Promise.allSettled([1,2].map(()=>command({DB,SCOPE:'Production'},id,'merge',req,t)))
   assert.equal(results.filter(r=>r.status==='fulfilled').length,1)
-  await assert.rejects(command({DB},id,'merge',{...req,rev:1,snapshot:{...req.snapshot,wallet:999}},t))
-  await assert.rejects(command({DB},id,'delete',{code:''},t+301))
+  await assert.rejects(command({DB,SCOPE:'Production'},id,'merge',{...req,rev:1,snapshot:{...req.snapshot,wallet:999}},t))
+  await assert.rejects(command({DB,SCOPE:'Production'},id,'delete',{code:''},t+301))
   await settle(DB,uid,coins,t)
-  await command({DB},{...id,erase:async()=>true},'delete',{code:''},t)
-  await assert.rejects(command({DB},id,'session',{},t+10))
+  await command({DB,SCOPE:'Production'},{...id,erase:async()=>true},'delete',{code:''},t)
+  await assert.rejects(command({DB,SCOPE:'Production'},id,'session',{},t+10))
   assert.equal(DB.conn.prepare('select count(*) n from ledger').get().n,0)
   assert.equal(DB.conn.prepare('select count(*) n from fences').get().n,2)
   await cleanup(DB,t+86401)
@@ -120,53 +120,53 @@ test('fresh ID, strict fields, revision race, deletion and retention',async()=>{
   assert.equal(DB.conn.prepare('select count(*) n from fences').get().n,0)
 })
 test('deletion retries after identity service failure without touching a second account',async()=>{
-  const DB=storage()
+  const DB=storage('Production')
   const player={owner:'target',provider:'google',standard:true,authTime:t}
   const other={...player,owner:'other'}
-  const session=await command({DB},player,'session',{},t)
-  const otherSession=await command({DB},other,'session',{},t)
+  const session=await command({DB,SCOPE:'Production'},player,'session',{},t)
+  const otherSession=await command({DB,SCOPE:'Production'},other,'session',{},t)
   await settle(DB,player.owner,coins,t)
   await settle(DB,other.owner,diamonds,t)
-  await command({DB},player,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
+  await command({DB,SCOPE:'Production'},player,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
   const attempt={...player,erase:async()=>{throw Error('offline')}}
-  await assert.rejects(command({DB},attempt,'delete',{code:''},t),/offline/)
-  const retry=await command({DB},player,'session',{},t+1)
+  await assert.rejects(command({DB,SCOPE:'Production'},attempt,'delete',{code:''},t),/offline/)
+  const retry=await command({DB,SCOPE:'Production'},player,'session',{},t+1)
   assert.equal(retry.account,session.account)
   assert.equal(retry.delete_only,true)
-  await assert.rejects(command({DB},player,'sync',{},t+1))
+  await assert.rejects(command({DB,SCOPE:'Production'},player,'sync',{},t+1))
   assert.equal(DB.conn.prepare('SELECT count(*) n FROM players').get().n,2)
   assert.equal(DB.conn.prepare('SELECT count(*) n FROM fences').get().n,0)
   let calls=0
   const fresh={...player,authTime:t+5,erase:async()=>{calls++}}
-  assert.deepEqual(await command({DB},fresh,'delete',{code:''},t+5),{deleted:true})
-  await assert.rejects(command({DB},fresh,'delete',{code:''},t+6))
+  assert.deepEqual(await command({DB,SCOPE:'Production'},fresh,'delete',{code:''},t+5),{deleted:true})
+  await assert.rejects(command({DB,SCOPE:'Production'},fresh,'delete',{code:''},t+6))
   assert.equal(calls,1)
   assert.equal(DB.conn.prepare('SELECT count(*) n FROM players WHERE owner=?').get(player.owner).n,0)
   assert.equal(DB.conn.prepare('SELECT count(*) n FROM ledger WHERE owner=?').get(player.owner).n,0)
-  const kept=await command({DB},other,'session',{},t+6)
+  const kept=await command({DB,SCOPE:'Production'},other,'session',{},t+6)
   assert.equal(kept.account,otherSession.account)
   assert.equal(kept.wallet.diamonds,10)
 })
 test('loss of adult and ad claims permits erasure only, with fresh credentials',async()=>{
   for(const eligible of [true,false]){
-    const DB=await setup()
+    const DB=await setup('Production')
     await settle(DB,uid,coins,t)
     let erased=0
     const user={...id,eligible,ads:false,erase:async()=>{erased++}}
     if(!eligible){
-      const view=await command({DB},user,'session',{},t)
+      const view=await command({DB,SCOPE:'Production'},user,'session',{},t)
       assert.ok(view.delete_only && !view.wallet && !view.progress)
-      await assert.rejects(command({DB},user,'session',{eligible_adult:true},t))
-      for(const op of ['sync','spend','purchase','merge'])await assert.rejects(command({DB},user,op,{},t))
+      await assert.rejects(command({DB,SCOPE:'Production'},user,'session',{eligible_adult:true},t))
+      for(const op of ['sync','spend','purchase','merge'])await assert.rejects(command({DB,SCOPE:'Production'},user,op,{},t))
     }
-    await assert.rejects(command({DB},user,'quota',{},t))
-    await assert.rejects(command({DB},user,'delete',{code:''},t+301))
-    await assert.rejects(command({DB},user,'delete',{code:'',owner:'two'},t))
+    await assert.rejects(command({DB,SCOPE:'Production'},user,'quota',{},t))
+    await assert.rejects(command({DB,SCOPE:'Production'},user,'delete',{code:''},t+301))
+    await assert.rejects(command({DB,SCOPE:'Production'},user,'delete',{code:'',owner:'two'},t))
     assert.equal(erased,0)
-    assert.ok((await command({DB},user,'delete',{code:''},t)).deleted)
+    assert.ok((await command({DB,SCOPE:'Production'},user,'delete',{code:''},t)).deleted)
     assert.equal(erased,1)
-    await assert.rejects(command({DB},user,'session',{},t+1))
-    await assert.rejects(command({DB},user,'delete',{code:''},t+1))
+    await assert.rejects(command({DB,SCOPE:'Production'},user,'session',{},t+1))
+    await assert.rejects(command({DB,SCOPE:'Production'},user,'delete',{code:''},t+1))
     assert.equal(DB.conn.prepare('select count(*) n from players').get().n,0)
   }
 })
@@ -304,6 +304,8 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
     }}),env)
   }
   for(const provider of backends){
+    env.SCOPE='Sandbox'
+    env.DB=storage()
     events=[]
     record={localId:'fixture-'+provider,validSince:now-300,providerUserInfo:[{providerId:provider,rawId:'fixture-subject'}]}
     const identity={aud:'punch-factory',iss:issuer,sub:record.localId,auth_time:now,firebase:{sign_in_provider:provider}}
@@ -343,6 +345,27 @@ test('Firebase and Apple decisions through the HTTP boundary, no real credential
     for(const route of ['merge','purchase','sync','quota','reserve','spend'])
       assert.equal((await post(route)).status,403)
     const code={code:provider==='apple.com'?'fixture':''}
+    // Same Firebase user in both realms. Count all provider calls before
+    // separately exercising real Production dispatch with mocked providers.
+    const sandbox=env.DB, production=storage('Production')
+    env.DB=production
+    env.SCOPE='Production'
+    const untouched=await (await post('session')).json()
+    assert.ok(untouched.wallet && untouched.progress && untouched.account!==initial.account)
+    env.DB=sandbox
+    env.SCOPE='Sandbox'
+    const receipt='c'.repeat(64)
+    for(const wrong of [code,{receipt,scope:'Production'},{receipt,code:'x'},{receipt,owner:normal.account}])
+      assert.equal((await post('delete',wrong)).status,403)
+    assert.deepEqual(await (await post('delete',{receipt})).json(),{deleted:true,sandbox:true})
+    assert.deepEqual(events,[],'no Apple token exchange/revoke or Firebase deletion')
+    assert.equal((await post('session')).status,403)
+    assert.equal(env.DB.conn.prepare('SELECT count(*) n FROM players').get().n,0)
+    env.DB=production
+    env.SCOPE='Production'
+    assert.equal((await (await post('session')).json()).account,untouched.account)
+    assert.equal((await post('delete',{receipt})).status,403)
+    assert.deepEqual(events,[])
     if(provider==='apple.com'){
       subject='different-subject'
       assert.equal((await post('delete',code)).status,403)
@@ -435,9 +458,9 @@ test('edge lookup ignores locale, spoofed geolocation and client flags, applies 
 
 test('interrupted D1 erase recovers from scheduled cleanup or a receipt, never a second Firebase call',async()=>{
   for(const mode of ['scheduled','status','lost_confirmation']){
-    const DB=await setup(), receipt='b'.repeat(64)
+    const DB=await setup('Production'), receipt='b'.repeat(64)
     await settle(DB,uid,coins,t)
-    await command({DB},id,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
+    await command({DB,SCOPE:'Production'},id,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1,2],board:{}}},t)
     let calls=0
     const player={...id,erase:async()=>{
       calls++
@@ -445,11 +468,11 @@ test('interrupted D1 erase recovers from scheduled cleanup or a receipt, never a
         "CREATE TRIGGER fault BEFORE UPDATE ON deletion_jobs WHEN NEW.phase='confirmed' BEGIN SELECT RAISE(ABORT,'outage'); END":
         "CREATE TRIGGER fault BEFORE DELETE ON players BEGIN SELECT RAISE(ABORT,'outage'); END")
     }}
-    await assert.rejects(command({DB},player,'delete',{code:'',receipt},t),/outage/)
+    await assert.rejects(command({DB,SCOPE:'Production'},player,'delete',{code:'',receipt},t),/outage/)
     assert.equal(DB.conn.prepare('SELECT deleting FROM players').get().deleting,1)
     assert.equal(DB.conn.prepare('SELECT count(*) n FROM fences').get().n,0)
     assert.equal(DB.conn.prepare('SELECT receipt FROM deletion_jobs').get().receipt,digest(receipt))
-    await assert.rejects(command({DB},player,'delete',{code:'',receipt},t+1))
+    await assert.rejects(command({DB,SCOPE:'Production'},player,'delete',{code:'',receipt},t+1))
     assert.equal(calls,1)
     DB.conn.exec('DROP TRIGGER fault')
     if(mode!=='status')await cleanup(DB,t+601)
@@ -466,31 +489,78 @@ test('interrupted D1 erase recovers from scheduled cleanup or a receipt, never a
   }
 })
 test('single deletion claim, wrong or stale receipt and missing Apple authorization fail closed',async()=>{
-  const DB=await setup()
+  const DB=await setup('Production')
   let calls=0
   const provider={...id,erase:async()=>{calls++}}
-  for(const code of ['','   '])await assert.rejects(command({DB},{...provider,apple:'linked'},'delete',{code},t))
-  await assert.rejects(command({DB},provider,'delete',{code:'',receipt:'weak'},t))
+  for(const code of ['','   '])await assert.rejects(command({DB,SCOPE:'Production'},{...provider,apple:'linked'},'delete',{code},t))
+  await assert.rejects(command({DB,SCOPE:'Production'},provider,'delete',{code:'',receipt:'weak'},t))
   assert.equal(calls,0)
-  const attempts=await Promise.allSettled(['a','b'].map(x=>command({DB},provider,'delete',{code:'',receipt:x.repeat(64)},t)))
+  const attempts=await Promise.allSettled(['a','b'].map(x=>command({DB,SCOPE:'Production'},provider,'delete',{code:'',receipt:x.repeat(64)},t)))
   assert.equal(attempts.filter(r=>r.status==='fulfilled').length,1)
   assert.equal(calls,1)
   const body=JSON.stringify({receipt:'a'.repeat(64)})
   const status=async extra=>worker.fetch(new Request('https://localhost/v1/delete-status',{method:'POST',body,
-    headers:{'content-type':'application/json','content-length':String(body.length),...extra}}),{SCOPE:'Sandbox',DB})
+    headers:{'content-type':'application/json','content-length':String(body.length),...extra}}),{SCOPE:'Production',DB})
   assert.equal((await status({authorization:'Bearer forbidden'})).status,403)
   assert.deepEqual(await (await status({})).json(),{deleted:false})
 })
 test('a redirect from a provider never receives an identity or follows a Location',async ctx=>{
-  let calls=0
+  let calls=0, status=301
   ctx.mock.method(globalThis,'fetch',async(url,options)=>{
     calls++
     assert.equal(options.redirect,'manual')
-    return new Response(null,{status:302,headers:{Location:'https://invalid.example/'}})
+    return new Response(null,{status,headers:{Location:'https://invalid.example/'}})
   })
   const header=Buffer.from(JSON.stringify({alg:'RS256',kid:'redirect'})).toString('base64url')
   // Test a fresh verifier cache rather than reusing a previous issuer fixture.
   const verifier=await import('./providers.mjs?redirect')
-  await assert.rejects(verifier.identify({FIREBASE_WEB_API_KEY:'fixture'},'Bearer '+header+'.x.y'),/provider rejected/)
-  assert.equal(calls,1)
+  for(status of [301,302,303,307,308]){
+    const stages=[]
+    await assert.rejects(verifier.identify({FIREBASE_WEB_API_KEY:'fixture'},'Bearer '+header+'.x.y',s=>stages.push(s)),/provider rejected/)
+    assert.deepEqual(stages,['firebase_token','firebase_keys'])
+  }
+  assert.equal(calls,5)
+})
+
+test('Sandbox scoped deletion survives failed D1 cleanup without provider calls or stale logins',async()=>{
+  const DB=await setup(), env={SCOPE:'Sandbox',DB}
+  let calls=0
+  const player={...id,apple:'linked',erase:async()=>{calls++}}
+  const other={...id,owner:'second'}
+  const receipt='a'.repeat(64)
+  await command(env,other,'session',{},t)
+  await settle(DB,uid,coins,t)
+  await settle(DB,other.owner,diamonds,t)
+  await command(env,player,'merge',{choice:'local',rev:0,snapshot:{settings,completed:[1],board:{}}},t)
+  await assert.rejects(command(env,player,'delete',{receipt},t+301))
+  await assert.rejects(command(env,{...player,provider:'google'},'delete',{receipt},t))
+  await assert.rejects(command({...env,SCOPE:'Production'},player,'delete',{code:'x',receipt},t))
+  DB.conn.exec("CREATE TRIGGER fault BEFORE DELETE ON players BEGIN SELECT RAISE(ABORT,'outage'); END")
+  await assert.rejects(command(env,player,'delete',{receipt},t),/outage/)
+  await assert.rejects(command(env,player,'sync',{},t))
+  await assert.rejects(command(env,player,'delete',{receipt},t))
+  DB.conn.exec("DROP TRIGGER fault")
+  await cleanup(DB,t+5)
+  assert.deepEqual(await deletionStatus(DB,{receipt},t+7),{deleted:true})
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM players WHERE owner=?').get(uid).n,0)
+  assert.equal((await balances(DB,uid)).wallet.coins,0)
+  assert.equal((await command(env,other,'sync',{},t+9)).wallet.diamonds,10)
+  await assert.rejects(command(env,player,'session',{},t+86399))
+  await cleanup(DB,t+86401)
+  assert.deepEqual(await deletionStatus(DB,{receipt},t+86401),{deleted:false})
+  await assert.rejects(command(env,player,'session',{},t+86402))
+  const fresh={...player,authTime:t+86402}
+  const user=await command(env,fresh,'session',{},fresh.authTime)
+  assert.equal(user.wallet.coins,0)
+  assert.deepEqual(user.progress.state,{})
+  assert.equal(DB.conn.prepare('SELECT expires FROM fences').get().expires,t+180*86400)
+  assert.equal(calls,0)
+})
+
+test('stalled pre-revocation deletion expires without erasing the player',async()=>{
+  const DB=await setup()
+  DB.conn.prepare("INSERT INTO deletion_jobs VALUES (?,?,?,'revoking')").run('a',uid,t)
+  await cleanup(DB,t+601)
+  assert.equal(DB.conn.prepare('SELECT count(*) n FROM deletion_jobs').get().n,0)
+  assert.equal(DB.conn.prepare('SELECT deleting FROM players WHERE owner=?').get(uid).deleting,0)
 })

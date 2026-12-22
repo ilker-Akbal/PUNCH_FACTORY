@@ -15,8 +15,8 @@ from cryptography import x509
 from cryptography.hazmat.primitives import serialization, hashes
 from cryptography.hazmat.primitives.serialization.pkcs12 import load_key_and_certificates
 from cryptography.x509.oid import NameOID
-from connect import Connect
-from preflight import inspect, validate_reservation, expected_number
+from connect import Connect, PREVIOUS
+from preflight import inspect, expected_number
 from internal_beta import configure
 from keychain import KeychainFailure, signing_chain, wrap_for_import
 from verify import ROOT, CONFIG, EVIDENCE, verify
@@ -148,9 +148,18 @@ def reviewed_number(state, source, raw):
     number = expected_number(raw)
     if (not source or state.get('source') != source or state.get('eligible') is not True
             or state.get('app_id') != CONFIG['app_id'] or state.get('version') != CONFIG['version']
-            or state.get('pending_transfers') != 0 or state.get('target') != number):
+            or state.get('pending_transfers') != 0 or state.get('target') != number
+            or state.get('target_builds') != 0 or state.get('target_uploads') != 0
+            or state.get('previous_build') != PREVIOUS or state.get('previous_processing') != 'VALID'
+            or state.get('previous_internal') != 'IN_BETA_TESTING'
+            or state.get('previous_in_group') is not True or state.get('previous_group_has_testers') is not True):
         raise RuntimeError('Missing or mismatched TestFlight preflight')
     return number
+
+
+def recheck_delivery(client, approved, previous, group):
+    if inspect(client, save, approved) != (previous, group):
+        raise RuntimeError('Previous TestFlight build or group changed')
 
 
 def deliver(tmp, values):
@@ -177,11 +186,11 @@ def deliver(tmp, values):
     stages = []
     try:
         with signing_chain(tmp, payload, transfer_password, fingerprint, stages, profile=(mobile, profile['UUID'])):
-            validate_reservation(client, save, approved)
+            recheck_delivery(client, approved, previous_id, group)
             ipa = archive_export(tmp,number,profile['UUID'],certificate)
     finally:
         save(keychain=stages)
-    validate_reservation(client, save, approved)
+    recheck_delivery(client, approved, previous_id, group)
     save(upload_attempted=True, processing='UPLOAD_UNCONFIRMED')
     try:
         run('xcrun','altool','--upload-app','--type','ios','--file',ipa,'--apiKey',key_id,'--apiIssuer',issuer,

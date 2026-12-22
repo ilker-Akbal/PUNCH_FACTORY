@@ -11,7 +11,7 @@ var trial_time=0
 var trial_ticks=0
 var banner_px=0
 const Routes=preload("res://scripts/services/support_urls.gd")
-const LOGIN_STAGES=["auth_config","apple_provider","apple_credential","google_provider","google_return","firebase_auth","firebase_refresh","http","session","request","firebase_token","firebase_lookup","d1_realm","d1_session","owner","merge"]
+const LOGIN_STAGES=["auth_config","apple_provider","apple_credential","google_provider","google_return","firebase_auth","firebase_refresh","http","session","request","firebase_token","firebase_keys","firebase_lookup","d1_realm","d1_session","owner","merge"]
 var diagnosis=""
 var auth_deadline=0
 var next_recovery=0
@@ -437,6 +437,17 @@ func start_link(provider):
 func deletion_provider():
 	return "apple" if available.get("apple_linked")==true else available.get("provider","")
 
+func sandbox_deletion()->bool:
+	return remote.url==service.REVIEW_API
+
+func deletion_confirmed(result:Dictionary)->bool:
+	return result.get("deleted") is bool and result.deleted and result.get("sandbox",false) is bool and result.get("sandbox",false)==sandbox_deletion()
+
+func deletion_notice()->String:
+	if sandbox_deletion():
+		return tr2("Deneme hesabın silindi. Misafir kaydın korundu.","Test account deleted. Guest save retained.")
+	return tr2("Hesabın silindi. Misafir kaydın korundu.","Account deleted. Guest save retained.")
+
 func delete_screen():
 	if not adult() or busy!="":return
 	app._new_page("delete")
@@ -452,7 +463,10 @@ func delete_screen():
 			text(tr2("Oturum açılamıyor. Bağlantını kontrol edip tekrar dene.","Sign-in is unavailable. Check your connection and try again."),748,165,24)
 			btn(app.t("back"),980,account)
 		return
-	text(tr2("Oyun hesabın, bulut kaydın, oturumların ve çevrimiçi bakiyen kalıcı olarak silinir. Misafir kaydın ve Apple veya Google hesabın korunur.","Your game account, cloud save, sessions and online balance will be permanently deleted. Your guest save and Apple or Google account stay intact."),198,231,25)
+	if sandbox_deletion():
+		text(tr2("Yalnız deneme hesabın, bulut kaydı ve deneme bakiyesi silinir. Asıl hesabın, misafir kaydın ve Apple veya Google bağlantın korunur.","Only your test account, cloud save and test balance will be deleted. Your main account, guest save and Apple or Google connection are safe."),198,231,25)
+	else:
+		text(tr2("Oyun hesabın, bulut kaydın, oturumların ve çevrimiçi bakiyen kalıcı olarak silinir. Misafir kaydın ve Apple veya Google hesabın korunur.","Your game account, cloud save, sessions and online balance will be permanently deleted. Your guest save and Apple or Google account stay intact."),198,231,25)
 	text(tr2("Hesaptan ayrılmış işlem özetleri 180 gün, eski oturumları engelleyen kimlik özeti 24 saat saklanır.","Unlinked transaction digests are kept for 180 days. A user ID digest blocks old sessions for 24 hours."),441,182,23)
 	if not delete_only:text(str(wallet.get("coins",0))+" "+app.t("coins_tab")+" · "+str(wallet.get("diamonds",0))+" "+app.t("diamonds_tab"),670)
 	btn(tr2("Yeniden doğrula","Verify again"),817,verify_deletion.bind(user,generation))
@@ -1076,9 +1090,12 @@ func remember_deletion(receipt):
 	if DirAccess.make_dir_recursive_absolute(path.get_base_dir())!=OK:return false
 	var file=FileAccess.open(path+".tmp",FileAccess.WRITE)
 	if file==null:return false
-	file.store_string(receipt)
+	# Bind the final local instruction to this exact slot and profile. This
+	# checksum is never sent and cannot authorize erasure on the server.
+	var marker=receipt+"\n"+(path+":"+receipt).sha256_text()
+	file.store_string(marker)
 	file.close()
-	if FileAccess.get_file_as_string(path+".tmp")!=receipt:return false
+	if FileAccess.get_file_as_string(path+".tmp")!=marker:return false
 	return DirAccess.rename_absolute(path+".tmp",path)==OK
 
 func remove_account_cache(base,key):
@@ -1087,9 +1104,18 @@ func remove_account_cache(base,key):
 	for suffix in ["",".tmp",".bak",".bak.tmp"]:
 		if FileAccess.file_exists(cache+suffix) and DirAccess.remove_absolute(cache+suffix)!=OK:return false
 	var pending=base+".pending-"+key
-	return not FileAccess.file_exists(pending) or DirAccess.remove_absolute(pending)==OK
+	for suffix in [".tmp",""]:
+		if FileAccess.file_exists(pending+suffix) and DirAccess.remove_absolute(pending+suffix)!=OK:return false
+	return true
 
-func recover_deletions():
+func pending_receipt(path:String)->String:
+	var saved=FileAccess.get_file_as_string(path)
+	var receipt=saved.get_slice("\n",0)
+	if receipt.length()!=64 or not receipt.is_valid_hex_number(false):return ""
+	if saved==receipt or saved==receipt+"\n"+(path+":"+receipt).sha256_text():return receipt
+	return ""
+
+func recover_deletions(now=Time.get_unix_time_from_system()):
 	next_recovery=0
 	if not active or not adult() or not remote.available or not service.config.accounts or busy!="":return
 	var base=deletion_base()
@@ -1101,19 +1127,33 @@ func recover_deletions():
 		var key=name.trim_prefix(prefix)
 		if key.length()!=64 or not key.is_valid_hex_number(false):continue
 		var path=base+".pending-"+key
-		if Time.get_unix_time_from_system()-FileAccess.get_modified_time(path)>86400:
-			DirAccess.remove_absolute(path)
+		var receipt=pending_receipt(path)
+		if receipt.is_empty():continue
+		if now-FileAccess.get_modified_time(path)>=86400:
+			# A timed-out receipt is not a server acknowledgement. Expire
+			# only the disposable cache covered by the confirmed instruction.
+			if sandbox_deletion() and FileAccess.get_file_as_string(path).length()>64:
+				if not user.is_empty() and user.sha256_text()==key:
+					if service.purchase_busy or not service.pending.is_empty() or not confirming.is_empty():
+						next_recovery=Time.get_ticks_msec()+60000
+						continue
+					clear_session()
+					account()
+				if not remove_account_cache(base,key):next_recovery=Time.get_ticks_msec()+60000
+				if user.is_empty():
+					message=tr2("Silme onayı zaman aşımına uğradı. Hesap durumu doğrulanamadı.","Deletion confirmation expired. Account status could not be verified.")
+					if app.current_screen in ["account","delete","delete_confirm"]:account()
+			else:DirAccess.remove_absolute(path)
 			continue
-		var receipt=FileAccess.get_file_as_string(path)
-		if receipt.length()!=64 or not receipt.is_valid_hex_number(false):continue
 		next_recovery=Time.get_ticks_msec()+60000
 		remote.deletion_status(receipt,recovered.bind(base,key,receipt))
 
 func recovered(_path,ok,result,base,key,receipt):
 	if not ok or not result is Dictionary or not result.get("deleted") is bool:return
-	if not result.deleted and (not result.get("cloud_purged") is bool or not result.cloud_purged):return
+	if result.deleted and not deletion_confirmed(result):return
+	if not result.deleted and (sandbox_deletion() or not result.get("cloud_purged") is bool or not result.cloud_purged):return
 	var path=base+".pending-"+key
-	if not FileAccess.file_exists(path) or FileAccess.get_file_as_string(path)!=receipt:return
+	if not FileAccess.file_exists(path) or pending_receipt(path)!=receipt:return
 	if base!=deletion_base() or busy!="":return
 	var same=not user.is_empty() and user.sha256_text()==key
 	if same and (service.purchase_busy or not service.pending.is_empty() or not confirming.is_empty()):return
@@ -1127,7 +1167,7 @@ func recovered(_path,ok,result,base,key,receipt):
 		busy="deleting"
 		finish_deletion(true,result)
 	elif remove_account_cache(base,key) and user.is_empty():
-		message=tr2("Hesabın silindi. Misafir kaydın korundu.","Account deleted. Guest save retained.")
+		message=deletion_notice()
 		if app.current_screen=="account":account()
 
 func confirm_delete(code,owner,stamp,page):
@@ -1144,21 +1184,22 @@ func confirm_delete(code,owner,stamp,page):
 	busy="deleting"
 	next_recovery=Time.get_ticks_msec()+5000
 	app._new_page("delete")
-	text(tr2("Hesabın siliniyor…","Deleting your account…"),420,185,32)
+	text(tr2("Deneme hesabın siliniyor…","Deleting your test account…") if sandbox_deletion() else tr2("Hesabın siliniyor…","Deleting your account…"),420,185,32)
 	# A request may fail synchronously, including invoking reply before returning.
-	if not remote.send("delete",{"code":code,"receipt":receipt}) and busy=="deleting":finish_deletion(false,{})
+	var payload={"receipt":receipt} if sandbox_deletion() else {"code":code,"receipt":receipt}
+	if not remote.send("delete",payload) and busy=="deleting":finish_deletion(false,{})
 
 func finish_deletion(ok,result):
 	if busy!="deleting" or user.is_empty():return
 	busy=""
-	if not ok or not result is Dictionary or not result.get("deleted") is bool or not result.deleted:
+	if not ok or not result is Dictionary or not deletion_confirmed(result):
 		deletion_retry(tr2("Sunucudan silme onayı alınamadı. Misafir kaydın korunuyor. Tekrar denemek için yeniden doğrula.","The server did not confirm deletion. Your guest save is safe. Verify again to retry."))
 		return
 	# The guest save is never a deletion target, even in a delete-only session.
 	var removed=remove_account_cache(deletion_base(),user.sha256_text())
 	clear_session()
 	app._new_page("delete_done")
-	text(tr2("Hesabın silindi","Account deleted"),200,140,37)
+	text(tr2("Deneme hesabın silindi","Test account deleted") if sandbox_deletion() else tr2("Hesabın silindi","Account deleted"),200,140,37)
 	text(tr2("Bulut kaydın silindi. Misafir olarak oynamaya devam edebilirsin.","Your cloud save was deleted. You can keep playing as a guest."),404,238)
 	if not removed:
 		text(tr2("Bu cihazda önbelleğin bir kısmı kaldı.","Some cached account data remains on this device."),675,158,23)
@@ -1186,7 +1227,7 @@ func handle(e):
 					deletion_retry(tr2("Apple doğrulaması tamamlanmadı.","Apple verification did not finish."))
 					return true
 				app._new_page("delete_confirm")
-				text(tr2("Hesabı kalıcı olarak silmek istiyor musun?","Permanently delete this account?"),324,213)
+				text(tr2("Yalnız deneme hesabını kalıcı olarak silmek istiyor musun?","Permanently delete only your test account?") if sandbox_deletion() else tr2("Hesabı kalıcı olarak silmek istiyor musun?","Permanently delete this account?"),324,213)
 				btn(tr2("Silinmesini onayla","Confirm deletion"),682,confirm_delete.bind(code,user,epoch,generation))
 				btn(app.t("back"),904,account)
 			elif op in ["link","login"]:

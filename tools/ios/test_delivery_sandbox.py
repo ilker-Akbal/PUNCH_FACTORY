@@ -47,7 +47,7 @@ class StorePackaging(unittest.TestCase):
 
     def test_only_pinned_isolated_service_can_enable_accounts(self):
         status = dict(service="punch-factory", scope="Sandbox", version=1,
-                      db=True, identity=True, appleRevocation=True, store=False)
+                      db=True, identity=True, appleRevocation=True, sandboxDeletion=True, store=False)
         with patch.object(export, "ROOT", self.src), patch.object(export, "build_opener") as http:
             response = http.return_value.open.return_value.__enter__.return_value
             response.status = 200
@@ -64,7 +64,7 @@ class StorePackaging(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     export.stage(self.tmp / ("signed" if api else "empty"), 5, False, True, api, True)
             for change in (dict(scope="Production"), dict(appleRevocation=False), dict(identity=False),
-                           dict(db=False), dict(service="other")):
+                           dict(db=False), dict(sandboxDeletion=False), dict(service="other")):
                 response.read.return_value = json.dumps({**status, "store": True, **change}).encode()
                 with self.assertRaises(ValueError):
                     export.verified_sandbox_api(export.SANDBOX_API)

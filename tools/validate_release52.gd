@@ -66,7 +66,16 @@ func run():
 	for n in [1,2,3,4,5,6,7,8,9]:
 		app.profile=recovered
 		app.show_factory()
-		app.page.get_node("CircuitHub").select(n-1)
+		var current=app.page.get_node("CircuitHub")
+		# The headless renderer can race a background texture allocation
+		# against another synchronous load within one frame. Exercise and
+		# verify the real prefetch before switching to the next world.
+		var deadline=Time.get_ticks_msec()+5000
+		while not current.in_flight.is_empty() and Time.get_ticks_msec()<deadline:
+			await process_frame
+		check(current.in_flight.is_empty() and not current.warm_images.is_empty(),"factory upgrade texture ready")
+		current.select(n-1)
+		check(current.index==n-1 and (n==1 or current.art.actor!=null),"factory preview texture ready")
 		await process_frame
 		check(app.profile==recovered,"free")
 	for sample in credit_screens:

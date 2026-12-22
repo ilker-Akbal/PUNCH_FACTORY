@@ -31,6 +31,7 @@ def verified_service(endpoint, scope, require_store=True):
         if (response.status != 200 or status.get('service') != 'punch-factory'
                 or status.get('scope') != scope or status.get('version') != 1
                 or any(status.get(k) is not True for k in ('db','identity','appleRevocation'))
+                or (scope == 'Sandbox' and status.get('sandboxDeletion') is not True)
                 or (require_store and status.get('store') is not True)):
             raise ValueError('Incomplete sandbox service')
     return status

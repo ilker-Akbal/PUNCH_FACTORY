@@ -21,12 +21,14 @@ class TestCloud extends "res://scripts/services/cloud_client.gd":
 	var calls=[]
 	var offline=false
 	var status_result={}
+	var delete_fields=[]
 	func deletion_status(receipt:String,callback:Callable):
 		calls.append(["delete-status",token.is_empty() and receipt.length()==64])
 		callback.call("delete-status",not offline,status_result)
 		return not offline
 	func send(path:String,data:Dictionary):
 		if offline:return false
+		if path=="delete":delete_fields=data.keys()
 		calls.append([path,data.get("code","")!=""])
 		return true
 	func check_policy(_callback:Callable):return false
@@ -463,6 +465,7 @@ func normal_delete(provider):
 	privacy.remote=cloud
 	cloud.configure(mobile.config.api,privacy.reply)
 	var original=app.profile.duplicate(true)
+	var isolated=mobile.config.api==mobile.REVIEW_API
 	var owner="12345678-1234-1234-1234-123456789012"
 	var entry=["Hesabı sil","Delete account"]
 	var verify=["Yeniden doğrula","Verify again"]
@@ -492,13 +495,16 @@ func normal_delete(provider):
 	check(not privacy.delete_only and privacy.user==owner and not mobile.overlay,"normal signed-in session")
 	check(not hit_caption(["Hesabımı sil · Bilgi","Account deletion · Help"]),"no competing support route")
 	check(hit_caption(entry) and app.current_screen=="delete","open erasure without email")
+	var words=""
+	for label in app.page.find_children("*","Label",true,false):words+=label.text.to_lower()
+	check(("deneme hesab" in words or "test account" in words)==isolated,"only the disposable account in Sandbox")
 	deletion_layout()
 	privacy.confirm_delete(proof.code,owner,privacy.epoch,privacy.generation)
 	check(cloud.calls.is_empty() and privacy.busy=="","no confirmation from introduction screen")
 	check(hit_caption(verify),"verify before deletion")
 	event("auth","failed",{"epoch":privacy.epoch})
 	check(cloud.calls.is_empty() and not hit_caption(confirm) and privacy.user==owner,"failed verification leaves account intact")
-	for failure in ["missing","back","offline","timeout","malformed","ok"]:
+	for failure in ["missing","back","offline","timeout","malformed","realm","ok"]:
 		privacy.delete_screen()
 		check(hit_caption(verify) and privacy.busy=="delete","verify "+failure)
 		privacy.reply("sync",false,{})
@@ -523,11 +529,12 @@ func normal_delete(provider):
 		check(hit_caption(confirm),"explicit confirmation "+failure)
 		privacy.confirm_delete(proof.code,owner,stamp,page)
 		if not cloud.offline:
-			check(cloud.calls==[["delete",provider=="apple"]],"single deletion request even on double tap")
+			check(cloud.calls==[["delete",provider=="apple" and not isolated]],"single deletion request even on double tap")
+			check(cloud.delete_fields.has("receipt") and cloud.delete_fields.has("code")!=isolated,"no Apple code reaches Sandbox")
 			app.notification(Node.NOTIFICATION_WM_GO_BACK_REQUEST)
 			privacy.reply("sync",false,{})
 			check(privacy.busy=="deleting" and app.current_screen=="delete","keep waiting for server")
-			privacy.reply("delete",failure!="timeout",{"deleted":"true"} if failure=="malformed" else {"deleted":true})
+			privacy.reply("delete",failure!="timeout",{"deleted":"true"} if failure=="malformed" else {"deleted":true,"sandbox":not isolated if failure=="realm" else isolated})
 		else:check(cloud.calls.is_empty(),"offline cannot send")
 		if failure!="ok":
 			check(privacy.busy=="" and privacy.user==owner and app.current_screen=="delete","no false success "+failure)
@@ -556,8 +563,8 @@ func restricted_delete(provider):
 	check(cloud.token=="" and cloud.calls.is_empty(),"ignore stale reauthentication")
 	event("auth","ok",{"epoch":privacy.epoch,"token":"fixture","code":"synthetic" if provider=="apple" else ""})
 	check(cloud.calls.is_empty(),"reauthentication is not consent to delete")
-	check(hit_caption(["Silinmesini onayla","Confirm deletion"]) and cloud.calls==[["delete",provider=="apple"]],"one authenticated erasure")
-	privacy.reply("delete",true,{"deleted":true})
+	check(hit_caption(["Silinmesini onayla","Confirm deletion"]) and cloud.calls==[["delete",provider=="apple" and mobile.config.api!=mobile.REVIEW_API]],"one authenticated erasure")
+	privacy.reply("delete",true,{"deleted":true,"sandbox":mobile.config.api==mobile.REVIEW_API})
 	check(privacy.local_guest() and app.current_screen=="delete_done" and cloud.token.is_empty(),"erasure drops session but keeps guest")
 	check(hit_caption([app.t("home")]) and app.current_screen=="home","acknowledge deletion")
 
@@ -633,7 +640,7 @@ func recover_after_restart():
 		cloud.status_result=failed
 		privacy.recover_deletions()
 		check(FileAccess.file_exists(cache) and app.profile==guest,"pending or invalid status retains guest and cache")
-	cloud.status_result={"deleted":true}
+	cloud.status_result={"deleted":true,"sandbox":true}
 	cloud.offline=true
 	privacy.recover_deletions()
 	check(FileAccess.file_exists(cache),"no removal without online confirmation")
@@ -644,6 +651,20 @@ func recover_after_restart():
 	for file in [cache,cache+".bak",cache+".tmp",cache+".bak.tmp"]:check(not FileAccess.file_exists(file),"matching cache removed")
 	check(FileAccess.file_exists(other) and app.store.load_profile(levels)==guest and files(source)==hashes,"guest, purchases and other account protected")
 	check(cloud.calls.size()==5 and cloud.calls.all(func(v):return v==["delete-status",true]),"status only, no replay of deletion or credentials")
+	privacy.user=owner
+	check(privacy.remember_deletion("d".repeat(64)),"remember final Sandbox instruction")
+	privacy.user=""
+	var marker=app.store.path+".pending-"+owner.sha256_text()
+	var copied=app.store.path+".pending-"+"other".sha256_text()
+	check(DirAccess.copy_absolute(marker,copied)==OK,"misplaced marker fixture")
+	for suffix in ["",".tmp",".bak",".bak.tmp"]:
+		FileAccess.open(cache+suffix,FileAccess.WRITE).store_string("fixture")
+	privacy.recover_deletions(FileAccess.get_modified_time(marker)+86401)
+	for suffix in ["",".tmp",".bak",".bak.tmp"]:
+		check(not FileAccess.file_exists(cache+suffix),"expired Sandbox cache and backup")
+	check(not FileAccess.file_exists(marker) and FileAccess.file_exists(other),"misplaced marker cannot affect another player")
+	check(cloud.calls.size()==5 and app.current_screen!="delete_done" and app.profile==guest and files(source)==hashes,"no replay or false success after 24 hours")
+	cloud.configure(mobile.PRODUCTION_API,privacy.reply)
 	privacy.user=owner
 	check(privacy.remember_deletion("c".repeat(64)),"uncertain case")
 	cloud.status_result={"deleted":false,"cloud_purged":true}

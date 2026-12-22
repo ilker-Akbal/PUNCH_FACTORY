@@ -5,7 +5,7 @@ var token=""
 var done:Callable
 var tasks=[]
 var run=0
-const STAGES=["request","firebase_token","firebase_lookup","d1_realm","d1_session"]
+const STAGES=["request","firebase_token","firebase_keys","firebase_lookup","d1_realm","d1_session"]
 var failure_stage=""
 var http_status=0
 func configure(endpoint:String,callback:Callable):

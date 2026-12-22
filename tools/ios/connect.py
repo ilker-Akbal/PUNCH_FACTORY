@@ -19,7 +19,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 API = "https://api.appstoreconnect.apple.com/v1/"
-PREVIOUS = 4
+PREVIOUS = 5
+TARGET = 6  # Only this release pair may pass the delivery gates.
 
 
 def base64url(raw):
@@ -156,7 +157,7 @@ class Connect:
                        for r in builds)
         self.pending_transfers = pending
         save(pending_transfers=pending)
-        target = getattr(self, "target", candidate)
+        target = getattr(self, "target", TARGET)
         current = [r for r in builds if r["attributes"]["version"] == str(target)]
         hits = [r for r in uploads if r["attributes"]["cfBundleVersion"] == str(target)]
         states = [upload_status(row) for row in hits]

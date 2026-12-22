@@ -5,7 +5,7 @@ import os
 import sys
 import re
 
-from connect import Connect, PREVIOUS
+from connect import Connect, PREVIOUS, TARGET
 from internal_beta import prior_group
 from verify import CONFIG, ROOT, EVIDENCE
 
@@ -14,7 +14,7 @@ def validate_reservation(client, save, expected=None):
     candidate = client.inspect_target(save)
     if client.pending_transfers:
         raise RuntimeError('Apple transfer or processing still unresolved')
-    if type(candidate) is not int or not PREVIOUS < candidate < 10**18:
+    if type(candidate) is not int or candidate != TARGET or candidate <= PREVIOUS:
         raise RuntimeError('Apple inventory did not return a safe build number')
     if expected is not None and candidate != expected:
         raise RuntimeError('Apple build number changed. Stop without uploading.')
@@ -22,7 +22,7 @@ def validate_reservation(client, save, expected=None):
 
 
 def expected_number(raw):
-    if not re.fullmatch(r'[1-9][0-9]{0,17}', raw or '') or int(raw) <= PREVIOUS:
+    if not re.fullmatch(r'[1-9][0-9]{0,17}', raw or '') or int(raw) != TARGET or int(raw) <= PREVIOUS:
         raise RuntimeError('Enter the exact build number reviewed on this source revision')
     return int(raw)
 

@@ -5,7 +5,7 @@ from unittest.mock import patch
 
 from connect import Connect, API
 from preflight import inspect, validate_reservation
-from distribute import reviewed_number
+from distribute import reviewed_number, recheck_delivery
 from verify import CONFIG, ROOT
 
 
@@ -14,7 +14,9 @@ class Inventory(unittest.TestCase):
         self.client = Connect.__new__(Connect)
         self.client.app = 'apps/' + CONFIG['app_id']
         self.client.config = CONFIG
-        self.builds = [dict(id='prior', attributes=dict(version='4', processingState='VALID', expired=False))]
+        self.builds = [dict(id='prior', attributes=dict(version='5', processingState='VALID', expired=False))]
+        self.group_builds = [dict(id='prior')]
+        self.beta_state = 'IN_BETA_TESTING'
         self.uploads = []
         self.catalog = [dict(attributes=dict(productId=p['id'], inAppPurchaseType='CONSUMABLE'))
                         for p in json.loads((ROOT/'data/store_catalog.json').read_text())['consumables']]
@@ -27,7 +29,7 @@ class Inventory(unittest.TestCase):
             return dict(data=dict(id=CONFIG['app_id'], attributes=dict(bundleId=CONFIG['bundle_id'],
                         name="Punch Factory", primaryLocale='tr', sku=CONFIG['sku'])))
         if route == 'builds/prior/buildBetaDetail':
-            return dict(data=dict(attributes=dict(internalBuildState='IN_BETA_TESTING')))
+            return dict(data=dict(attributes=dict(internalBuildState=self.beta_state)))
         return dict(data={
             'builds': self.builds[:1] if 'filter%5Bversion%5D' in url else self.builds,
             self.client.app+'/buildUploads': self.uploads,
@@ -35,23 +37,59 @@ class Inventory(unittest.TestCase):
                                                                      appStoreState='PREPARE_FOR_SUBMISSION'))],
             self.client.app+'/inAppPurchasesV2': self.catalog,
             self.client.app+'/betaGroups':[dict(id='inside',attributes=dict(isInternalGroup=True))],
-            'betaGroups/inside/relationships/builds':[dict(id='prior')],
+            'betaGroups/inside/relationships/builds':self.group_builds,
             'betaGroups/inside/relationships/betaTesters':[dict(id='tester')]}[route])
 
     def upload(self, state):
-        self.uploads.append(dict(attributes=dict(cfBundleVersion='5',state={'state':state})))
+        self.uploads.append(dict(attributes=dict(cfBundleVersion='6',state={'state':state})))
 
-    def test_5_already_valid(self):
-        self.builds.append(dict(attributes=dict(version='5',processingState='VALID')))
-        inspect(self.client,self.events.update)
-        self.assertEqual(self.client.target,6)
-        with self.assertRaises(RuntimeError):
-            inspect(self.client,self.events.update,5)
+    def test_active_five_and_expired_four(self):
+        self.builds.append(dict(id='older',attributes=dict(version='4',processingState='VALID',expired=True)))
+        inspect(self.client,self.events.update,6)
+        self.assertEqual((self.events['previous_build'],self.events['target']),(5,6))
+        self.assertTrue(self.events['previous_in_group'])
+        self.assertEqual(reviewed_number(dict(self.events,source='ref',app_id=CONFIG['app_id'],
+                                              version='1.0.0'),'ref','6'),6)
 
-    def test_5_only_in_uploads(self):
-        self.upload('FAILED')
-        inspect(self.client,self.events.update)
-        self.assertEqual(self.client.target,6)
+    def test_expired_missing_inactive_or_ungrouped_five(self):
+        for case in ('expired','missing','inactive','wrong_group'):
+            with self.subTest(case=case):
+                self.setUp()
+                if case=='expired':
+                    self.builds[0]['attributes']['expired']=True
+                if case=='missing':
+                    self.builds[0]['attributes']['version']='4'
+                if case=='inactive':
+                    self.beta_state='READY_FOR_BETA_TESTING'
+                if case=='wrong_group':
+                    self.group_builds[:]=[dict(id='older')]
+                with self.assertRaises(RuntimeError):
+                    inspect(self.client,self.events.update,6)
+                self.assertFalse(self.events['eligible'])
+
+    def test_no_automatic_next_build(self):
+        for state in ('VALID','PROCESSING','INVALID',None):
+            self.builds[1:]=[dict(id='prior',attributes=dict(version='6',processingState=state))]
+            with self.assertRaises(RuntimeError):
+                inspect(self.client,self.events.update)
+            self.assertFalse(self.events['eligible'])
+        self.builds.pop()
+        for state in ('FAILED','INVALID','CANCELED'):
+            self.uploads.clear()
+            self.upload(state)
+            with self.assertRaises(RuntimeError):
+                inspect(self.client,self.events.update,6)
+            self.assertFalse(self.events['eligible'])
+
+    def test_active_release_and_group_rechecked_before_upload(self):
+        prior,group=inspect(self.client,self.events.update,6)
+        with patch('distribute.save',self.events.update):
+            recheck_delivery(self.client,6,prior,group)
+            with self.assertRaises(RuntimeError):
+                recheck_delivery(self.client,6,prior,'other-group')
+            self.group_builds.clear()
+            with self.assertRaises(RuntimeError):
+                recheck_delivery(self.client,6,prior,group)
 
     def test_terminal_upload_without_build_may_still_be_processing(self):
         for state in ('PROCESSING','AWAITING_UPLOAD','COMPLETE',None,'UNKNOWN'):
@@ -62,17 +100,22 @@ class Inventory(unittest.TestCase):
             self.assertFalse(self.events['eligible'])
 
     def test_race(self):
-        inspect(self.client,self.events.update,5)
+        inspect(self.client,self.events.update,6)
         self.upload('FAILED')
         with self.assertRaises(RuntimeError):
             validate_reservation(self.client,self.events.update,self.client.target)
 
     def test_preflight_binding(self):
-        state=dict(source='ref',app_id=CONFIG['app_id'],version='1.0.0',pending_transfers=0,target=5,eligible=True)
-        self.assertEqual(reviewed_number(state,'ref','5'),5)
-        for ref,n in [('other','5'),('ref','6'),('ref',''),('ref','05'),('ref','4')]:
+        inspect(self.client,self.events.update,6)
+        state=dict(self.events,source='ref',app_id=CONFIG['app_id'],version='1.0.0')
+        self.assertEqual(reviewed_number(state,'ref','6'),6)
+        for ref,n in [('other','6'),('ref','7'),('ref',''),('ref','06'),('ref','5'),('ref','4')]:
             with self.assertRaises(RuntimeError):
                 reviewed_number(state,ref,n)
+        for key in ('previous_build','previous_processing','previous_in_group','previous_group_has_testers',
+                    'previous_internal','target_uploads','target_builds','pending_transfers'):
+            with self.assertRaises(RuntimeError):
+                reviewed_number(dict(state,**{key:None}),'ref','6')
 
     def test_catalog_and_expiry(self):
         self.builds[0]['attributes']['expirationDate']='2021-01-01T00:00:00Z'
@@ -96,7 +139,9 @@ class Inventory(unittest.TestCase):
                 row['links']=dict(next=url+'&page=2')
             return row
         self.client.get=paged
-        self.assertEqual(validate_reservation(self.client,self.events.update),11)
+        with self.assertRaises(RuntimeError):
+            validate_reservation(self.client,self.events.update)
+        self.assertEqual(self.events['next_build'],11)
         self.assertEqual(sum('page=2' in url for url in seen),2)
 
     def test_disconnected_or_mismatched(self):

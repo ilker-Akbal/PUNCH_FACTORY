@@ -5,11 +5,11 @@ import time
 from urllib.error import HTTPError
 from urllib.request import Request
 
-from connect import API, PREVIOUS, urlopen
+from connect import API, PREVIOUS, TARGET, urlopen
 
 NOTES = {
-    "tr": "Önceki kaydınızı ve bakiyelerinizi kontrol edin. İstenirse yaş grubunuzu seçin. Yeniden açılışta seçiminizin korunduğunu kontrol edin. %125 yazı ve azaltılmış hareketi deneyin. Misafir olarak devam edip ilk üç bölümü bitirin. Fabrikada yarış pistini kurun. Şehirde kilitli bir dünyayı inceleyin. İkinci arabayı ve gece yarışını deneyin. 41 ve 81. bölümlerdeki alıştırmaları, duraklatmayı ve kayıtlı ipucunu kontrol edin. Gerçek ödeme yapmayın.",
-    "en-US": "Check your previous save and balances. Choose your age group when prompted, then check that it is saved on relaunch. Try 125% text and reduced motion. Continue as a guest and finish the first three levels. Build the race circuit in the Factory. Inspect a locked world on the city map. Try the second car and night race. Test practice at levels 41 and 81, pause and an already purchased hint. Do not make real purchases."
+    "tr": "Apple veya Google ile giriş yapın ve yeniden açılışta bulut kaydını ve bakiyeyi kontrol edin. Ana menü, Bölümler ve Koleksiyon ekranlarında banner yerleşimine bakın. Mağazadaki ödüllü reklamları, günlük sınırı ve fabrika yükseltmelerinde eski yatırımın nasıl düşüldüğünü deneyin. Yalnızca silinmek üzere ayrılmış bir deneme hesabıyla yeniden doğrulamayı, iptali ve Sandbox hesabını silmeyi deneyin. Misafir kaydı korunmalı. Kişisel hesabınızı silmeyin. Gerçek ödeme yapmayın.",
+    "en-US": "Sign in with Apple or Google and check the cloud save and balance after relaunch. Check banner placement on Home, Levels and Collection. Try rewarded ads in the shop, daily limits and credit for past factory upgrades. Only with a disposable test account, check reauthentication, cancellation and Sandbox account deletion. The guest save should remain. Do not delete a personal account or make real payments."
 }
 
 
@@ -122,7 +122,7 @@ def assign_group(client, build_id, previous_id, save, expected_group=None):
 
 
 def configure(client, number, build_id, previous_id, product, save, expected_group=None):
-    if number <= PREVIOUS or number != getattr(client,"target",None) or resource(build_id)==resource(previous_id):
+    if number != TARGET or number <= PREVIOUS or number != getattr(client,"target",None) or resource(build_id)==resource(previous_id):
         raise ValueError('Only the verified candidate may be configured')
     save(internal_access_verified=False, beta_stage='product')
     if client.release(number) != build_id or client.prior_release() != previous_id:

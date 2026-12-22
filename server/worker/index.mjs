@@ -122,13 +122,33 @@ export async function eraseLocal(db,uid,t,receipt=null){
   ])
 }
 async function deleteAccount(env,id,data,t){
-  fields(data,Object.hasOwn(data,'receipt')?['code','receipt']:['code'])
+  // Only the deployed Worker and its bound database can select a realm.
+  // Sandbox has no reason to receive an Apple code or delete a shared identity.
+  check(['Sandbox','Production'].includes(env.SCOPE) &&
+    (await first(env.DB,'SELECT name FROM realm'))?.name===env.SCOPE)
+  const isolated=env.SCOPE==='Sandbox'
+  fields(data,isolated?['receipt']:Object.hasOwn(data,'receipt')?['code','receipt']:['code'])
   const db=env.DB, uid=id.owner
   check(Number.isInteger(id.authTime) && t-id.authTime>=0 && t-id.authTime<=300 &&
-    typeof data.code==='string' && data.code.length<=8192 && (!id.apple || data.code.trim()))
+    (isolated?(!id.apple || id.provider==='apple'):
+      typeof data.code==='string' && data.code.length<=8192 && (!id.apple || data.code.trim())))
   const secret=Object.hasOwn(data,'receipt')?data.receipt:randomBytes(32).toString('hex')
   check(match(secret,/^[0-9a-f]{64}$/))
   const receipt=digest(secret)
+  if(isolated){
+    // Commit the sole deletion instruction with a write lock. A failed
+    // cascade is recoverable by the status endpoint or the scheduled event.
+    const [claim]=await db.batch([
+      statement(db,`INSERT INTO deletion_jobs SELECT ?,?,?,'confirmed'
+        WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)`,receipt,uid,t,'uid:'+uid,t),
+      statement(db,`UPDATE players SET deleting=1 WHERE owner=? AND EXISTS(
+        SELECT 1 FROM deletion_jobs WHERE receipt=? AND owner=? AND phase='confirmed')`,uid,receipt,uid)
+    ])
+    check(claim.meta.changes===1)
+    await eraseLocal(db,uid,t,receipt)
+    check(await first(db,"SELECT 1 FROM deletion_jobs WHERE receipt=? AND phase='done'",receipt))
+    return {deleted:true,sandbox:true}
+  }
   // Claim before revocation. Only a fresh, verified provider may start a job.
   const claim=await execute(db,`INSERT INTO deletion_jobs SELECT ?,?,?,'revoking'
     WHERE NOT EXISTS(SELECT 1 FROM fences WHERE reference=? AND expires>?)`,receipt,uid,t,'uid:'+uid,t)
@@ -220,6 +240,9 @@ export async function command(env,id,path,data,t,context){
   // An ID verified against Firebase and its current linked provider suffices
   // for ordinary cloud saves. No age, UID or consent value comes from the
   // request body. Removing a previous override must not re-open access.
+  // Refreshing a shared Firebase token must not extend a pre-erasure
+  // Sandbox session past the 24-hour fence. Require a fresh provider login.
+  if(env.SCOPE==='Sandbox')check(Number.isInteger(id.authTime) && id.authTime<=t && t-id.authTime<86400)
   if(path==='session')fields(data,[])
   if(id.standard!==true && path==='session')await execute(db,
     'INSERT OR IGNORE INTO access_overrides SELECT owner FROM players WHERE owner=?',uid)
@@ -317,7 +340,7 @@ export default {
       }
       if(request.method==='GET' && url.pathname==='/v1/health'){
         check((await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
-        return json({service:'punch-factory',version:1,scope:env.SCOPE,db:true,
+        return json({service:'punch-factory',version:1,scope:env.SCOPE,db:true,sandboxDeletion:env.SCOPE==='Sandbox',
           identity:!!env.FIREBASE_WEB_API_KEY,appleRevocation:!!env.APPLE_SIGN_IN_P8,
           store:!!(env.IAP_PRIVATE_KEY && env.IAP_ISSUER_ID && env.IAP_KEY_ID)})
       }
@@ -329,7 +352,9 @@ export default {
       const body=strictJSON(text)
       if(url.pathname==='/v1/delete-status'){
         check(!request.headers.has('Authorization') && (await first(db,'SELECT name FROM realm'))?.name===env.SCOPE)
-        return json(await deletionStatus(db,body,t))
+        const status=await deletionStatus(db,body,t)
+        if(env.SCOPE==='Sandbox' && status.deleted)status.sandbox=true
+        return json(status)
       }
       if(url.pathname==='/v1/apple'){
         fields(body,['signedPayload'])

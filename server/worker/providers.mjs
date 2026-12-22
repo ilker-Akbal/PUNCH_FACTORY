@@ -19,16 +19,19 @@ async function keys(url, kid) {
   if(old && now()-old.at<3600 && (old.values.has(kid)||now()-old.at<30))return old.values
   const {keys}=await (await get(url)).json()
   const values=new Map(keys.map(k=>[String(k.kid??k.keyId),k.pem||createPublicKey({key:k,format:'jwk'})]))
+  check(values.size>0)
   cache.set(url,{values,at:now()})
   return values
 }
-async function jwt(token,uri,issuer,audience) {
+async function jwt(token,uri,issuer,audience,stage) {
   check(typeof token==='string' && token.length<16384)
   const parts=token.split('.')
   check(parts.length===3)
   const header=parse(parts[0])
   check(header.alg==='RS256' && typeof header.kid==='string')
+  stage?.('firebase_keys')
   const key=(await keys(uri,header.kid)).get(header.kid)
+  stage?.('firebase_token')
   check(key && verify('SHA256',Buffer.from(parts.slice(0,2).join('.')),key,Buffer.from(parts[2],'base64url')))
   const c=parse(parts[1])
   check(c.iss===issuer && c.aud===audience && Number.isInteger(c.exp) && c.exp>now() &&
@@ -45,7 +48,7 @@ export async function identify(env,header,stage=()=>{}) {
   check(env.FIREBASE_WEB_API_KEY && header?.startsWith('Bearer '))
   const idToken=header.slice(7)
   const c=await jwt(idToken,'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com',
-    'https://securetoken.google.com/'+project,project)
+    'https://securetoken.google.com/'+project,project,stage)
   check(['apple.com','google.com'].includes(c.firebase.sign_in_provider) &&
     Number.isInteger(c.auth_time) && c.auth_time>0 && c.auth_time<=now())
   stage('firebase_lookup')
@@ -63,6 +66,7 @@ export async function identify(env,header,stage=()=>{}) {
     standard:!Object.hasOwn(c,'eligible_adult') && !Object.hasOwn(c,'ads_allowed'),
     eligible:c.eligible_adult===true,ads:c.ads_allowed===true,apple:providers.find(v=>v.providerId==='apple.com')?.rawId,
     erase:async()=>{
+      check(env.SCOPE==='Production')
       try{const result=await account(env,'delete',idToken);check(result && !result.error)}
       catch(error){throw Object.assign(Error('identity deletion'),{uncertain:!error.rejected})}
     }}
@@ -73,7 +77,7 @@ function assertion(key,kid,claims){
   return input+'.'+sign('sha256',Buffer.from(input),{key,dsaEncoding:'ieee-p1363'}).toString('base64url')
 }
 export async function revokeApple(env,subject,code){
-  check(subject && code && env.APPLE_SIGN_IN_P8)
+  check(env.SCOPE==='Production' && subject && code && env.APPLE_SIGN_IN_P8)
   const aud='https://appleid.apple.com'
   const client_secret=assertion(env.APPLE_SIGN_IN_P8,'96P5D99UGD',{iss:'4WNJT722WH',sub:bundle,aud})
   const send=(op,data)=>get(aud+'/auth/'+op,{method:'POST',
