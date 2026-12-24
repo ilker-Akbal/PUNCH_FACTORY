@@ -70,8 +70,8 @@ jobs:
         env:
           PF_EXPECTED_BUILD: ${{ inputs.expected_build }}
         run: |
-          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PF_EXPECTED_BUILD" =~ ^[1-9][0-9]{0,17}$ ]]
-          [[ "$PF_SCOPE" == full || ( "$PF_SCOPE" == reward-8 && "$PF_EXPECTED_BUILD" == 8 ) ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PF_EXPECTED_BUILD" =~ ^[1-9][0-9]{0,17}$ ]] || exit 1
+          [[ "$PF_SCOPE" == full || ( "$PF_SCOPE" == reward-8 && "$PF_EXPECTED_BUILD" == 8 ) ]] || exit 1
       - name: Test simulator recovery and failure boundaries offline
         if: env.PF_SCOPE != 'reward-8' && env.PF_FAMILY == 'iPhone'
         run: |
