@@ -1,19 +1,19 @@
-# PUNCH FACTORY 5.2 · iOS 1.0.0 · Build 8 adayı · 24 Aralık 2026
+# PUNCH FACTORY 5.2 · iOS 1.0.0 · Build 8 · 24 Aralık 2026
 
-[Build 7](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51451333147) üzerinde oyuncu Reklamları Kaldır hakkını, yeniden açılışı ve geri yüklemeyi doğruladı. Yeni değişiklik yalnız ödüllü reklamın TestFlight kaydına işlenmesi ve ilgili teslim kontrollerini kapsıyor.
+**Build 8 TestFlight’ta mevcut iç gruba açıldı.** [Apple doğrulamasında](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51477452314) tek yükleme `COMPLETE`, derleme `VALID`, erişim `IN_BETA_TESTING` ve bekleyen aktarım sayısı sıfır çıktı. Türkçe ve İngilizce test notları okundu. Build 7 aynı grupta kaldı.
 
-## Ödül ve bakiye
+## Reklam ödülü
 
-Bağlı hesapla izlenen video misafir dosyasını değiştiriyordu. Yapay Apple ve Google oturumlarında 500 Jeton 500 kaldı. Misafir denemesinde bakiye arttı ancak genel başarı metni toplamı gizledi. Fiziksel telefondaki misafir kaybı yerelde tekrarlanmadı.
+Build 7’de Apple veya Google hesabıyla izlenen reklamın ödülü misafir kaydına gidiyordu. Oyuncu başarı mesajını görüyor, bağlı hesabındaki tutar değişmiyordu. Misafirde bildirilen eksik tutar otomatik denemede tekrarlanmadı.
 
-Artık izleme isteği etkin kayda ve hesaba bağlı. Kazanım tek sefer işlenir. Kaydın, yedeğin ve güncel toplamın doğrulanmasıyla miktar ve yeni toplam gösterilir. TestFlight hakları bu cihazdaki ilgili profilde kalır. Eski misafir ödülleri başka bir hesaba aktarılmaz. Üretimde sunucu doğrulaması korunur.
+[Build 8](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/6fa28ddf86acadf2e4a82e94ecf6a0b218a69127) ödülü videoyu başlatan etkin profile bir kez yazar. Yeni toplamı, kaydı ve yedeği doğrulayınca kazanılan miktarı ve toplamı gösterir. TestFlight ödülleri cihazda profile özel kalır. Eski misafir ödülleri bağlı hesaba taşınmadı. Üretimde sunucu doğrulaması korunuyor.
 
-## Kapsam ve kanıtlar
+## Kısa doğrulama ve teslim
 
-Faz 1–2 kesim ve montaj, Faz 3 şehir, Faz 4 modlar, Faz 5 sunum ve Faz 6’daki 300 bölüm değişmedi. Faz 7 kapsamında yerelde Godot 4.8 ile 78 ödül, 1.381 reklam politikası ve 1.669 Sandbox kontrolü geçti. Yerel Python iOS testlerinde 92 kontrol geçti. Sağlayıcı ve reklam bildirimleri yapaydı.
+[Ödül testleri](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51471994993) macOS’ta Godot 4.7.2 ile kuyruk dahil 5 dakika 20 saniyede bitti. 78 ödül, 1.381 reklam politikası ve 1.669 Sandbox kontrolü geçti. Yapay bildirimlerle misafirde 0 → 300 Jeton ve 8 → 9 Elmas, Apple ve Google profillerinde 500 → 800 ve 18 → 19 görüldü. Yeniden açılış, çift bildirim ve profil ayrımı da geçti.
 
-Misafirde 0 → 300 Jeton ve 8 → 9 Elmas, bağlı profillerde 500 → 800 ve 18 → 19 doğrulandı. Mağaza, ipucu, geri alma, yinelenen bildirim, yeniden açılış ve profillerin ayrılığı sınandı.
+İmzalı teslim #52’de arm64, arşiv ve IPA’nın PCK özetleri eşleşti. Apple yüklemeyi aldıktan sonra durum sorgusundaki bağlantı hatası çalışmayı başarısız gösterdi. Aynı dosya tekrar gönderilmedi. Yalnız mevcut yüklemeyi ve iç test notlarını doğrulayan işlem 17 saniye sürdü. İlk otomatik kontrole ait kabuk koşulları düzeltildi ve [hızlı kontrol #53](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51472709612) simülatör derlemesiyle geçti. Uzun cihaz ve dil matrisi tekrarlanmadı.
 
-## Teslim ve eksik yayın bilgileri
+## Kapsam ve eksik yayın bilgileri
 
-Yalnız imzalı Build 8 için seçilen `reward-8` iki kısa Godot kontrolünün aynı kaynakta geçmesini gerektirir. Uzun simülatör oynanışı kapsam dışı. Normal tam teslim, temiz arm64, Apple envanteri, imza ve IPA kontrolleri korunur. [Actions sonuçları](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/workflows/ios.yml) ve `build/ios/evidence/` teslim durumunu belirler. Hedef mevcut iç gruptur. Canlı reklam, sunucu değişikliği ve App Review kapsam dışı. Fiziksel iPhone’da izleme sonrası bakiyeyi ve yeniden açılışı kontrol edin.
+Faz 1–6 kesim, montaj, şehir, modlar, sunum ve 300 bölüm korundu. Faz 7’de satın alma ve Reklamları Kaldır davranışı değişmedi. Paket TestFlight → PUNCH FACTORY → 1.0.0 (8) içinde. Fiziksel iPhone’da Mağaza → Reklamla kazan üzerinden toplamı izleme sonrasında ve yeniden açılışta kontrol edin. Sunucu değişikliği, canlı reklam, dış test, App Review ve yayın yapılmadı.
