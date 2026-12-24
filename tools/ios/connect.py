@@ -19,8 +19,8 @@ from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, utils
 
 API = "https://api.appstoreconnect.apple.com/v1/"
-PREVIOUS = 6
-TARGET = 7  # Only this release pair may pass the delivery gates.
+PREVIOUS = 7
+TARGET = 8  # Only this release pair may pass the delivery gates.
 
 
 def base64url(raw):

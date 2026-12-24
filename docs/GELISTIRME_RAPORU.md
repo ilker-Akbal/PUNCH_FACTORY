@@ -1,24 +1,19 @@
-# PUNCH FACTORY 5.2 · iOS 1.0.0 (5) · 22 Aralık 2026
+# PUNCH FACTORY 5.2 · iOS 1.0.0 · Build 8 adayı · 24 Aralık 2026
 
-**Build 5 sonrası iPhone düzeltmeleri ve hızlı CI.** TestFlight’taki [Build 5](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/50914046426) ve çalışan sunucular değişmedi. Temel kaynak `74ef9da`. İki yamanın dosya özetleri doğrulandı.
+[Build 7](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51451333147) üzerinde oyuncu Reklamları Kaldır hakkını, yeniden açılışı ve geri yüklemeyi doğruladı. Yeni değişiklik yalnız ödüllü reklamın TestFlight kaydına işlenmesi ve ilgili teslim kontrollerini kapsıyor.
 
-## Doğrulama seçimi
+## Ödül ve bakiye
 
-Normal gönderim otomatik `fast` çalıştırır. Godot, Xcode simülatör derlemesi ve paketin yaş denetimini kapsar. Tek cihaz kontrolü için `iphone-tr`, cihaz ve dil karşılaştırması için `full` seçilir. Onaylı TestFlight tesliminde aynı kaynakla iki cihazın TR/EN doğrulaması, imzasız arm64, Keychain, Apple envanteri ve imza denetimleri zorunlu. Önceden ayrı bir tam tur gerekmez.
+Bağlı hesapla izlenen video misafir dosyasını değiştiriyordu. Yapay Apple ve Google oturumlarında 500 Jeton 500 kaldı. Misafir denemesinde bakiye arttı ancak genel başarı metni toplamı gizledi. Fiziksel telefondaki misafir kaybı yerelde tekrarlanmadı.
 
-Windows’ta 87 iOS araç testinden 86’sı geçti. macOS’a bırakılan Bash kontrolünün koşulları Git Bash ile ayrıca denendi. 15 komut bloğu ve 14 kabul veya ret senaryosu geçti. Önceki altı başarılı otomatik işin kuyruk hariç medyanı 80 dk 7,5 sn.
+Artık izleme isteği etkin kayda ve hesaba bağlı. Kazanım tek sefer işlenir. Kaydın, yedeğin ve güncel toplamın doğrulanmasıyla miktar ve yeni toplam gösterilir. TestFlight hakları bu cihazdaki ilgili profilde kalır. Eski misafir ödülleri başka bir hesaba aktarılmaz. Üretimde sunucu doğrulaması korunur.
 
-Faz 1–7 kapsamında çekirdek oyun, kesim ve döndürme, fabrika, modlar, erişilebilirlik, 300 bölüm ve mağaza korundu. Bölüm verisi aynı. Build 4 göçü, yaş seçimi, altı ürün, tekrar satın alma, dokuz dünya, 36 yükseltme, 41/81 öğreticileri, ses ve titreşim için önceki iPhone değerlendirmesi geçerli.
+## Kapsam ve kanıtlar
 
-## Düzeltilen davranışlar
+Faz 1–2 kesim ve montaj, Faz 3 şehir, Faz 4 modlar, Faz 5 sunum ve Faz 6’daki 300 bölüm değişmedi. Faz 7 kapsamında yerelde Godot 4.8 ile 78 ödül, 1.381 reklam politikası ve 1.669 Sandbox kontrolü geçti. Yerel Python iOS testlerinde 92 kontrol geçti. Sağlayıcı ve reklam bildirimleri yapaydı.
 
-- **Apple ve Google.** Yerel Cloudflare `workerd` ortamında Build 5, `redirect: "error"` nedeniyle Firebase anahtarlarını istemeden 403 verdi. Yönlendirme takibi kapatıldı ve 3xx yanıtları reddediliyor. Godot HTTPRequest ile her iki yapay oturum 200 döndü. Cüzdan ve kayıt geldi. Teşhis yalnız sağlayıcı, Firebase, HTTP, D1 veya kayıt aşamasını, hata sınıfını ve durum kodunu gösteriyor.
-- **Hesap silme.** Oyun içinde yeniden doğrulama ve son onay gerekiyor. Apple bağlantısı varsa yetki iptal ediliyor. Firebase silindikten sonra D1 kesilirse durum sorgusu veya zamanlanmış temizlik devam ediyor. Eksik Firebase onayında başarı gösterilmiyor. Hesap önbelleği ayrıldı. Misafir kaydı korunuyor. İşlem özetleri 180 gün, eski oturum engeli 24 saat.
-- **Reklamlar.** TestFlight’ta yetişkin seçimi, UMP izni, SDK hazırlığı ve doğrulanmış sandbox ile yalnız [Google test birimleri](https://developers.google.com/admob/ios/test-ads) kullanılıyor. Üç banner alanı, yükleme süresi ve yükseklik sınırı kontrol ediliyor. 300 Jeton, 1 Elmas, 1 İpucu, iki ayrı Geri Alma ve günlük bonus toplam altı hak. Geri sayım, dört farklı ilk bitiriş ve 120 saniye aralığı korundu. Ödüller yalnız deneme kaydına yazılıyor. Üretimde imzalı SSV gerekiyor.
-- **Fabrika ve mağaza.** 5.700 ve 8.400 Jetonluk yatırımlar 12 ve 16 işlemi bir kez karşıladı. “0 Jeton” yanında mahsup tutarı okunuyor. Yeni oyuncu 300 Jeton ödedi. TR/EN üretim mağazasında deneme metni yok.
+Misafirde 0 → 300 Jeton ve 8 → 9 Elmas, bağlı profillerde 500 → 800 ve 18 → 19 doğrulandı. Mağaza, ipucu, geri alma, yinelenen bildirim, yeniden açılış ve profillerin ayrılığı sınandı.
 
-## Kanıtlar ve yayın öncesi
+## Teslim ve eksik yayın bilgileri
 
-Kaynakları eşleşen **12.267 Godot 4.7.2 kontrolü** ve **19 Worker testi** için mevcut kanıtlar kullanıldı. Swift sözdizimi denetlendi. Kimlikler, sağlayıcılar ve reklam olayları yapaydı. D1 kesintisi, tekrar açılış ve çift ödül sınandı. Bir ara çalışmada Godot başsız görüntü sürücüsü doku hatası bildirdi. Son iki sürüm kontrolünde tekrarlanmadı. Kanıtlar `build/b52/local-iphone-fixes/` altında. Önceki Windows ve Android paketleri `build/b52/final52/release-pack/packages/` altında.
-
-Onay sonrasında önce Sandbox D1 şeması ve Worker güncellenmeli. Ardından Xcode derlemesi, iPhone’da sağlayıcı dönüşleri, UMP, resmî test reklamları ve yalnız silinmek üzere ayrılmış hesapla kurtarma doğrulanmalı. İki ortam aynı Firebase projesini kullanıyor. Bölge ve izleme beyanı incelemesi açık. Worker dağıtımı, yeni yükleme, canlı reklam, ödeme ve yayın yapılmadı.
+Yalnız imzalı Build 8 için seçilen `reward-8` iki kısa Godot kontrolünün aynı kaynakta geçmesini gerektirir. Uzun simülatör oynanışı kapsam dışı. Normal tam teslim, temiz arm64, Apple envanteri, imza ve IPA kontrolleri korunur. [Actions sonuçları](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/workflows/ios.yml) ve `build/ios/evidence/` teslim durumunu belirler. Hedef mevcut iç gruptur. Canlı reklam, sunucu değişikliği ve App Review kapsam dışı. Fiziksel iPhone’da izleme sonrası bakiyeyi ve yeniden açılışı kontrol edin.

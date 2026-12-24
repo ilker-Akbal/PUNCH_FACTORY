@@ -40,7 +40,10 @@ static func totals(e):
 
 static func valid(e):
 	var j=e.get("ad_trial")
-	if not j is Dictionary or j.size()!=3 or not j.get("until") is int or j.until<0:return false
+	if not j is Dictionary or not j.get("until") is int or j.until<0:return false
+	if j.has("owner"):
+		if j.size()!=4 or not j.owner is String or j.owner.length()!=64 or not j.owner.is_valid_hex_number(false):return false
+	elif j.size()!=3:return false
 	if not j.get("grants") is Dictionary or not j.get("uses") is Dictionary:return false
 	var counts={}
 	var series={}

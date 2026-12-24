@@ -32,16 +32,21 @@ class Routing(unittest.TestCase):
         self.assertIn("github.event_name == 'push' && 'punch-factory-ios-fast' ||",
                       self.config['concurrency']['group'])
         self.assertIn("inputs.testflight && 'punch-factory-ios'", self.config['concurrency']['group'])
-        self.assertIn("github.event_name == 'push' && 'fast' || inputs.testflight && 'full' ||",
+        self.assertIn("github.event_name == 'push' && 'fast' || inputs.testflight && inputs.validation == 'reward-8' && 'reward-8' || inputs.testflight && 'full' ||",
                       self.config['env']['PF_SCOPE'])
-        self.assertNotIn('if', self.step('ios', 'build_ios_rc.sh simulator'))
+        self.assertEqual(self.step('ios', 'build_ios_rc.sh simulator')['if'], "env.PF_SCOPE != 'reward-8'")
         self.assertIn('validate_sandbox.gd', self.step('ios', 'validate_cut_audio.gd')['run'])
 
-    def test_simulators_do_not_get_apple_secrets_or_shorten_delivery(self):
+    def test_only_explicit_signed_build_eight_can_use_reward_proofs(self):
         for job, family in [('ios', 'iPhone'), ('ipad', 'iPad')]:
             self.assertEqual(self.jobs[job]['env']['PF_FAMILY'], family)
             self.assertNotIn('needs', self.jobs[job])
-            self.assertEqual(self.jobs[job]['outputs']['coverage'], '${{ steps.gameplay.outputs.coverage }}')
+            self.assertEqual(self.jobs[job]['outputs']['coverage'], '${{ steps.gameplay.outputs.coverage || steps.rewards.outputs.coverage }}')
+            rewards = self.step(job, '--reward-wallet')
+            self.assertEqual(rewards['id'], 'rewards')
+            self.assertEqual(rewards['if'], "github.event_name == 'workflow_dispatch' && inputs.testflight && env.PF_SCOPE == 'reward-8'")
+            for marker in ['validate_adpolicy.gd', 'REWARD_WALLET', 'guest apple google', 'SANDBOX', 'GITHUB_SHA']:
+                self.assertIn(marker, rewards['run'])
             short = self.step(job, 'simulator.py --iphone-tr')
             both = self.step(job, 'simulator.py --family "$PF_FAMILY"')
             self.assertIn('!inputs.testflight', short['if'])
@@ -108,6 +113,15 @@ class Routing(unittest.TestCase):
             self.assertFalse(accepts(step, **change))
         request = self.step('ios', '$GITHUB_RUN_ATTEMPT')
         self.assertTrue(accepts(request))
+        self.assertTrue(accepts(request, PF_SCOPE='reward-8', PF_EXPECTED_BUILD='8'))
+        for n in ('', '08', '7', '9'):
+            self.assertFalse(accepts(request, PF_SCOPE='reward-8', PF_EXPECTED_BUILD=n))
+        wallet = 'reward-8-wallet-' + sha
+        policy = 'reward-8-policy-' + sha
+        self.assertTrue(accepts(step, PF_SCOPE='reward-8', PHONE=wallet, TABLET=policy))
+        self.assertFalse(accepts(step, PHONE=wallet, TABLET=policy))
+        for a, b in [(wallet, ''), ('', policy), (policy, wallet), (wallet, policy + 'a'), (wallet, base['TABLET'])]:
+            self.assertFalse(accepts(step, PF_SCOPE='reward-8', PHONE=a, TABLET=b))
         for change in [dict(GITHUB_RUN_ATTEMPT='2'), dict(PF_EXPECTED_BUILD=''),
                        dict(PF_EXPECTED_BUILD='123; echo test'), dict(PF_SCOPE='iphone-tr')]:
             self.assertFalse(accepts(request, **change))

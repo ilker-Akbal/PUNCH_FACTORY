@@ -17,8 +17,6 @@ var sdk_ready=false
 var banner_state=""
 var ump_state="pending"
 var trial_request={}
-var trial_snapshot={}
-var trial_store
 var trial_time=0
 var trial_ticks=0
 var banner_px=0
@@ -260,6 +258,8 @@ func restore_account():
 func cache_for(id):
 	var storage=SaveStore.new(deletion_base()+"."+id.sha256_text()+".account",false,false,false,true)
 	storage.account_owner=id.sha256_text()
+	var base=guest_store if guest_store!=null else app.store
+	if service.sandbox_cloud() and base.sandbox_source!=null:storage.trial_parent=base
 	return storage
 
 func offline_retry():
@@ -511,7 +511,6 @@ func withdraw():
 	var p=app.profile.duplicate(true)
 	p.audience.version=2
 	if guest_store!=null:
-		trial_store=null
 		var original=guest_store.load_profile(app.levels)
 		original.audience.version=2
 		if not guest_store.save_profile(original):return
@@ -564,8 +563,6 @@ func clear_session():
 	quota={}
 	issued.clear()
 	trial_request.clear()
-	trial_snapshot={}
-	trial_store=null
 	busy=""
 	request_id=""
 	available.clear()
@@ -941,9 +938,7 @@ func apply_state(result,stamp=""):
 	var state=result.state
 	if not state.get("completed") is Array or not state.get("board") is Dictionary or not state.get("settings") is Dictionary:return false
 	if result.rev!=available.progress.rev+1 or state.completed!=app.store._valid_completed(state.completed):return false
-	var filename=app.store.path if guest_store!=null else app.store.path+"."+user.sha256_text()+".account"
-	var storage=SaveStore.new(filename,false,false,false,true)
-	storage.account_owner=user.sha256_text()
+	var storage=cache_for(user)
 	var profile=storage.load_profile(app.levels)
 	for n in state.completed:
 		if n in profile.completed:continue
@@ -997,6 +992,7 @@ func trial_channel():
 	return base.sandbox_source!=null and base.path!=base.sandbox_source.path and not base.sandbox_blocked and TrialAds.official(service.config)
 
 func trial_ready():
+	if awaiting_choice or not (local_guest() or (connected_cache() and app.store.trial_parent==guest_store and remote.token!="")):return false
 	return not offline_account and not restoring_identity and enable_test and policy and started and sdk_ready and consent and active and not withdrawn and not delete_only and adult() and app.profile.audience.version==1 and service.store_environment=="verified" and trial_channel()
 
 func trial_now():
@@ -1006,35 +1002,28 @@ func trial_now():
 		trial_ticks=Time.get_ticks_msec()
 	return trial_time+(Time.get_ticks_msec()-trial_ticks)/1000
 
-func trial_profile():
-	if guest_store==null:return app.profile
-	if trial_store!=guest_store:
-		trial_store=guest_store
-		trial_snapshot=guest_store.load_profile(app.levels)
-	return trial_snapshot
-
+# TestFlight rewards belong to the active spendable profile. Never credit the
+# inactive guest file or mutate the server wallet reserved for verified SSV.
 func trial_save(candidate):
-	if not trial_ready():return false
-	if guest_store==null:return app._commit_profile(candidate)
-	if guest_store!=trial_store or not guest_store.save_profile(candidate):return false
-	trial_snapshot=guest_store.last_saved_profile
-	return true
+	return trial_ready() and app._commit_profile(candidate)
 
 func trial_refresh():
-	var p=trial_profile()
+	var p=app.profile
 	if p.audience.group!="adult" or p.audience.version!=1:return false
 	quota=TrialAds.quota(p.economy,trial_now())
 	# Production lists eligible series. The local journal records already claimed ones.
 	var run=p.modes.daily
 	var day=run.get("day","")
-	var eligible=guest_store==null and run.get("status")=="COMPLETE" and ("daily:"+day) in p.economy.daily_rewarded_ids and not day in quota.series
+	var eligible=run.get("status")=="COMPLETE" and ("daily:"+day) in p.economy.daily_rewarded_ids and not day in quota.series
 	quota.series=[day] if eligible else []
 	return true
 
 func trial_open():
-	var p=trial_profile().duplicate(true)
+	var p=app.profile.duplicate(true)
 	var now=trial_now()
-	if not p.economy.has("ad_trial"):p.economy.ad_trial=TrialAds.empty()
+	if not p.economy.has("ad_trial"):
+		p.economy.ad_trial=TrialAds.empty()
+		if app.store.account_owner!="":p.economy.ad_trial.owner=app.store.account_owner
 	if p.economy.ad_trial.until>now:return
 	p.economy.ad_trial.until=now+AdPolicy.GAP
 	if not trial_save(p):
@@ -1047,14 +1036,23 @@ func trial_earned(id):
 	var grant=trial_request
 	trial_request={}
 	if not trial_ready() or grant.get("id")!=id or grant.get("generation")!=generation or grant.get("epoch")!=epoch:return
-	if not grant.has("at") or grant.slot!=placement or grant.base!=deletion_base():return
-	var candidate=trial_profile().duplicate(true)
-	if not TrialAds.award(candidate,id,grant.slot,grant.at,grant.day):return
-	if trial_save(candidate):
+	if not grant.has("at") or grant.slot!=placement or grant.store!=app.store or grant.owner!=user:return
+	var before=reward_balance(grant.slot)
+	var candidate=app.profile.duplicate(true)
+	var amount={"coins":300,"daily_bonus":50,"diamond":1,"hint":1,"undo":1}[grant.slot]
+	if TrialAds.award(candidate,id,grant.slot,grant.at,grant.day) and trial_save(candidate) \
+			and reward_balance(grant.slot)==before+amount and app.store.confirm_delivery(app.profile):
 		trial_refresh()
-		message=tr2("Ödül kaydedildi.","Reward saved.")
-	else:message=tr2("Ödül kaydedilemedi.","Reward not saved.")
+		var unit={"coins":tr2("Jeton","coins"),"daily_bonus":tr2("Jeton","coins"),"diamond":tr2("Elmas","diamond"),"hint":tr2("ipucu","hint"),"undo":tr2("geri alma","undo")}[grant.slot]
+		message=tr2("+%d %s · Yeni toplam %d","+%d %s · New total %d")%[amount,unit,before+amount]
+		FactoryBalance.refresh(app)
+	else:message=tr2("Ödül kaydı doğrulanamadı.","Could not verify the reward.")
+	if is_instance_valid(earn_summary):earn_summary.text=summary_caption()
 	service.changed.emit()
+
+func reward_balance(slot):
+	if slot in ["hint","undo"]:return TrackPilot.remaining(app.profile,slot)
+	return FactoryBalance.visible_amount(app,slot=="diamond")
 
 func ctx():
 	var now=server_time+int((Time.get_ticks_msec()-measured)/1000) if server_time else 0
@@ -1062,7 +1060,7 @@ func ctx():
 	var deadline=int(quota.get("next_fullscreen_s",0))
 	if trial:
 		now=trial_now()
-		deadline=int(trial_profile().economy.get("ad_trial",{}).get("until",0))
+		deadline=int(app.profile.economy.get("ad_trial",{}).get("until",0))
 	return {"age_checked":adult(),"audience":app.profile.audience.group,"territory_ok":policy,"consent_checked":consent,"can_request":consent,
 	"policy_enabled":policy,"online":active,"foreground":active,"config_ok":started,"platform":"ios" if trial else OS.get_name().to_lower(),"clear_screen":not service.overlay and not app.page.has_node("Checkout"),
 	"no_fullscreen":request_id=="","loaded":ad_ready,"screen":app.current_screen,"identity_ok":user!="" or trial,"now_s":now,
@@ -1122,14 +1120,12 @@ func summary_caption():
 	var remaining=86400-int(ctx().now_s)%86400
 	var summary=tr2("Kalan %d/6 · Yenilenme %02d:%02d:%02d","%d/6 left · Reset in %02d:%02d:%02d")%[int(quota.get("remaining",0)),remaining/3600,(remaining/60)%60,remaining%60]
 	if trial_ready():
-		var p=trial_profile()
-		var status=tr2("%d Jeton · %d Elmas · %d ipucu · %d geri alma","%d coins · %d diamonds · %d hints · %d undos")%[p.economy.wallet,p.assists.wallet,TrackPilot.remaining(p,"hint"),TrackPilot.remaining(p,"undo")]
-		if guest_store!=null:status=tr2("Ödüller bu cihazdaki misafir kaydına eklenir.","Rewards go to the guest save on this device.")
+		var p=app.profile
+		var status=tr2("%d Jeton · %d Elmas · %d ipucu · %d geri alma","%d coins · %d diamonds · %d hints · %d undos")%[reward_balance("coins"),reward_balance("diamond"),TrackPilot.remaining(p,"hint"),TrackPilot.remaining(p,"undo")]
 		return summary+"\n"+(status if message=="" else message)
 	return message if message!="" else summary
 
 func ad_helper(kind:String)->bool:
-	if enable_test and guest_store!=null:return false
 	if not offers_visible() or kind not in ["hint","undo"] or app.session.mode!="campaign" or app.current_screen not in ["game","loss"]:return false
 	if TrackPilot.remaining(app.profile,kind)>0 or app.profile.assists.wallet>=(2 if kind=="hint" else 1):return false
 	var row=offer(kind)
@@ -1153,7 +1149,7 @@ func reserve_ad(slot,day):
 		var id=Crypto.new().generate_random_bytes(16).hex_encode()
 		if id.length()!=32:return
 		message=""
-		trial_request={"id":id,"slot":slot,"day":day,"generation":generation,"epoch":epoch,"base":deletion_base()}
+		trial_request={"id":id,"slot":slot,"day":day,"generation":generation,"epoch":epoch,"store":app.store,"owner":user}
 		show_ad(slot,id)
 		return
 	busy=slot

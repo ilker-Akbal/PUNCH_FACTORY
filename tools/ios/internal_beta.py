@@ -8,8 +8,8 @@ from urllib.request import Request
 from connect import API, PREVIOUS, TARGET, urlopen
 
 NOTES = {
-    "tr": "Misafir ve bağlı hesapla fiyatları, satın alma düğmelerini ve Reklamları Kaldır hakkını geri yüklemeyi kontrol edin. Apple veya Google ile girişten sonra oyunu kapatıp açın. İlerleme ve bakiye korunmalı. Uygun geçişlerde üç yeni bölümde bir, en az 60 saniye arayla reklam fırsatı oluşur. Ödüllü videolar isteğe bağlıdır. Silme ve yeniden giriş için yalnızca ayrı bir deneme hesabı kullanın. Gerçek ödeme yapmayın.",
-    "en-US": "Check prices, purchase buttons and Restore Purchases for Remove Ads as a guest and after sign-in. Relaunch after signing in with Apple or Google and check progress and balance. Eligible breaks occur every third new campaign win, at least 60 seconds apart. Rewarded videos remain optional. Only delete and recreate a disposable test account. Do not make real payments."
+    "tr": "Mağaza → Reklamla kazan ekranında bir ödül seçin. Videoyu bitirdiğinizde eklenen miktarı ve yeni toplamı kontrol edin. Mağazaya dönün ve oyunu yeniden açın. Misafir ve bağlı hesap bakiyeleri ayrı kalmalı. Reklamları Kaldır etkinse isteğe bağlı ödüller çalışmaya devam etmeli. Gerçek ödeme yapmayın.",
+    "en-US": "Choose a reward in Shop → Earn with ads. After the video, check the amount added and the new total. Return to the shop and relaunch the game. Guest and signed-in balances should remain separate. Optional rewards should work with Remove Ads active. Do not make real payments."
 }
 
 

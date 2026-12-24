@@ -888,6 +888,117 @@ func fixture_cloud():
 	catalog(prices)
 	return cloud
 
+# Exercise the distribution sandbox, not just the standalone internal build.
+# The store chips, the spendable profile and the durable record must agree.
+func launch_review(slot):
+	app=load("res://scenes/main.tscn").instantiate()
+	var base=SaveStore.new(folder+slot+"/guest.json",false,false,false,true)
+	base.load_profile(levels)
+	if base.last_load_source=="new":check(base.save_profile(seed),"prepare separate base")
+	app.store=base
+	root.add_child(app)
+	app.set_process(false)
+	mobile=app.mobile
+	privacy=mobile.privacy
+	fake.app=app
+	mobile.native=fake
+	var cloud=TestCloud.new()
+	privacy.add_child(cloud)
+	privacy.remote=cloud
+	mobile.config.merge({"ios_store":"production","api":mobile.PRODUCTION_API,"review_api":mobile.REVIEW_API,"environment":"distribution","accounts":true,"apple_oauth":true,"account_store_ready":true},true)
+	mobile.store_channel=mobile.channel_for("iOS",OS.has_feature("ios_sandbox_iap"),OS.has_feature("ios_production_iap"))
+	mobile.distribution_pending=true
+	environment()
+	catalog(prices)
+	check(mobile.review_selected and mobile.sandbox_cloud() and app.store.sandbox_source==base,"verified review channel "+slot)
+
+func reward_wallet(provider):
+	var slot="reward-"+provider+".json"
+	var owner="12345678-1234-1234-1234-123456789012"
+	var state={"account":owner,"provider":provider,"apple_linked":provider=="apple","wallet":{"coins":500,"diamonds":10},"progress":{"rev":0,"state":{}}}
+	launch_review(slot)
+	privacy.started=true
+	privacy.restore_started=true
+	var guest=app.store
+	var guest_before=guest.load_profile(levels)
+	if provider!="guest":
+		privacy.account()
+		privacy.auth(provider,"login")
+		event("auth","ok",{"epoch":privacy.epoch,"token":"fixture"})
+		privacy.reply("session",true,state)
+		environment()
+		check(privacy.connected_cache(),"attached "+provider)
+	app.locale.language="en" if provider=="google" else "tr"
+	var units=mobile.config.ad_slots.ios.duplicate()
+	units.erase("app_id")
+	privacy.review_units("",true,{"units":units})
+	event("consent","ready",{"can_request_ads":true})
+	event("ads","initialized")
+	mobile.apply_ownership(true,true)
+	privacy.trial_time=1735690800
+	privacy.trial_ticks=Time.get_ticks_msec()
+	var coins=FactoryBalance.visible_amount(app,false)
+	var gems=FactoryBalance.visible_amount(app,true)
+	var online=privacy.wallet.duplicate()
+	var initial=app.profile.duplicate(true)
+	open_shop()
+	check(hit_caption(["Reklamla kazan","Earn with ads"]) and app.current_screen=="earn","optional offers after ad removal "+provider)
+	if app.current_screen!="earn":
+		await close_app()
+		return
+	for kind in ["coins","diamond","hint","undo"]:
+		var sent=fake.placements.size()
+		tap(privacy.offer_buttons[kind])
+		var id=privacy.request_id
+		check(id.length()==32 and fake.placements.size()==sent+1 and fake.placements.back().slot==kind,"single tap "+provider+" "+kind)
+		event("ad","open",{"id":id})
+		event("ad","earned",{"id":id})
+		event("ad","earned",{"id":id})
+		event("ad","closed",{"id":id})
+		var total=FactoryBalance.visible_amount(app,kind=="diamond")
+		if kind in ["coins","diamond"]:
+			var gain=300 if kind=="coins" else 1
+			var expected=(coins if kind=="coins" else gems)+gain
+			print("Reward ",provider," ",kind," expected=",expected," actual=",total," caption=",privacy.summary_caption().replace("\n"," / "))
+			check(total==expected,"visible "+provider+" "+kind)
+			check(privacy.earn_summary.text.contains("+"+str(gain)) and privacy.earn_summary.text.contains(str(expected)),"immediate receipt "+provider+" "+kind)
+		else:
+			check(TrackPilot.remaining(app.profile,kind)==TrackPilot.remaining(initial,kind)+1,"usable "+provider+" "+kind)
+		privacy.trial_time+=121
+		privacy.next_ms=0
+		privacy.earn_clock=-1
+		privacy._process(0)
+	check(privacy.quota.remaining==2 and privacy.wallet==online and mobile.removed,"quota, cloud and ownership "+provider)
+	check(not privacy.snapshot(app.profile).has("economy"),"no journal in server progress")
+	check(files(source)==hashes and guest.sandbox_source.load_profile(levels)==seed and app.store.load_profile(levels)==app.profile,"persistence "+provider)
+	open_shop()
+	check(shop.get_node("Coins").amount.text==str(coins+300) and shop.get_node("Diamonds").amount.text==str(gems+1),"shop chips "+provider)
+	if provider!="guest":
+		check(guest.load_profile(levels)==guest_before,"guest untouched "+provider)
+		state.progress={"rev":1,"state":privacy.snapshot(app.profile)}
+		var stranger=privacy.cache_for("22345678-1234-1234-1234-123456789012")
+		stranger.load_profile(levels)
+		check(not stranger.save_profile(app.profile) and not guest.save_profile(app.profile),"reward journal bound to owner "+provider)
+		var production=SaveStore.new(folder+"live-"+slot,false,false,false,true)
+		production.account_owner=app.store.account_owner
+		production.load_profile(levels)
+		check(not production.save_profile(app.profile),"distribution forbids sandbox income in production "+provider)
+	await close_app()
+	launch_review(slot)
+	if provider!="guest":
+		privacy.restore_account()
+		event("resume_auth","ok",{"epoch":privacy.epoch,"token":"renewed","account":owner})
+		privacy.reply("session",true,state)
+		check(privacy.connected_cache(),"restored "+provider)
+	else:
+		privacy.restore_account()
+		event("resume_auth","none",{"epoch":privacy.epoch})
+	check(FactoryBalance.visible_amount(app,false)==coins+300 and FactoryBalance.visible_amount(app,true)==gems+1,"cold start balance "+provider)
+	if provider!="guest":
+		privacy.sign_out()
+		check(app.profile==guest_before,"logout returns unchanged guest "+provider)
+	await close_app()
+
 func logged_shop(provider):
 	var slot="linked-"+provider+".json"
 	var owner="12345678-1234-1234-1234-123456789012"
@@ -1030,6 +1141,15 @@ func no_ads():
 	await close_app()
 
 func run():
+	# Godot caches feature checks. Start a fresh process for the retail feature set.
+	if "--reward-wallet" in OS.get_cmdline_user_args():
+		ProjectSettings.set_setting("_custom_features","ios_production_iap,store_distribution")
+		check(OS.has_feature("store_distribution") and not OS.has_feature("internal_ads"),"distribution reward features")
+		prepare()
+		for provider in ["guest","apple","google"]:await reward_wallet(provider)
+		print("REWARD_WALLET ",checks," checks, ",failures," failures")
+		quit(0 if failures==0 else 1)
+		return
 	# This standalone headless process must see the same OS.has_feature values
 	# as the internal device PCK. Never save settings or ship the test script.
 	ProjectSettings.set_setting("_custom_features","internal_ads,ios_sandbox_iap")

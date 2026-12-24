@@ -1,12 +1,12 @@
 name: PUNCH FACTORY iOS
-run-name: PUNCH FACTORY iOS · ${{ github.event_name == 'push' && 'fast' || inputs.testflight && 'TestFlight (full)' || inputs.validation || 'iphone-tr' }}
+run-name: PUNCH FACTORY iOS · ${{ github.event_name == 'push' && 'fast' || inputs.testflight && inputs.validation == 'reward-8' && 'TestFlight (Build 8 rewards)' || inputs.testflight && 'TestFlight (full)' || inputs.validation == 'full' && 'full' || 'iphone-tr' }}
 on:
   workflow_dispatch:
     inputs:
       validation:
-        description: Unsigned simulator checks (TestFlight always runs full)
+        description: Validation (reward-8 is only for signed Build 8, other TestFlight runs use full)
         type: choice
-        options: [iphone-tr, full]
+        options: [iphone-tr, full, reward-8]
         default: iphone-tr
       testflight:
         description: Sign for the existing Apple app and upload to TestFlight
@@ -44,7 +44,7 @@ concurrency:
 env:
   DEVELOPER_DIR: /Applications/Xcode_26.3.app/Contents/Developer
   PF_SANDBOX_API: https://punch-factory-sandbox.ilkerakbal2.workers.dev/v1/
-  PF_SCOPE: ${{ github.event_name == 'push' && 'fast' || inputs.testflight && 'full' || inputs.validation || 'iphone-tr' }}
+  PF_SCOPE: ${{ github.event_name == 'push' && 'fast' || inputs.testflight && inputs.validation == 'reward-8' && 'reward-8' || inputs.testflight && 'full' || inputs.validation == 'full' && 'full' || 'iphone-tr' }}
 jobs:
   ios:
     if: github.repository == 'ilker-Akbal/PUNCH_FACTORY' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
@@ -53,7 +53,7 @@ jobs:
     env:
       PF_FAMILY: iPhone
     outputs: &sim_outputs
-      coverage: ${{ steps.gameplay.outputs.coverage }}
+      coverage: ${{ steps.gameplay.outputs.coverage || steps.rewards.outputs.coverage }}
     timeout-minutes: 210
     steps: &sim_steps
       - &checkout
@@ -70,9 +70,10 @@ jobs:
         env:
           PF_EXPECTED_BUILD: ${{ inputs.expected_build }}
         run: |
-          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PF_SCOPE" == full && "$PF_EXPECTED_BUILD" =~ ^[1-9][0-9]{0,17}$ ]]
+          [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$PF_EXPECTED_BUILD" =~ ^[1-9][0-9]{0,17}$ ]]
+          [[ "$PF_SCOPE" == full || ( "$PF_SCOPE" == reward-8 && "$PF_EXPECTED_BUILD" == 8 ) ]]
       - name: Test simulator recovery and failure boundaries offline
-        if: env.PF_FAMILY == 'iPhone'
+        if: env.PF_SCOPE != 'reward-8' && env.PF_FAMILY == 'iPhone'
         run: |
           python3 tools/ios/test_simulator.py
           python3 tools/ios/test_client.py
@@ -83,8 +84,40 @@ jobs:
         name: Verify Godot, export templates, Xcode and SDKs
         id: setup
         run: bash tools/ios/setup.sh
+      # Build 8 only. These two lanes exercise Godot directly, not a simulator.
+      - name: Verify isolated reward wallets and ad limits
+        id: rewards
+        if: github.event_name == 'workflow_dispatch' && inputs.testflight && env.PF_SCOPE == 'reward-8'
+        shell: bash
+        run: |
+          set -euo pipefail
+          game="$RUNNER_TEMP/pf-rewards"
+          engine="$RUNNER_TEMP/pf-godot/Godot.app/Contents/MacOS/Godot"
+          python3 tools/configure_ios_export.py "$game" --build "$GITHUB_RUN_NUMBER"
+          cp tools/validate_adpolicy.gd tools/validate_sandbox.gd "$game/"
+          "$engine" --headless --path "$game" --editor --import --quit > build/ios/evidence/import-rewards.log 2>&1
+          if [[ "$PF_FAMILY" == iPhone ]]; then
+            lane=wallet
+            "$engine" --headless --path "$game" --script res://validate_sandbox.gd -- --reward-wallet > wallet.log 2>&1
+            grep -E '^REWARD_WALLET [1-9][0-9]* checks, 0 failures$' wallet.log
+            for owner in guest apple google; do
+              grep -F "Reward $owner coins expected=" wallet.log
+              grep -F "Reward $owner diamond expected=" wallet.log
+            done
+            ! grep -Eq 'SCRIPT ERROR|^ERROR:|^FAIL[: ]' wallet.log || exit 1
+          else
+            lane=policy
+            "$engine" --headless --path "$game" --script res://validate_adpolicy.gd > policy.log 2>&1
+            grep -E '^AD_POLICY checks=[1-9][0-9]* failures=0$' policy.log
+            "$engine" --headless --path "$game" --script res://validate_sandbox.gd > sandbox.log 2>&1
+            grep -E '^SANDBOX [1-9][0-9]* checks, 0 failures$' sandbox.log
+            ! grep -Eq 'SCRIPT ERROR|^ERROR:|^FAIL[: ]' policy.log sandbox.log || exit 1
+          fi
+          tag="reward-8-$lane-$GITHUB_SHA"
+          echo "coverage=$tag" >> "$GITHUB_OUTPUT"
+          printf '{"coverage":"%s","simulator":false}\n' "$tag" > build/ios/evidence/rewards.json
       - name: Check cut audio across skipped frames and cancellation
-        if: env.PF_FAMILY == 'iPhone'
+        if: env.PF_SCOPE != 'reward-8' && env.PF_FAMILY == 'iPhone'
         shell: bash
         run: |
           game="$RUNNER_TEMP/pf-cut-audio"
@@ -113,6 +146,7 @@ jobs:
       # headless gameplay fixtures above must remain offline on every run.
       - name: Build iOS Simulator with StoreKit, Mobile Ads and UMP
         id: simulator
+        if: env.PF_SCOPE != 'reward-8'
         env:
           PF_SIGNED_DELIVERY: ${{ github.event_name == 'workflow_dispatch' && inputs.testflight && 'true' || 'false' }}
         run: bash tools/build_ios_rc.sh simulator "$GITHUB_RUN_NUMBER"
@@ -133,7 +167,7 @@ jobs:
           path: .pf-uploader
           sparse-checkout: dist/upload
           persist-credentials: false
-      - name: Keep simulator evidence only
+      - name: Keep validation evidence only
         if: always()
         uses: ./tools/ios/evidence
         with:
@@ -156,14 +190,18 @@ jobs:
     runs-on: macos-15-intel
     timeout-minutes: 210
     steps:
-      - name: Require two complete simulator runs on this revision
+      - name: Require full simulator coverage or both Build 8 reward checks on this revision
         id: coverage
         shell: bash
         env:
           PHONE: ${{ needs.ios.outputs.coverage }}
           TABLET: ${{ needs.ipad.outputs.coverage }}
         run: |
-          [[ "$PF_SCOPE" == full && "$PHONE" == "iPhone-tr-en-$GITHUB_SHA" && "$TABLET" == "iPad-tr-en-$GITHUB_SHA" ]]
+          if [[ "$PF_SCOPE" == reward-8 ]]; then
+            [[ "$PHONE" == "reward-8-wallet-$GITHUB_SHA" && "$TABLET" == "reward-8-policy-$GITHUB_SHA" ]]
+          else
+            [[ "$PF_SCOPE" == full && "$PHONE" == "iPhone-tr-en-$GITHUB_SHA" && "$TABLET" == "iPad-tr-en-$GITHUB_SHA" ]]
+          fi
       - *checkout
       - *python
       - name: Build cryptography from source and test delivery without secrets

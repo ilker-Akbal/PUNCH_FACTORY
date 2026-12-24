@@ -18,6 +18,8 @@ var city=false
 var release_city=false
 var account_owner=""
 var sandbox_source: SaveStore
+# An account may earn local test rewards, but must never clone the guest file.
+var trial_parent: SaveStore
 var sandbox_blocked=false
 var path: String
 var last_load_source := "new"
@@ -315,7 +317,14 @@ const TrialAds=preload("res://scripts/core/trial_ads.gd")
 
 func _trial_valid(raw):
 	if not raw.economy.has("ad_trial"):return true
-	return release_city and sandbox_source!=null and sandbox_source.path!=path and account_owner=="" and ((OS.has_feature("internal_ads") and OS.has_feature("ios_sandbox_iap") and not OS.has_feature("ios_production_iap")) or (OS.has_feature("store_distribution") and OS.has_feature("ios_production_iap") and not OS.has_feature("ios_sandbox_iap"))) and raw.get("schema_version")==SCHEMA_VERSION and TrialAds.valid(raw.economy)
+	if not release_city or raw.get("schema_version")!=SCHEMA_VERSION or not TrialAds.valid(raw.economy):return false
+	var internal=OS.has_feature("internal_ads") and OS.has_feature("ios_sandbox_iap") and not OS.has_feature("ios_production_iap")
+	var distribution=OS.has_feature("store_distribution") and OS.has_feature("ios_production_iap") and not OS.has_feature("ios_sandbox_iap")
+	if not (internal or distribution) or raw.economy.ad_trial.get("owner","")!=account_owner:return false
+	if account_owner=="":return sandbox_source!=null and sandbox_source.path!=path
+	return sandbox_source==null and trial_parent!=null and trial_parent.sandbox_source!=null \
+		and not trial_parent.sandbox_blocked and trial_parent.path!=trial_parent.sandbox_source.path \
+		and path==trial_parent.path+"."+account_owner+".account"
 
 func _current_assists_valid(raw: Dictionary) -> bool:
 	if not raw.get("economy") is Dictionary or not raw.get("active") is Dictionary: return false
