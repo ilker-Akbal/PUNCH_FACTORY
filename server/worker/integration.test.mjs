@@ -641,3 +641,42 @@ test('city after a local step, mixed funds, replay and insufficient balance',asy
   await assert.rejects(spend(db,uid,key(43),{...hint,helper:'undo'},t))
   assert.equal((await balances(db,uid)).wallet.coins,300)
 })
+
+test('AdMob panel sample is signed, time limited, and never receives a reward',async()=>{
+  const db=await setup('Production')
+  const env={DB:db,SCOPE:'Production'}
+  const at=Math.floor(Date.now()/1000)
+  const {publicKey,privateKey}=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+  const previous=globalThis.fetch
+  const sample='1234567890'
+  assert.ok(!Object.values(layout).some(p=>Object.values(p).some(unit=>unit.endsWith('/'+sample))))
+  const original=db.conn.prepare('SELECT total_changes() AS n').get().n
+  const url='https://www.gstatic.com/admob/reward/verifier-keys.json'
+  const request=raw=>worker.fetch(new Request('https://example.test/v1/ssv?'+raw),env)
+  const query=(data={})=>{
+    const body=new URLSearchParams({ad_network:'1',ad_unit:sample,custom_data:'pf_panel_check',
+      reward_amount:300,reward_item:'Jeton',timestamp:at*1000,transaction_id:'panel-example',...data}).toString()
+    return body+'&signature='+sign('sha256',Buffer.from(body),privateKey).toString('base64url')+'&key_id=42'
+  }
+  try{
+    globalThis.fetch=async endpoint=>{
+      assert.equal(endpoint,url)
+      return Response.json({keys:[{keyId:42,pem:publicKey.export({format:'pem',type:'spki'})}]})
+    }
+    for(const {item,qty} of Object.values(offers)){
+      const raw=query({reward_amount:qty,reward_item:item})
+      const response=await request(raw)
+      assert.equal(response.status,200)
+      assert.deepEqual(await response.json(),{accepted:true,credited:false})
+    }
+    for(const update of [{custom_data:''},{custom_data:'a'.repeat(43)},{ad_unit:'9999999999'},
+      {timestamp:(at-3601)*1000},{timestamp:(at+90)*1000},{reward_amount:301},{reward_item:'Wrong'}]){
+      assert.equal((await request(query(update))).status,400)
+    }
+    assert.equal((await request(query().replace('reward_amount=300','reward_amount=50'))).status,400)
+    assert.equal((await request('ad_unit=1234567890&custom_data=pf_panel_check')).status,400)
+    assert.equal(db.conn.prepare('SELECT total_changes() AS n').get().n,original)
+  }finally{
+    globalThis.fetch=previous
+  }
+})

@@ -98,6 +98,12 @@ export async function reserve(db,uid,data,t){
   return {ticket}
 }
 export async function award(db,event,t) {
+  // AdMob uses a sample unit for its signed setup probe. Never settle a ticket here.
+  if(event.unit==='1234567890'){
+    check(event.ticket==='pf_panel_check' && Number.isSafeInteger(event.at) && event.at>=t-3600 && event.at<=t+60)
+    check(Object.values(offers).some(o=>o.item===event.item && o.qty===event.quantity))
+    return {accepted:true,credited:false}
+  }
   const pairs=[]
   for(const platform of ['ios','android'])for(const [slot,offer] of Object.entries(offers)){
     if(layout[platform][slot].split('/')[1]===event.unit) pairs.push({platform,slot,offer})

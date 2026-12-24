@@ -1,19 +1,21 @@
 # PUNCH FACTORY 5.2 · iOS 1.0.0 · Build 8 · 24 Aralık 2026
 
-**Build 8 TestFlight’ta mevcut iç gruba açıldı.** [Apple doğrulamasında](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51477452314) tek yükleme `COMPLETE`, derleme `VALID`, erişim `IN_BETA_TESTING` ve bekleyen aktarım sayısı sıfır çıktı. Türkçe ve İngilizce test notları okundu. Build 7 aynı grupta kaldı.
+**Apple inceleme durumu `Waiting for Review`.** 24 Aralık saat 20.18’de (Türkiye) [Build 8](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/6fa28ddf86acadf2e4a82e94ecf6a0b218a69127), üç Jeton paketi, üç Elmas paketi ve tek seferlik Reklamları Kaldır aynı başvuruda gönderildi. App Store Connect’te sekiz öğenin durumu, yedi ürünün fiyatlı inceleme görselleri ve manuel yayın seçimi doğrulandı. Uygulama ücretsiz, kapsam 147 bölge. Oyun herkese açılmadı.
 
-## Reklam ödülü
+## Oyun ve teslim
 
-Build 7’de Apple veya Google hesabıyla izlenen reklamın ödülü misafir kaydına gidiyordu. Oyuncu başarı mesajını görüyor, bağlı hesabındaki tutar değişmiyordu. Misafirde bildirilen eksik tutar otomatik denemede tekrarlanmadı.
+Faz 1–2 kesim ve montaj, Faz 3 Oyuncak Şehri, Faz 4 modlar, Faz 5 sunum ve Faz 6’nın 300 bölümü korundu. Faz 7’de Build 8, ödülü reklamı başlatan profile bir kez yazar. Kullanıcı iPhone’da satın alma, geri yükleme, oturum kalıcılığı, hesap silme ve Reklamları Kaldır sonrasında isteğe bağlı ödül kazanma işlemlerinin çalıştığını bildirdi.
 
-[Build 8](https://github.com/ilker-Akbal/PUNCH_FACTORY/commit/6fa28ddf86acadf2e4a82e94ecf6a0b218a69127) ödülü videoyu başlatan etkin profile bir kez yazar. Yeni toplamı, kaydı ve yedeği doğrulayınca kazanılan miktarı ve toplamı gösterir. TestFlight ödülleri cihazda profile özel kalır. Eski misafir ödülleri bağlı hesaba taşınmadı. Üretimde sunucu doğrulaması korunuyor.
+Paket TestFlight → PUNCH FACTORY → 1.0.0 (8) içindedir. [Önceki imzalı teslimde](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51471994993) arşiv ve IPA oyun içerikleri eşleşti. Yükleme sonrası durum sorgusu kesilince [ayrı kontrol](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51477452314) mevcut yüklemeyi doğruladı. Bu aşamada yeni derleme, yükleme veya cihaz testi yapılmadı.
 
-## Kısa doğrulama ve teslim
+## Reklam ve gizlilik
 
-[Ödül testleri](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51471994993) macOS’ta Godot 4.7.2 ile kuyruk dahil 5 dakika 20 saniyede bitti. 78 ödül, 1.381 reklam politikası ve 1.669 Sandbox kontrolü geçti. Yapay bildirimlerle misafirde 0 → 300 Jeton ve 8 → 9 Elmas, Apple ve Google profillerinde 500 → 800 ve 18 → 19 görüldü. Yeniden açılış, çift bildirim ve profil ayrımı da geçti.
+AdMob’un imzalı kurulum isteği örnek birim kimliği kullanıyordu. İlk deneme HTTP 400 verdi. [Worker](../server/worker/index.mjs) artık doğrulanmış örnek kimliğini, test işaretini, zamanı ve ödül eşleşmesini kontrol ediyor. Bu istek bakiyeyi değiştirmiyor. Oyuncu işlemlerinde bilet, imza ve tek teslim denetimleri korunuyor.
 
-İmzalı teslim #52’de arm64, arşiv ve IPA’nın PCK özetleri eşleşti. Apple yüklemeyi aldıktan sonra durum sorgusundaki bağlantı hatası çalışmayı başarısız gösterdi. Aynı dosya tekrar gönderilmedi. Yalnız mevcut yüklemeyi ve iç test notlarını doğrulayan işlem 17 saniye sürdü. İlk otomatik kontrole ait kabuk koşulları düzeltildi ve [hızlı kontrol #53](https://github.com/ilker-Akbal/PUNCH_FACTORY/actions/runs/51472709612) simülatör derlemesiyle geçti. Uzun cihaz ve dil matrisi tekrarlanmadı.
+[Sunucu testleri](../server/worker/integration.test.mjs) önce 24/24, yeni testle hem kaynakta hem dağıtım kodunda 25/25 geçti. Yalnız üretim Worker’ı güncellendi. AdMob’da iOS ve Android için 300 Jeton, 1 Elmas, 1 İpucu, 1 Geri Alma ve günlük 50 Jeton bağlantıları doğrulanıp kaydedildi (10/10). Avrupa ve ABD izin mesajları yayında.
 
-## Kapsam ve eksik yayın bilgileri
+Gizlilik etiketi yayımlandı. Cihaz kimliği ve performans verisi kullanıcıyla ilişkili bildirildi. Türkçe ve İngilizce 10 site sayfası açıldı. `app-ads.txt` yayıncı kaydı eşleşti.
 
-Faz 1–6 kesim, montaj, şehir, modlar, sunum ve 300 bölüm korundu. Faz 7’de satın alma ve Reklamları Kaldır davranışı değişmedi. Paket TestFlight → PUNCH FACTORY → 1.0.0 (8) içinde. Fiziksel iPhone’da Mağaza → Reklamla kazan üzerinden toplamı izleme sonrasında ve yeniden açılışta kontrol edin. Sunucu değişikliği, canlı reklam, dış test, App Review ve yayın yapılmadı.
+## Eksik yayın bilgileri
+
+Apple kararı bekleniyor. Canlı reklamlar kapalı. Google reklam SDK’sı cihaz kimliği için izleme bildiriyor. Build 8 ATT izni istemiyor. Üretim trafiği ve gerçek ödül teslimi ölçülmedi. İzleme gerektiren yapılandırmalar kapalı tutulmalı. Manuel yayından önce reklam uygunluğu ile Reklamları Kaldır satış kapsamı karşılaştırılmalı. AdMob mağaza eşleştirmesi herkese açık kayıt gerektiriyor.
